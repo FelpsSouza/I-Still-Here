@@ -41,7 +41,7 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 1. MVP: JNPC aparece no logout e some no login (**concluída**, 2026-12-04)
 2. Livro To Do List: tarefas por texto, patrulhar e seguir (**concluída**, 2026-12-04)
-3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (**fase atual**; começar pela investigação e pelo plano curto, ver `PROXIMOS_PASSOS.md`)
+3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (**fase atual**; decisões e plano aprovados em `PROXIMOS_PASSOS.md`, começar pela etapa 1)
 4. Longe: simulação preguiçosa, risco, combate esperado, morte
 5. Equilíbrio: anti-farm e compatibilidade com outros mods
 6. Eventos: Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição
@@ -80,7 +80,6 @@ O usuário vai estudar o código e alterá-lo sem depender de IA. Por isso, **to
 
 ## Questões ainda em aberto
 
-- Custo de fome por tarefa e teto de duração da patrulha sem comida.
 - Como aplicar no mundo os blocos minerados durante a simulação longe.
 - Tabela de mobs prováveis por bioma e teto de sucesso do Pedido de Socorro.
 - Vários JNPCs ao mesmo tempo: impacto no servidor.

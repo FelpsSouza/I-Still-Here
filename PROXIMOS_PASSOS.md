@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Próximo: investigação e plano curto da Fase 3 (coleta). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): decisões tomadas e plano aprovado; próximo passo é a etapa 1 (fome real). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -19,11 +19,102 @@ Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Próximo: investigação e pl
 
 ---
 
-## Fase 3: próximos passos
+## Fase 3: decisões, investigação e plano (2026-12-04)
 
-1. Investigar nos fontes da 1.21.11 e da Fabric API 0.141.7 (sem codar): quebrar blocos pelo caminho normal do jogador falso (`ServerPlayerGameMode`), loot tables com a ferramenta, Fabric Transfer API para o Baú de Expedição, seleção do baú com Shift + botão direito segurando o livro (checagem de permissão), consumo real de comida (substituir `FrozenFoodData`).
-2. Levar ao usuário as questões em aberto antes de codar: custo de fome por tarefa e teto da patrulha sem comida; formato da bolsa de expedição; Baú de Expedição cheio e baú duplo construído; sintaxe das tarefas novas no livro (ex.: `minerar <tag> <raio>`, `coletar madeira <raio>`).
-3. Apresentar um plano curto com etapas e critérios de aceite, e esperar a confirmação.
+Decisões respondidas pelo usuário no formulário `Fase3_Questoes.docx` e confirmadas na conversa. **Plano aprovado: pode começar pela etapa 1.**
+
+### Decisões da Fase 3 (confirmadas pelo usuário)
+
+**Fome**
+1. Custo-base por minuto, além dos gastos normais do jogo: minerar e coletar, 1 ponto de fome a cada 1,5 min; patrulhar e seguir, 1 ponto a cada 4 min. Configurável pelo host, **com o arquivo de config comentado** para edições futuras.
+2. Comer assim que a comida couber inteira na barra (sem desperdício), da que enche menos para a que enche mais.
+3. Tag de comidas que o JNPC nunca come (datapack): maçã dourada, maçã dourada encantada, fruta do coro, carne podre, olho de aranha, baiacu, ensopado suspeito.
+4. "Sem comida" = nenhuma comida no inventário e fome ≤ 6. A fome nunca desce abaixo de 6.
+5. Sem comida: patrulha em volta da base por 10 min (configurável, comentado), só andando. Depois **fica 2 min parado e desloga de vez** (o JNPC sai do mundo e a ficha é apagada; o dono volta onde o JNPC estava). Ao sair, o JNPC fala **só no chat** (para quem estiver online) uma mensagem dramática sobre a fome, sorteada de uma lista.
+   - **Muda o DESIGN.md:** a opção B ("desloga de vez") volta, depois da opção A.
+
+**Bolsa de expedição**
+6. Guardada num attachment persistente no `.dat` do jogador (gravada junto com o inventário).
+7. 27 espaços (configurável, comentado).
+8. O que sobrar quando o dono loga vai para o inventário dele. O que não couber vai para um **baú de sobra**:
+   - gerado no bloco livre mais próximo, num raio de 5 blocos;
+   - **só o dono abre na primeira vez; depois disso, qualquer um**;
+   - some (sem dropar o bloco) só quando for fechado vazio; com itens dentro, continua lá. Nenhum item se perde.
+   - sem bloco livre no raio: a sobra cai aos pés do dono (padrão do Claude; confirmar se surgir dúvida).
+9. XP dos minérios guardado na bolsa e entregue ao dono no login.
+
+**Baús**
+10. Bolsa e Baú de Expedição cheios, baú destruído ou depósito recusado: o JNPC passa para a próxima tarefa. Baú duplo construído fica para a Fase 5.
+11. O baú escolhido fica gravado no livro. Só o dono escolhe; livro sem dono passa a ser de quem escolheu.
+12. Vale qualquer armazenamento que a Transfer API reconhece (baú, barril, baús de outros mods).
+13. Depósito recusado (tranca, claim): aviso no chat no próximo login do dono.
+
+**Tarefas novas**
+14. `minerar <alvo> [raio]` e `coletar <alvo> [raio]` (inglês: `mine`, `collect`), centro na base.
+15. Alvo: apelido (minérios, carvão, ferro, madeira, carvalho...) num arquivo de dados que liga apelido a tag, ou tag direta (`#c:ores/iron`).
+16. Sem túneis: só blocos-alvo alcançáveis andando (superfície e cavernas).
+17. Árvores: troncos ao alcance, sem replantar, e **só de árvores naturais**:
+   - não quebrar troncos de construções nem "árvores feitas à mão";
+   - abordagem técnica: o tronco precisa estar ligado a folhas naturais (folhas com `persistent=false`; folhas colocadas por jogador têm `persistent=true`);
+   - compatibilidade com mods tipo "Tree Capitator" (cortam a árvore inteira) e com mods em que é preciso golpear várias vezes: o JNPC quebra pelo caminho normal e confere se o bloco ainda existe antes de seguir. Teste com esses mods fica com o usuário.
+18. Usa a melhor ferramenta do inventário para cada bloco; sem ferramenta adequada, a tarefa não começa. Troncos e **terra e suas variantes** podem ser quebrados com a mão.
+19. Para de usar a ferramenta com durabilidade ≤ 10 (configurável).
+20. Comandos de teste (só operadores), em `/istillhere debug`:
+   - `hunger <jogador> <valor>`: muda a fome do JNPC;
+   - `speed <jogador> <fator>`: multiplica o gasto de fome e os tetos de tempo;
+   - `bag <jogador>`: lista bolsa, XP guardado e Baú de Expedição, e deposita na hora;
+   - `starve`, `depositfail`, `overflow <jogador>`: forçam a saída por fome, uma recusa de depósito e o baú de sobra.
+
+**Config comentada:** o `config/i_still_here.json` passa a ser escrito com um comentário (`//`) acima de cada chave. O Gson no modo tolerante (lenient) lê comentários; o mod reescreve o arquivo comentado ao criar os padrões.
+
+### Achados técnicos (fontes da 1.21.11 e Fabric API 0.141.7)
+
+**Quebrar blocos**
+- Caminho normal: `ServerPlayerGameMode.handleBlockBreakAction(pos, START_DESTROY_BLOCK / STOP_DESTROY_BLOCK, direção, level.getMaxY(), 0)`, como o Carpet.
+  - Confere sozinho: alcance (`isWithinBlockInteractionRange(pos, 1.0)`), `mayInteract` (proteção do spawn, borda), `blockActionRestricted` (aventura) e `canDestroyBlock`.
+  - `destroyBlock` dispara `PlayerBlockBreakEvents.BEFORE/AFTER/CANCELED` da Fabric (mods de claim e log).
+- Progresso: `blockState.getDestroyProgress(player, level, pos)` por tick; STOP com progresso ≥ 0,7 quebra. O JNPC precisa estar no chão (no ar é 5x mais lento) e é mais lento debaixo d'água.
+- Desgaste real: `ItemStack.mineBlock`. Ferramenta certa: `player.hasCorrectToolForDrops(state)`; velocidade: `player.getDestroySpeed(state)`.
+- Trocar a ferramenta: `Inventory.setSelectedSlot` (só hotbar; para itens fora da hotbar, trocar de lugar dentro do inventário).
+
+**Drops e XP**
+- `Block.playerDestroy` → `dropResources(state, level, pos, be, player, tool)` (loot table com a ferramenta: Fortuna e Toque Suave funcionam) → `popResource` (item no chão) e `spawnAfterBreak` → `popExperience` → `ExperienceOrb.award`.
+- **Sem evento da Fabric para capturar drops.** Mixins em `Block.popResource(Level, Supplier, ItemStack)` (privado estático) e em `Block.popExperience`, ativos só enquanto um JNPC está quebrando (variável "quem está quebrando agora"). O item vai direto para a bolsa e não aparece no mundo.
+
+**Baú de Expedição**
+- `ItemStorage.SIDED.find(level, pos, null)`: qualquer inventário (baú duplo já vem combinado). Inserção com `Transaction` + `StorageUtil` (tudo ou nada).
+- Seleção: `UseBlockCallback` (Fabric), registrado numa fase posterior para que mods de claim possam recusar antes; mais `mayInteract` e `BaseContainerBlockEntity.canOpen` (tranca). O ouvinte ignora JNPCs.
+- Depósito pelo caminho normal: o JNPC abre o baú com `gameMode.useItemOn` (dispara `UseBlockCallback`, tranca, baú bloqueado em cima); se `containerMenu` mudou, tem permissão: insere pela Transfer API e fecha (`closeContainer`).
+- **Não forçar gravações avulsas** no depósito: a bolsa (`.dat`) e o baú (chunk) são gravados juntos na gravação automática; num crash os dois voltam ao mesmo ponto.
+
+**Fome**
+- `FoodData` normal no lugar de `FrozenFoodData`. Andar só gasta fome via `checkMovementStatistics`, chamado pelo pacote de movimento do cliente: o JNPC não gasta sozinho, por isso o custo-base por tarefa.
+- Comer: `ItemStack.finishUsingItem(level, jnpc)` (aplica `FoodProperties` e efeitos). Nutrição em `DataComponents.FOOD`.
+
+**Tags úteis:** `c:ores`, `c:ores/coal`... (`ConventionalBlockTags`), `minecraft:logs` (`BlockTags.LOGS`).
+
+### Plano da Fase 3 (um commit por etapa)
+
+1. **Fome real:** `FoodData` normal, custo por tarefa, ordem de consumo, tag de exclusão, piso de 6, patrulha sem comida (10 min) → parado 2 min → sai de vez com mensagem dramática; config comentada.
+2. **Bolsa de expedição:** attachment no `.dat`, mixins de captura de drops e XP, entrega no login com baú de sobra.
+3. **Quebrar blocos:** quebra pelo caminho normal, escolha da ferramenta, limite de durabilidade, braço balançando.
+4. **Minerar e coletar:** leitura no livro, arquivo de apelidos, busca de blocos alcançáveis, árvores naturais, comportamento no cérebro.
+5. **Baú de Expedição:** seleção com o livro, depósito abrindo o baú pela Transfer API, cheio ou recusado → próxima tarefa, aviso no login.
+6. **Fechamento:** `/istillhere list` com fome e bolsa, comandos `debug`, comentários, `GUIA_DO_CODIGO.md`, `DESIGN.md` e testes.
+
+### Critérios de aceite
+
+1. `minerar carvão 16` quebra minérios de carvão alcançáveis perto da base com a picareta do dono; com Fortuna o drop aumenta; nada cai no chão, tudo vai para a bolsa.
+2. `coletar madeira` corta troncos de árvores naturais e ignora troncos de construções.
+3. A ferramenta gasta durabilidade de verdade e é poupada no limite.
+4. Na proteção do spawn o JNPC não quebra nada (mods de claim: teste do usuário).
+5. Shift + botão direito com o livro seleciona baú e barril; baú trancado é recusado; o JNPC deposita; tudo cheio → próxima tarefa.
+6. A fome cai no ritmo configurado; ele come na ordem certa e nunca os itens excluídos; sem comida, patrulha 10 min, para 2 min, fala no chat e sai.
+7. Ao logar, o dono tem o inventário original menos a comida e o desgaste, mais a sobra da bolsa e o XP; o que não couber vai para o baú de sobra (só o dono abre primeiro; some quando esvaziado).
+8. Crash no meio da mineração e reinício não duplicam nem perdem itens; Fases 1 e 2 continuam funcionando.
+9. `./gradlew build` passa; tudo comentado em português.
+
+---
 
 ## Fase 2: concluída (2026-12-04)
 
