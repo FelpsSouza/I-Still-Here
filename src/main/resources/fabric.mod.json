@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "i_still_here",
+	"version": "${version}",
+	"name": "I Still Here",
+	"description": "When a player logs out, their character stays in the world as an NPC (JNPC).",
+	"authors": [
+		"Felps"
+	],
+	"contact": {},
+	"license": "CC0-1.0",
+	"icon": "assets/i_still_here/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.istillhere.IStillHere"
+		],
+		"client": [
+			"dev.istillhere.client.IStillHereClient"
+		]
+	},
+	"mixins": [
+		"i_still_here.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
