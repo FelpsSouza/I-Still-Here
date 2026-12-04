@@ -77,6 +77,8 @@ O livro To Do List, entregue ao jogador no início, define as tarefas que o JNPC
 | Formato (MVP) | Livro com texto, lido pelo servidor | Mais simples de implementar; a tela pode vir depois |
 | Formato (futuro) | Tela com botões | Possível porque o cliente é obrigatório |
 | Validação | Ao fechar o livro; erros avisados no chat | A definir |
+| Item (Fase 2) | Livro e Pena comum, com nome próprio e marca escondida (UUID do dono) | Sem textura própria; tela na Fase 7 |
+| Formato do texto (Fase 2) | Uma tarefa por linha, palavras em português ou inglês; a ordem das linhas é a prioridade | Ex.: "patrulhar 16", "seguir Bob" |
 
 Tarefas
 
@@ -85,6 +87,18 @@ Tarefas
 | Coletar madeira | Tipo de madeira por tag, área | Planejada |
 | Patrulhar | Raio ao redor da base ou cama | Planejada |
 | Seguir como companion | Jogador alvo | Planejada |
+
+Regras de patrulha e seguir (decididas no início da Fase 2)
+
+| Caso | Comportamento | Notas |
+| Base | Ponto de respawn do jogador: cama (mundo normal) ou âncora de renascimento (Nether, com atividades no Nether); sem nenhum dos dois, o spawn original do mundo | A patrulha é sempre em volta da base |
+| Alvo atravessa portal do Nether | O JNPC anda até o mesmo portal, atravessa (atraso natural do portal) e continua seguindo | Sem teleporte direto para perto do jogador |
+| Alvo vai para o End ou para dimensão fora da lista permitida | O JNPC desiste e avisa o jogador seguido que não pode ir | Lista de dimensões permitidas configurável; padrão: mundo normal e Nether. Dimensões de outros mods tratadas como o End |
+| Não chega ao portal em 10 s, ou alvo some sem portal (/tp, pérola, morte, logout) | O JNPC desiste | |
+| Mensagem ao desistir | Do JNPC para o jogador seguido: "estou voltando para casa" (ou "não posso ir para lá") | |
+| Voltar para casa | Anda visivelmente até não haver jogador por perto, some e "viaja" pela simulação preguiçosa (tempo = distância ÷ velocidade de caminhada); reaparece na base | Primeira peça da simulação preguiçosa, antecipada da Fase 4 |
+| Dono entra durante a viagem | Aparece na base | Evita posição calculada dentro de bloco ou lava |
+| Fome na Fase 2 | Congelada: o JNPC anda sem gastar comida | Consumo de comida na Fase 3 |
 | Caça de animais | Animais selecionados | Proposto |
 | Plantação e colheita | Raio ao redor da base | Proposto |
 

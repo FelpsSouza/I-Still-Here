@@ -41,26 +41,15 @@ Objetivo: o jogador escreve num livro o que o JNPC deve fazer, e o JNPC patrulha
 
 ---
 
-## Decisões em aberto da Fase 2 (revisar antes de começar)
+## Decisões da Fase 2 (confirmadas pelo usuário)
 
-As recomendações abaixo são propostas, **não decisões**. O usuário confirma ou muda na nova conversa.
+Todas registradas no `DESIGN.md` (seções "Livro To Do List" e "Regras de patrulha e seguir").
 
-1. **Item do livro.**
-   - Recomendação: "Livro e Pena" comum do jogo, com nome próprio e uma marca escondida (componente de dados) com o UUID do dono. Funciona sem textura; a tela bonita fica para a Fase 7.
-   - Alternativa: item novo do mod (precisa de modelo e textura).
-2. **Formato do texto.**
-   - Recomendação: uma tarefa por linha, aceitando palavras em português e em inglês; a ordem das linhas é a prioridade. Exemplo:
-     ```
-     patrulhar 16
-     seguir Bob
-     ```
-     O 16 é o raio em blocos.
-3. **Centro da patrulha.**
-   - Recomendação: a cama ou o ponto de respawn do jogador; se não houver, o lugar onde ele deslogou.
-4. **Seguir quando o alvo some** (saiu do jogo, foi para outra dimensão ou ficou longe demais).
-   - Recomendação: passar para a próxima tarefa da lista; sem outra tarefa, ficar parado.
-5. **Fome durante a Fase 2.**
-   - Recomendação: fome congelada (o JNPC anda sem gastar comida), com `TODO(fase3)`, porque o consumo de comida é tema da Fase 3.
+1. Livro: Livro e Pena comum com nome e marca escondida (UUID do dono).
+2. Texto: uma tarefa por linha, português ou inglês, ordem = prioridade.
+3. Base: ponto de respawn (cama ou âncora); sem ele, spawn do mundo.
+4. Seguir: atravessa portal do Nether atrás do alvo; End e dimensões fora da lista configurável = desiste e avisa; desistência leva à "viagem para casa" pela simulação preguiçosa (mínima, antecipada da Fase 4).
+5. Fome congelada na Fase 2.
 
 ---
 
