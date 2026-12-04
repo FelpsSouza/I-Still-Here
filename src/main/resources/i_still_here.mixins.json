@@ -3,6 +3,9 @@
 	"package": "dev.istillhere.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
+		"ClientboundPlayerInfoUpdatePacketMixin",
+		"PlayerListMixin",
+		"ServerGamePacketListenerImplMixin",
 		"ServerLoginPacketListenerImplAccessor"
 	],
 	"injectors": {
