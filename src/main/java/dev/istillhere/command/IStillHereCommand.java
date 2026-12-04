@@ -1,7 +1,7 @@
 /*
  * ARQUIVO: IStillHereCommand.java
  * PAPEL NO MOD: comandos de depuração, só para operadores (OP):
- *   /istillhere list             -> lista os JNPCs ativos
+ *   /istillhere list             -> lista os JNPCs ativos, com o que cada um está fazendo
  *   /istillhere clear <jogador>  -> remove o JNPC de um jogador, devolvendo o estado com segurança
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
@@ -15,6 +15,7 @@ package dev.istillhere.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import dev.istillhere.ai.JnpcBrain;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.jnpc.JnpcManager;
@@ -63,7 +64,10 @@ public final class IStillHereCommand {
 	}
 
 	/**
-	 * Executa /istillhere list: mostra cada JNPC registrado, onde está e há quanto tempo existe.
+	 * Executa /istillhere list: mostra cada JNPC registrado, onde está, o que está fazendo e há
+	 * quanto tempo existe. Estados possíveis: "parado (sem tarefas)", "parado", "patrulhando",
+	 * "seguindo", "indo ao portal", "atravessando o portal", "voltando para casa" e
+	 * "viajando para casa" (fora do mundo, com o tempo até chegar).
 	 *
 	 * @param source quem digitou o comando (jogador OP ou console)
 	 * @return quantidade de JNPCs (o Brigadier usa o número como "resultado" do comando)
@@ -80,10 +84,18 @@ public final class IStillHereCommand {
 		for (JnpcRecord record : records) {
 			ServerPlayer player = server.getPlayerList().getPlayer(record.uuid());
 			long minutes = (now - record.createdAtMillis()) / 60_000L;
-			String where = player instanceof JnpcPlayer
-					? player.blockPosition().toShortString() + " em " + player.level().dimension().identifier()
-					// Ficha sem JNPC no mundo: não deveria acontecer; use /istillhere clear para limpar.
-					: "registrado, mas fora do mundo";
+			String where;
+			if (player instanceof JnpcPlayer jnpc) {
+				JnpcBrain brain = jnpc.brain();
+				String state = brain != null ? brain.describe() : "parado (sem tarefas)";
+				where = jnpc.blockPosition().toShortString() + " em " + jnpc.level().dimension().identifier() + ", " + state;
+			} else if (record.isTraveling()) {
+				long seconds = Math.max(0L, (record.arrivalAtMillis() - now) / 1000L);
+				where = "viajando para casa, chega em " + seconds + " s";
+			} else {
+				// Ficha sem JNPC no mundo: não deveria acontecer; use /istillhere clear para limpar.
+				where = "registrado, mas fora do mundo";
+			}
 			String line = "- " + record.name() + " (" + record.uuid() + "): " + where + ", há " + minutes + " min";
 			source.sendSuccess(() -> Component.literal(line), false);
 		}

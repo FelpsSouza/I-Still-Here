@@ -17,6 +17,7 @@ package dev.istillhere;
 
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import net.fabricmc.api.ModInitializer;
@@ -51,6 +52,9 @@ public class IStillHere implements ModInitializer {
 	 */
 	@Override
 	public void onInitialize() {
+		// Lê config/i_still_here.json (limites e tempos do host do servidor).
+		IStillHereConfig.load();
+
 		// Registra o attachment "livro já entregue". Precisa vir antes de qualquer mundo carregar.
 		ToDoListBook.init();
 
