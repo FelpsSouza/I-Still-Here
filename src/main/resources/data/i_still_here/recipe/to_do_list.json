@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:book",
+    "minecraft:feather",
+    "#i_still_here:animal_meat"
+  ],
+  "result": {
+    "count": 1,
+    "id": "minecraft:writable_book",
+    "components": {
+      "minecraft:custom_name": "To Do List",
+      "minecraft:custom_data": "{i_still_here:{to_do_list:1b}}"
+    }
+  }
+}

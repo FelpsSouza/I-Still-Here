@@ -10,12 +10,15 @@
  * saiu, passou um tick...). Registrar um evento = dizer "quando isso acontecer, chame este método".
  * Preferimos eventos a mixins porque são uma API estável, mantida pela Fabric.
  *
- * CONEXÕES: liga os eventos aos métodos do JnpcManager e registra o comando IStillHereCommand.
+ * CONEXÕES: liga os eventos aos métodos do JnpcManager e do ToDoListBook e registra o comando
+ * IStillHereCommand.
  */
 package dev.istillhere;
 
+import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.jnpc.JnpcManager;
+import dev.istillhere.jnpc.JnpcPlayer;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -47,6 +50,9 @@ public class IStillHere implements ModInitializer {
 	 */
 	@Override
 	public void onInitialize() {
+		// Registra o attachment "livro já entregue". Precisa vir antes de qualquer mundo carregar.
+		ToDoListBook.init();
+
 		// Ciclo de vida do servidor: ligando, ligado, desligando.
 		ServerLifecycleEvents.SERVER_STARTING.register(JnpcManager::onServerStarting);
 		ServerLifecycleEvents.SERVER_STARTED.register(JnpcManager::onServerStarted);
@@ -54,7 +60,13 @@ public class IStillHere implements ModInitializer {
 
 		// Jogadores entrando e saindo do mundo.
 		ServerPlayConnectionEvents.DISCONNECT.register(JnpcManager::onPlayerDisconnect);
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> JnpcManager.onPlayerJoin(handler, server));
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			JnpcManager.onPlayerJoin(handler, server);
+			// Entrega do To Do List no primeiro login (só para jogadores reais, nunca para o JNPC).
+			if (!(handler.player instanceof JnpcPlayer)) {
+				ToDoListBook.onPlayerJoin(handler.player);
+			}
+		});
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		ServerTickEvents.END_SERVER_TICK.register(JnpcManager::onServerTick);
