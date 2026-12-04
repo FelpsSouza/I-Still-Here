@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04, ao fechar a Fase 1. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fase 1 concluída; investigação da Fase 2 concluída. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -19,25 +19,81 @@ Atualizado em 2026-12-04, ao fechar a Fase 1. Este arquivo é a ponte entre conv
 
 ---
 
-## Plano da Fase 2: livro To Do List
+## Fase 2: investigação concluída (aguardando confirmação do plano para codar)
 
-Objetivo: o jogador escreve num livro o que o JNPC deve fazer, e o JNPC patrulha ou segue alguém.
+Tudo abaixo foi conferido nos fontes decompilados da 1.21.11 e da Fabric API 0.141.7. Nenhum código da Fase 2 foi escrito ainda.
 
-1. **Investigar antes de codar** e responder em linguagem simples:
-   - **Como fazer um jogador falso andar.** Mobs têm um sistema pronto para achar caminho; jogadores não. Verificar o que a 1.21.11 e o Carpet oferecem e propor uma abordagem.
-   - **Como o servidor recebe o texto do livro** quando o jogador escreve, para validar e avisar erros no chat. Preferir eventos; mixin só se necessário.
-   - **Ligar a física do JNPC** (`doTick()`) sem quebrar o critério da Fase 1 de estado idêntico.
-2. **O livro:**
-   - Entregue no primeiro login.
-   - Vinculado ao dono pelo UUID guardado no item.
-   - Reposição por receita (pena + livro + carne de animal, grade 2x2), via datapack/tags, sem ID fixo no código.
-3. **Leitura das tarefas:** o texto é lido e validado no servidor, com os erros avisados no chat. As tarefas ficam salvas junto com o jogador.
-4. **Tarefas:**
-   - **Patrulhar:** andar ao redor de um centro, dentro de um raio.
-   - **Seguir:** andar atrás de um jogador, sem nunca teletransportar.
-5. **Fechamento:** comandos de depuração, logs INFO, código comentado em português, `GUIA_DO_CODIGO.md` atualizado e testes.
+### Achados técnicos
 
-**Fora da Fase 2:** fome e comida (Fase 3), Baú de Expedição (Fase 3), risco, combate e morte (Fase 4; o JNPC continua invulnerável) e telas (Fase 7).
+**Andar (movimento)**
+- No servidor, `Player.canSimulateMovement()` e `isEffectiveAi()` são `true`. Então `LivingEntity.aiStep()` chama `travel(new Vec3(xxa, yya, zza))`.
+- Logo, basta preencher `zza` (frente), `xxa` (lado), `setJumping(...)` e `setYRot`/`yHeadRot`, e rodar `ServerPlayer.doTick()` a cada tick. É a abordagem do Carpet.
+- Enquanto anda, atualizar o rastreio de chunks e entidades a cada ~10 ticks com `level().getChunkSource().move(jnpc)`, como faz o Carpet.
+
+**Caminho (pathfinding)**
+- `PathFinder`/`WalkNodeEvaluator`/`GroundPathNavigation` exigem um `Mob` (`NodeEvaluator.prepare(region, Mob)`).
+- Abordagem escolhida: um **mob "fantasma"** do tamanho de um jogador, nunca adicionado ao mundo, posicionado no JNPC só para chamar `getNavigation().createPath(BlockPos, int)`.
+- O JNPC segue os nós do caminho: vira para o próximo nó, anda para frente e pula se o nó estiver mais alto ou se bater de lado.
+- O JNPC **não abre portas** na Fase 2.
+
+**Livro**
+- O texto chega em `ServerGamePacketListenerImpl.handleEditBook`, que chama `updateBookContents(List<FilteredText>, int slot)` (privado) na thread do servidor; o sign usa `signBook`.
+- **Não há evento da Fabric API** para isso. É preciso um mixin `@Inject(at = TAIL)` em `updateBookContents` para validar e avisar erros no chat.
+- Componentes usados: `DataComponents.WRITABLE_BOOK_CONTENT` (livro editável) e `WRITTEN_BOOK_CONTENT` (assinado). A marca do dono vai em `DataComponents.CUSTOM_DATA`; o nome em `CUSTOM_NAME`.
+- **As tarefas valem pelo livro no inventário no logout.** O JNPC nasce com o inventário e lê o próprio livro; não há armazenamento extra.
+  - Livro com dono diferente: ignorado.
+  - Sem livro: JNPC parado, como na Fase 1.
+- **Dono:** gravado na primeira edição feita pelo jogador.
+- **"Livro já entregue":** guardado com a **Fabric Data Attachment API** (attachment persistente no jogador, salvo no `.dat`).
+- **Receita:** JSON no datapack do mod, sem código. "Carne de animal" = tag própria do mod que inclui `c:foods/raw_meat` e `c:foods/cooked_meat` (tags de convenção da Fabric, existentes na 0.141.7).
+
+**Física e fome**
+- `ServerPlayer.doTick()` chama `super.tick()` (física, efeitos) e `foodData.tick(this)`.
+- `Player.foodData` é `protected` e pode ser trocado no construtor do `JnpcPlayer`, **antes** do `load()`, para que o `.dat` seja lido nele.
+- Fome congelada: subclasse de `FoodData` com `tick` e `addExhaustion` sem efeito (`TODO(fase3)`).
+- **JNPC sem tarefas não roda `doTick()`**: congelado, com estado idêntico, como na Fase 1.
+
+**Portal e dimensões**
+- Evento `ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD(player, origin, destination)` da Fabric API.
+- `Entity.portalProcess` é **público**, com `getEntryPosition()`: o bloco do portal por onde o alvo entrou.
+- **Armadilha:** `ServerPlayer.teleport` liga `isChangingDimension = true` e espera o cliente confirmar (`handleAcceptTeleportPacket` → `hasChangedDimension()`). O JNPC não tem cliente: chamar `hasChangedDimension()` logo após a troca de dimensão, como o Carpet faz.
+
+**Base**
+- `ServerPlayer.getRespawnConfig()` → `RespawnConfig(LevelData.RespawnData(GlobalPos, yaw, pitch), forced)`: cama ou âncora.
+- Sem ele: `server.getWorldData().overworldData().getRespawnData()`, o spawn do mundo.
+
+**Viagem para casa (simulação preguiçosa mínima)**
+- Reaproveita a Fase 1. Sem jogador por perto, o JNPC é levado à base e sai do mundo; o `.dat` é gravado já com a posição da base.
+- A ficha fica na lista salva com estado "viajando" e hora de chegada (distância ÷ velocidade de caminhada, com escala 1:8 do Nether).
+- Na hora de chegada, o JNPC reaparece pela criação normal da Fase 1.
+- Ajuste necessário: `JnpcManager.onJnpcRemoved` não pode apagar a ficha quando a saída é por viagem.
+
+### Plano curto da Fase 2 (um commit por etapa)
+
+1. **Física e fome congelada:** `doTick` só com tarefas, `FoodData` congelado, atualização de chunks enquanto anda.
+2. **Livro:** entrega no primeiro login (attachment), nome e marca do dono, receita no datapack com tag de carnes, mixin de edição com validação e erros no chat.
+3. **Leitura das tarefas** do livro no nascimento do JNPC (português e inglês; ordem das linhas = prioridade).
+4. **Movimento:** mob fantasma para o caminho; o JNPC segue os nós.
+5. **Patrulhar:** pontos aleatórios dentro do raio, em volta da base.
+6. **Seguir:**
+   - andar atrás do alvo e atravessar o portal do Nether;
+   - desistir no End, em dimensão fora da lista, com `/tp`, pérola, morte, logout ou 10 s sem chegar ao portal;
+   - mensagem do JNPC para o jogador seguido.
+7. **Viagem para casa:** sair do mundo sem ninguém ver, hora de chegada, reaparecer na base.
+8. **Config mínima do servidor:** dimensões permitidas para seguir (padrão: mundo normal e Nether), raio máximo da patrulha, 10 s do portal, velocidade de viagem.
+9. **Fechamento:** `/istillhere list` com tarefa e estado (parado, patrulhando, seguindo, viajando), logs, comentários, `GUIA_DO_CODIGO.md` e testes.
+
+**Mixins novos:** edição do livro (obrigatório). Talvez um accessor, se algum campo não for acessível.
+
+### Critérios de aceite propostos
+
+1. **Livro:** entregue no primeiro login e não de novo; erro de texto avisado no chat; a receita de reposição funciona.
+2. **Patrulha:** com `patrulhar 16`, o JNPC anda em volta da cama sem sair do raio; sem cama, em volta do spawn do mundo; com âncora, no Nether.
+3. **Seguir:** com `seguir Bob`, o JNPC segue o Bob, inclusive pelo portal do Nether.
+4. **Desistir:** Bob no End ou usando `/tp` → o JNPC avisa o Bob e viaja para casa.
+5. **Estado do dono:** volta com inventário, XP e fome idênticos; a posição é a do JNPC, ou a base se ele estava viajando.
+6. **Fase 1 intacta:** reinício, crash e entra-e-sai rápido continuam funcionando, inclusive com JNPC viajando.
+7. **Build e documentação:** `./gradlew build` passa, commits pequenos, tudo comentado e `GUIA_DO_CODIGO.md` atualizado.
 
 ---
 
