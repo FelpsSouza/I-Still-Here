@@ -40,6 +40,20 @@ O JNPC nasce no logout do jogador e some no login seguinte.
 | Duração máxima | Limitada pela comida do inventário | Ver seção de fome |
 | Relatório ao logar | Diário de Expedição (proposto) | Resume tarefas e eventos |
 
+Regras do ciclo decididas na Fase 1
+
+| Caso | Comportamento | Notas |
+| Transferência de estado | O JNPC nasce lendo o arquivo do jogador (playerdata/<uuid>.dat) e o salva ao sair; o jogador real carrega esse arquivo | Nunca existem duas entidades com o mesmo UUID: sem duplicação |
+| Login com JNPC ativo | O JNPC é removido pelo caminho vanilla de "logado de outro lugar"; o jogador volta na posição do JNPC | |
+| Desligamento do servidor | Quem estava online no desligamento não vira JNPC; JNPCs já ativos são salvos e recriados no próximo início | Decidido na Fase 1 |
+| Crash do servidor | JNPCs da lista salva são recriados no início; sem JNPC órfão nem duplicação | Se o crash ocorrer entre um logout e a gravação da lista, aquele JNPC não volta (o jogador não perde nada) |
+| Lista de jogadores (TAB) | O JNPC não aparece no TAB, mas a skin continua visível | Decidido na Fase 1 |
+| Limite de jogadores | O JNPC não ocupa vaga no limite de jogadores do servidor | Evita que o dono fique preso do lado de fora |
+| Mensagens de entrada e saída | O JNPC não gera "entrou/saiu do jogo" no chat | Decidido na Fase 1 |
+| Jogador banido ou fora da whitelist | Não gera JNPC | Decidido na Fase 1 |
+| Login no meio da criação do JNPC | A criação é cancelada | Entra e sai rápido não gera JNPC sobrando |
+| Comandos de depuração | /istillhere list e /istillhere clear <jogador>, só para operadores | |
+
 Simulação
 
 Perto de um jogador o JNPC é uma entidade real com IA; longe, ele é só dados e o resultado é calculado quando o chunk carrega (simulação preguiçosa).
@@ -219,8 +233,8 @@ Roadmap em fases
 O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só depois ganha tarefas, simulação, risco e eventos.
 
 | Fase | Objetivo | Entregas | Status |
-| 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Não iniciada |
-| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Não iniciada |
+| 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída (2026-12-04) |
+| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Em planejamento |
 | 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome | Não iniciada |
 | 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte | Não iniciada |
 | 5. Equilíbrio | Anti-farm e compatibilidade | Rendimento decrescente, desgaste, lista de bloqueio, testes com outros mods | Não iniciada |
@@ -236,6 +250,7 @@ Estas decisões ainda precisam de resposta antes ou durante o desenvolvimento.
 - [x] Efeito no jogador real quando o JNPC morre
 - [x] Comportamento com baú destruído, em chunk descarregado ou em outra dimensão
 - [ ] Vários JNPCs ao mesmo tempo: limite e impacto no servidor
+- [ ] JNPCs contam para o sono (playersSleepingPercentage) e para o /list do vanilla (proposto: Fase 5)
 - [x] Teto de horas offline e percentuais do anti-farm
 - [x] Sem comida: patrulhar ou deslogar (fixo, configuração do servidor ou do livro)
 - [x] Reposição do livro To Do List se for perdido
