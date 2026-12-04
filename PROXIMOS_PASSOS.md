@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fase 1 concluída; investigação da Fase 2 concluída. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fase 1 concluída; Fase 2 codada e com testes automáticos aprovados (faltam os testes visuais do usuário). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -19,9 +19,47 @@ Atualizado em 2026-12-04: Fase 1 concluída; investigação da Fase 2 concluída
 
 ---
 
-## Fase 2: investigação concluída (aguardando confirmação do plano para codar)
+## Fase 2: código pronto (aguardando testes visuais do usuário)
 
-Tudo abaixo foi conferido nos fontes decompilados da 1.21.11 e da Fabric API 0.141.7. Nenhum código da Fase 2 foi escrito ainda.
+Commits da Fase 2: física e fome congelada → livro → cérebro (tarefas, caminho, patrulhar, seguir, viagem) → config e `/istillhere list` → documentação.
+
+### Testes automáticos feitos (servidor com console por arquivo + dois clientes com `--quickPlayMultiplayer`)
+
+| Critério | Resultado |
+|---|---|
+| 1. Livro entregue no primeiro login e não de novo | OK (log "Gave the To Do List book" uma vez por jogador) |
+| 1. Receita de reposição | Carregada (`/recipe give` desbloqueou `i_still_here:to_do_list`); craft na grade não testado |
+| 2. `patrulhar 8` em volta da base | OK: 18 amostras, distância máxima 8,6 blocos (arredondamento da posição de pé) |
+| 3. `seguir Bob`, inclusive pelo portal do Nether | OK: foi até o portal, esperou e apareceu no Nether seguindo o Bob |
+| 4. Desistir: `/tp` longe e ida ao End | OK: Bob recebeu "<Alice> Estou voltando para casa." e "<Alice> Não posso ir para lá." |
+| 4. Viagem para casa e retomada | OK: sumiu sem ninguém perto, reapareceu na base e seguiu a próxima linha (`patrulhar 8`) |
+| 5. Estado do dono | OK: fome 17, XP 23 e inventário idênticos após patrulha, Nether, viagem e reinício; posição = JNPC, ou a base se viajando |
+| 6. Reinício com JNPC ativo e com JNPC viajando | OK: retoma a mesma linha do livro; viajando, só reaparece na hora de chegada |
+| 6. Fichas da Fase 1 | OK: abriram sem erro (campos novos opcionais) |
+
+**Não testado automaticamente (fica com o usuário):** editar o livro na tela (aviso de erros e marca do dono), craftar o livro na grade, ver o JNPC andando (animação, pulo), âncora no Nether, entra-e-sai rápido com JNPC ativo.
+
+### Decisões tomadas durante a Fase 2 (já no DESIGN.md)
+
+- Linha com erro no livro: avisada e ignorada; raio opcional (16), acima do máximo (64) é reduzido.
+- Prioridade: tarefa que não pode começar passa para a próxima; "seguir" só começa com o alvo a até 48 blocos; abandonada não volta até relogar.
+- Patrulha longe da base (outra dimensão ou mais de 64 blocos): viagem para casa.
+- Sumir: "perto" = 48 blocos; após 60 s some mesmo assim.
+- O JNPC não pega itens, XP nem flechas do chão (mixin `PlayerMixin`).
+
+### Pendências novas da Fase 2
+
+- **Conquistas e estatísticas:** o JNPC ganha conquistas no nome do dono e o chat anuncia (ex.: "Alice has made the advancement [We Need to Go Deeper]" ao entrar no Nether seguindo o Bob). Decidir se pode (Fase 5?).
+- **Desligamento com jogador real e JNPC:** `PlayerList.removeAll()` percorre a lista por índice e pode pular o JNPC (a lista encolhe quando o jogador real sai). Sem perda: o jogo já gravou todos com `saveAll()` antes, e a ficha fica na lista. Só falta a linha "saved for server shutdown" no log.
+- **Portas:** o JNPC não abre portas (decidido para a Fase 2).
+- **Seguir:** o JNPC às vezes contorna obstáculos com um desvio de alguns blocos (o caminho do mob fantasma).
+- **Viagem curta:** se a base estiver a poucos blocos mas o JNPC precisar viajar (ex.: outra dimensão), a viagem dura o mínimo de 1 s.
+
+---
+
+## Fase 2: investigação (histórico) (aguardando confirmação do plano para codar)
+
+Tudo abaixo foi conferido nos fontes decompilados da 1.21.11 e da Fabric API 0.141.7 antes de codar.
 
 ### Achados técnicos
 
