@@ -88,6 +88,7 @@ public final class JnpcManager {
 	 */
 	private static volatile boolean serverStopping;
 
+	/** Construtor privado: a classe só tem métodos estáticos e não deve ser instanciada. */
 	private JnpcManager() {
 	}
 

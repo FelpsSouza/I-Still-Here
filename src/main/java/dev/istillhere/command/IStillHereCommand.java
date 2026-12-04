@@ -36,6 +36,7 @@ public final class IStillHereCommand {
 	/** Nome do argumento do /istillhere clear. */
 	private static final String PLAYER_ARGUMENT = "jogador";
 
+	/** Construtor privado: a classe só tem métodos estáticos e não deve ser instanciada. */
 	private IStillHereCommand() {
 	}
 
