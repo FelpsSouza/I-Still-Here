@@ -102,6 +102,7 @@ Regras de patrulha e seguir (decididas no início da Fase 2)
 | Prioridade entre tarefas | Tarefa que não pode começar passa para a próxima linha; "seguir" só começa com o alvo online, na mesma dimensão e a até 48 blocos; tarefa abandonada não é tentada de novo até o dono relogar; sem tarefa sobrando, fica parado | Decidido durante a Fase 2 |
 | Patrulha com o JNPC longe da base | Em outra dimensão ou a mais de 64 blocos da base: viagem para casa; mais perto, anda até a área | Decidido durante a Fase 2; distância configurável |
 | Sumir na viagem para casa | "Por perto" = jogador real a até 48 blocos; se depois de 60 s ainda houver alguém perto, some assim mesmo | Decidido durante a Fase 2; valores configuráveis |
+| Conquistas (advancements) | O JNPC não ganha conquistas em nome do dono nem gera anúncio no chat | Decidido no fim da Fase 2; o progresso que o dono já tinha fica intacto |
 | Itens e XP do chão | O JNPC não pega itens, XP nem flechas do chão | Fase 2, para o dono voltar com inventário e XP idênticos; coleta pela bolsa de expedição na Fase 3 |
 | Caça de animais | Animais selecionados | Proposto |
 | Plantação e colheita | Raio ao redor da base | Proposto |

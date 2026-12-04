@@ -46,10 +46,11 @@ Commits da Fase 2: física e fome congelada → livro → cérebro (tarefas, cam
 - Patrulha longe da base (outra dimensão ou mais de 64 blocos): viagem para casa.
 - Sumir: "perto" = 48 blocos; após 60 s some mesmo assim.
 - O JNPC não pega itens, XP nem flechas do chão (mixin `PlayerMixin`).
+- O JNPC não ganha conquistas em nome do dono (mixin `PlayerAdvancementsMixin`).
 
 ### Pendências novas da Fase 2
 
-- **Conquistas e estatísticas:** o JNPC ganha conquistas no nome do dono e o chat anuncia (ex.: "Alice has made the advancement [We Need to Go Deeper]" ao entrar no Nether seguindo o Bob). Decidir se pode (Fase 5?).
+- **Conquistas: resolvido.** O JNPC não ganha conquistas (mixin `PlayerAdvancementsMixin`, testado: conquista dada ao JNPC pelo console não foi gravada). Observação: o `/advancement grant` no JNPC ainda responde "Granted", porque o comando conta antes de o jogo aplicar. As **estatísticas** (tempo de jogo, distância andada) continuam somando para o dono; decidir na Fase 5 se isso incomoda.
 - **Desligamento com jogador real e JNPC:** `PlayerList.removeAll()` percorre a lista por índice e pode pular o JNPC (a lista encolhe quando o jogador real sai). Sem perda: o jogo já gravou todos com `saveAll()` antes, e a ficha fica na lista. Só falta a linha "saved for server shutdown" no log.
 - **Portas:** o JNPC não abre portas (decidido para a Fase 2).
 - **Seguir:** o JNPC às vezes contorna obstáculos com um desvio de alguns blocos (o caminho do mob fantasma).

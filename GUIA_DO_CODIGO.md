@@ -59,6 +59,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `mixin/ClientboundPlayerInfoUpdatePacketMixin.java` | Esconde os JNPCs do TAB, mantendo a skin. |
 | `mixin/ServerLoginPacketListenerImplAccessor.java` | Lê quem está no meio do login (campo privado do jogo). |
 | `mixin/BookEditMixin.java` | Avisa o `ToDoListBook` quando um livro é editado ou assinado (não há evento da Fabric para isso). |
+| `mixin/PlayerAdvancementsMixin.java` | O JNPC não ganha conquistas em nome do dono (nem anúncio no chat). |
 | `mixin/PlayerMixin.java` | O JNPC não pega itens, XP nem flechas do chão (o dono precisa voltar com inventário e XP idênticos). |
 
 ### `src/client/java/dev/istillhere/client`
@@ -228,7 +229,7 @@ Usa o mesmo caminho de saída: `disconnect` → `handleDisconnection` → salva 
 | Invulnerabilidade do JNPC | `JnpcPlayer.isInvulnerableTo` e `JnpcPlayer.hurtServer` |
 | JNPC parado ou se mexendo (física, fome) | `JnpcPlayer.tick()`: só roda a física se o JNPC tiver cérebro (tarefas); fome em `FrozenFoodData` |
 | Permissão dos comandos | `Commands.LEVEL_GAMEMASTERS` em `IStillHereCommand.register` |
-| JNPC no TAB, no limite ou nas mensagens de entrada e saída | apagar o mixin correspondente do `i_still_here.mixins.json` |
+| JNPC no TAB, no limite, nas mensagens de entrada e saída ou ganhando conquistas | apagar o mixin correspondente do `i_still_here.mixins.json` |
 | Textos dos comandos | `IStillHereCommand` |
 
 ### `config/i_still_here.json` (configuração do host)
