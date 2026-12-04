@@ -76,7 +76,7 @@ O livro To Do List, entregue ao jogador no início, define as tarefas que o JNPC
 | Seleção do baú | Shift + botão direito num baú ou bloco de armazenamento, com o livro na mão | Define o Baú de Expedição |
 | Formato (MVP) | Livro com texto, lido pelo servidor | Mais simples de implementar; a tela pode vir depois |
 | Formato (futuro) | Tela com botões | Possível porque o cliente é obrigatório |
-| Validação | Ao fechar o livro; erros avisados no chat | A definir |
+| Validação | Ao fechar o livro; erros avisados no chat | Decidido na Fase 2: linha com erro é avisada e ignorada, as outras valem; raio opcional (padrão 16), acima do máximo da config (padrão 64) é reduzido com aviso |
 | Item (Fase 2) | Livro e Pena comum, com nome próprio e marca escondida (UUID do dono) | Sem textura própria; tela na Fase 7 |
 | Formato do texto (Fase 2) | Uma tarefa por linha, palavras em português ou inglês; a ordem das linhas é a prioridade | Ex.: "patrulhar 16", "seguir Bob" |
 
@@ -99,6 +99,10 @@ Regras de patrulha e seguir (decididas no início da Fase 2)
 | Voltar para casa | Anda visivelmente até não haver jogador por perto, some e "viaja" pela simulação preguiçosa (tempo = distância ÷ velocidade de caminhada); reaparece na base | Primeira peça da simulação preguiçosa, antecipada da Fase 4 |
 | Dono entra durante a viagem | Aparece na base | Evita posição calculada dentro de bloco ou lava |
 | Fome na Fase 2 | Congelada: o JNPC anda sem gastar comida | Consumo de comida na Fase 3 |
+| Prioridade entre tarefas | Tarefa que não pode começar passa para a próxima linha; "seguir" só começa com o alvo online, na mesma dimensão e a até 48 blocos; tarefa abandonada não é tentada de novo até o dono relogar; sem tarefa sobrando, fica parado | Decidido durante a Fase 2 |
+| Patrulha com o JNPC longe da base | Em outra dimensão ou a mais de 64 blocos da base: viagem para casa; mais perto, anda até a área | Decidido durante a Fase 2; distância configurável |
+| Sumir na viagem para casa | "Por perto" = jogador real a até 48 blocos; se depois de 60 s ainda houver alguém perto, some assim mesmo | Decidido durante a Fase 2; valores configuráveis |
+| Itens e XP do chão | O JNPC não pega itens, XP nem flechas do chão | Fase 2, para o dono voltar com inventário e XP idênticos; coleta pela bolsa de expedição na Fase 3 |
 | Caça de animais | Animais selecionados | Proposto |
 | Plantação e colheita | Raio ao redor da base | Proposto |
 
@@ -248,7 +252,7 @@ O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só d
 
 | Fase | Objetivo | Entregas | Status |
 | 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída (2026-12-04) |
-| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Em planejamento |
+| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Em andamento (código pronto; testes visuais com o usuário) |
 | 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome | Não iniciada |
 | 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte | Não iniciada |
 | 5. Equilíbrio | Anti-farm e compatibilidade | Rendimento decrescente, desgaste, lista de bloqueio, testes com outros mods | Não iniciada |
