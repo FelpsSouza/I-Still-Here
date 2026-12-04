@@ -8,6 +8,9 @@
  * próprio jogador (world/playerdata/<uuid>.dat), que o jogo salva sozinho. Ter uma cópia
  * aqui seria perigoso: duas cópias do inventário = risco de duplicar itens.
  *
+ * FASE 2: a ficha também guarda em que linha do To Do List o JNPC está (taskIndex) e, se ele
+ * estiver na "viagem para casa" (fora do mundo), a hora em que chega (arrivalAtMillis).
+ *
  * CONEXÕES:
  *  - JnpcSavedData guarda uma lista destas fichas nos dados salvos do mundo.
  *  - JnpcManager cria a ficha no logout e usa a ficha para criar o JnpcPlayer.
@@ -35,8 +38,12 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  * @param modelCustomisation camadas visíveis da skin (chapéu, jaqueta, mangas...), como um conjunto de bits
  * @param mainHand           mão principal do jogador (direita ou esquerda), para o item aparecer na mão certa
  * @param createdAtMillis    quando o JNPC foi criado (milissegundos desde 1970), usado no /istillhere list
+ * @param taskIndex          linha do To Do List (0 = primeira) por onde o JNPC continua ao ser recriado
+ * @param arrivalAtMillis    se for maior que 0, o JNPC está viajando para casa (fora do mundo) e
+ *                           reaparece na base nesta hora (milissegundos desde 1970)
  */
-public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis) {
+public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
+		int taskIndex, long arrivalAtMillis) {
 
 	/**
 	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor.
@@ -59,7 +66,11 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			ExtraCodecs.STORED_GAME_PROFILE.forGetter(JnpcRecord::profile),
 			Codec.INT.fieldOf("model_customisation").forGetter(JnpcRecord::modelCustomisation),
 			HumanoidArm.CODEC.fieldOf("main_hand").forGetter(JnpcRecord::mainHand),
-			Codec.LONG.fieldOf("created_at").forGetter(JnpcRecord::createdAtMillis)
+			Codec.LONG.fieldOf("created_at").forGetter(JnpcRecord::createdAtMillis),
+			// optionalFieldOf: campos novos da Fase 2. Fichas salvas na Fase 1 não os têm; nesse
+			// caso valem os padrões (primeira tarefa, sem viagem) e o mundo antigo continua abrindo.
+			Codec.INT.optionalFieldOf("task_index", 0).forGetter(JnpcRecord::taskIndex),
+			Codec.LONG.optionalFieldOf("arrival_at", 0L).forGetter(JnpcRecord::arrivalAtMillis)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -73,7 +84,28 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
-		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis());
+		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L);
+	}
+
+	/**
+	 * @param index a nova linha do To Do List
+	 * @return uma cópia da ficha com a linha trocada (o record é imutável)
+	 */
+	public JnpcRecord withTaskIndex(int index) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis);
+	}
+
+	/**
+	 * @param arrivalAt hora de chegada da viagem para casa, ou 0 para "não está viajando"
+	 * @return uma cópia da ficha com a hora de chegada trocada
+	 */
+	public JnpcRecord withArrivalAt(long arrivalAt) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt);
+	}
+
+	/** @return {@code true} se o JNPC está na viagem para casa (fora do mundo) */
+	public boolean isTraveling() {
+		return this.arrivalAtMillis > 0L;
 	}
 
 	/** @return o UUID do jogador (identificador único e permanente da conta). */

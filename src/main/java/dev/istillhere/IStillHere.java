@@ -21,6 +21,7 @@ import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -67,6 +68,9 @@ public class IStillHere implements ModInitializer {
 				ToDoListBook.onPlayerJoin(handler.player);
 			}
 		});
+
+		// Jogador trocou de dimensão (portal, /tp...): o "seguir" do JNPC precisa saber.
+		ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(JnpcManager::onPlayerChangedWorld);
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		ServerTickEvents.END_SERVER_TICK.register(JnpcManager::onServerTick);

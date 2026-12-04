@@ -8,18 +8,25 @@
  * A ideia vem do mod Carpet (classe EntityPlayerMPFake); este código é próprio, para a 1.21.11.
  *
  * CONEXÕES:
- *  - JnpcManager cria o JnpcPlayer e o coloca no mundo.
+ *  - JnpcManager cria o JnpcPlayer, o coloca no mundo e lhe dá um JnpcBrain (as tarefas do livro).
+ *  - JnpcBrain (pacote ai) decide o que o JNPC faz a cada tick; JnpcNavigator move o corpo.
  *  - JnpcConnection é a "conexão de mentira" ligada a ele.
  *  - Os mixins usam "instanceof JnpcPlayer" para saber se um jogador é um JNPC.
  */
 package dev.istillhere.jnpc;
 
 import com.mojang.authlib.GameProfile;
+import dev.istillhere.ai.HomePoint;
+import dev.istillhere.ai.JnpcBrain;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Jogador falso que representa um jogador deslogado.
@@ -46,8 +53,15 @@ public class JnpcPlayer extends ServerPlayer {
 	 */
 	private static final int CHUNK_UPDATE_INTERVAL_TICKS = 10;
 
-	/** {@code true} se o JNPC tem tarefas; ver a explicação da classe. Não é salvo: vem do livro. */
-	private boolean active;
+	/** O cérebro (tarefas do livro), ou {@code null} se o JNPC não tem tarefas e fica congelado. */
+	private @Nullable JnpcBrain brain;
+
+	/**
+	 * Base para onde o JNPC está "viajando". Enquanto for diferente de {@code null}, a gravação do
+	 * arquivo do jogador usa a posição da base no lugar da posição atual (ver saveWithoutId).
+	 * Só é preenchido pelo JnpcManager um instante antes de o JNPC sair do mundo.
+	 */
+	private @Nullable HomePoint travelDestination;
 
 	/**
 	 * Cria o JNPC. Não o coloca no mundo: isso é feito depois pelo JnpcManager, via
@@ -66,18 +80,57 @@ public class JnpcPlayer extends ServerPlayer {
 	}
 
 	/**
-	 * Liga ou desliga a física do JNPC (ver a explicação da classe). Chamado pelo JnpcManager
-	 * logo depois de criar o JNPC, conforme o livro tenha ou não tarefas.
+	 * Dá o cérebro ao JNPC e com isso liga a física (ver a explicação da classe). Chamado pelo
+	 * JnpcManager logo depois de colocar o JNPC no mundo, só quando o livro tem tarefas.
 	 *
-	 * @param active {@code true} se o JNPC tem algo para fazer
+	 * @param brain o cérebro com as tarefas
 	 */
-	public void setActive(boolean active) {
-		this.active = active;
+	public void setBrain(JnpcBrain brain) {
+		this.brain = brain;
 	}
 
-	/** @return {@code true} se o JNPC tem tarefas e, portanto, se move */
-	public boolean isActive() {
-		return this.active;
+	/** @return o cérebro, ou {@code null} se o JNPC não tem tarefas (congelado) */
+	public @Nullable JnpcBrain brain() {
+		return this.brain;
+	}
+
+	/**
+	 * Marca o JNPC como "viajando para casa": a próxima gravação do arquivo do jogador (feita na
+	 * saída do mundo) já põe o dono na base.
+	 *
+	 * @param destination a base
+	 */
+	public void setTravelDestination(HomePoint destination) {
+		this.travelDestination = destination;
+	}
+
+	/** @return {@code true} se o JNPC está saindo do mundo para a viagem para casa */
+	public boolean isTravelingHome() {
+		return this.travelDestination != null;
+	}
+
+	/**
+	 * Grava o JNPC (é o que vai para playerdata/&lt;uuid&gt;.dat). Normalmente igual ao jogo; na
+	 * viagem para casa, troca a posição, a rotação e a dimensão pelas da base.
+	 *
+	 * <p>POR QUE ASSIM: o dono que entrar durante a viagem deve aparecer na base (regra da Fase 2),
+	 * e o JNPC reaparece na base pelo mesmo arquivo. Mexer só no que é gravado evita teleportar o
+	 * corpo de verdade (o que carregaria chunks e mostraria o JNPC piscando na base).
+	 * ValueOutput é o "escritor" de NBT do jogo; gravar de novo uma chave substitui o valor anterior.
+	 *
+	 * @param output onde gravar
+	 */
+	@Override
+	public void saveWithoutId(ValueOutput output) {
+		super.saveWithoutId(output);
+		if (this.travelDestination != null) {
+			// Mesmas chaves que o jogo usa (Entity.saveWithoutId e ServerPlayer.addAdditionalSaveData).
+			output.store("Pos", Vec3.CODEC, this.travelDestination.position());
+			output.store("Rotation", Vec2.CODEC, new Vec2(this.travelDestination.yaw(), 0.0F));
+			output.putString("Dimension", this.travelDestination.level().dimension().identifier().toString());
+			output.store("Motion", Vec3.CODEC, Vec3.ZERO);
+			output.putDouble("fall_distance", 0.0);
+		}
 	}
 
 	/**
@@ -90,7 +143,7 @@ public class JnpcPlayer extends ServerPlayer {
 	public void tick() {
 		super.tick();
 		// isRemoved(): o JNPC pode ter saído do mundo neste mesmo tick (o dono entrou, por exemplo).
-		if (!this.active || this.isRemoved()) {
+		if (this.brain == null || this.isRemoved() || this.isTravelingHome()) {
 			return;
 		}
 		// Um jogador de verdade avisa o servidor que andou a cada pacote de movimento, e o servidor
@@ -99,6 +152,11 @@ public class JnpcPlayer extends ServerPlayer {
 		// não acompanham o JNPC e ele "anda para fora" da área carregada.
 		if (this.tickCount % CHUNK_UPDATE_INTERVAL_TICKS == 0) {
 			this.level().getChunkSource().move(this);
+		}
+		// Ordem: primeiro o cérebro escolhe as "teclas" deste tick; depois a física as aplica.
+		this.brain.tick();
+		if (this.isRemoved()) {
+			return;
 		}
 		// doTick(): física (LivingEntity.aiStep -> travel), efeitos, fome (congelada) e estatísticas.
 		this.doTick();
