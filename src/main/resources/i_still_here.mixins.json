@@ -6,6 +6,7 @@
 		"ClientboundPlayerInfoUpdatePacketMixin",
 		"PlayerListMixin",
 		"ServerGamePacketListenerImplMixin",
+		"PlayerMixin",
 		"ServerLoginPacketListenerImplAccessor"
 	],
 	"injectors": {

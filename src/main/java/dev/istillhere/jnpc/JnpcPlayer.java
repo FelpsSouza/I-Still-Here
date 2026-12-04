@@ -24,14 +24,30 @@ import net.minecraft.world.damagesource.DamageSource;
 /**
  * Jogador falso que representa um jogador deslogado.
  *
- * <p><b>Fase 1: parado.</b> Num jogador de verdade, a física, a fome e os efeitos de poção rodam em
- * {@code doTick()}, que o jogo chama quando chegam pacotes do cliente. O JNPC não tem cliente e não
- * chamamos {@code doTick()}, então ele fica congelado: não cai, não sente fome, não regenera vida.
- * Isso é de propósito: o critério da fase é o jogador voltar com vida, fome e XP idênticos.
- * O {@code tick()} normal do ServerPlayer (de manutenção) continua rodando, pelo próprio mundo.
- * TODO(fase2): chamar doTick() e dar movimento ao JNPC quando ele ganhar tarefas.
+ * <p><b>Parado ou ativo.</b> Num jogador de verdade, a física (andar, cair, pular), os efeitos de
+ * poção e a fome rodam em {@code doTick()}, que o jogo chama a cada tick para quem tem cliente
+ * conectado. O JNPC não tem cliente, então quem decide chamar {@code doTick()} é o próprio
+ * {@link #tick()} desta classe:
+ * <ul>
+ *   <li><b>Sem tarefas</b> (sem livro To Do List válido): não chama. O JNPC fica congelado, com o
+ *       estado idêntico, exatamente como na Fase 1.</li>
+ *   <li><b>Com tarefas</b>: chama a cada tick. A fome continua congelada ({@link FrozenFoodData}),
+ *       a regeneração de vida também ({@link #tickRegeneration()}) e ele não pega itens do chão
+ *       (mixin PlayerMixin). Assim o dono volta com inventário, XP e fome idênticos.</li>
+ * </ul>
+ * O {@code tick()} normal do ServerPlayer (de manutenção) roda sempre, chamado pelo próprio mundo.
  */
 public class JnpcPlayer extends ServerPlayer {
+
+	/**
+	 * De quantos em quantos ticks o servidor é avisado da posição do JNPC para carregar os chunks
+	 * em volta dele. 10 ticks = meio segundo, o mesmo valor do Carpet: o JNPC anda menos de 3 blocos
+	 * nesse tempo, bem menos que um chunk (16 blocos).
+	 */
+	private static final int CHUNK_UPDATE_INTERVAL_TICKS = 10;
+
+	/** {@code true} se o JNPC tem tarefas; ver a explicação da classe. Não é salvo: vem do livro. */
+	private boolean active;
 
 	/**
 	 * Cria o JNPC. Não o coloca no mundo: isso é feito depois pelo JnpcManager, via
@@ -44,6 +60,57 @@ public class JnpcPlayer extends ServerPlayer {
 	 */
 	public JnpcPlayer(MinecraftServer server, ServerLevel level, GameProfile profile, ClientInformation clientInformation) {
 		super(server, level, profile, clientInformation);
+		// Troca a barra de fome pela congelada. ORDEM IMPORTA: isto precisa acontecer antes do
+		// load() feito pelo JnpcManager, para que a fome salva no .dat seja lida para dentro dela.
+		this.foodData = new FrozenFoodData();
+	}
+
+	/**
+	 * Liga ou desliga a física do JNPC (ver a explicação da classe). Chamado pelo JnpcManager
+	 * logo depois de criar o JNPC, conforme o livro tenha ou não tarefas.
+	 *
+	 * @param active {@code true} se o JNPC tem algo para fazer
+	 */
+	public void setActive(boolean active) {
+		this.active = active;
+	}
+
+	/** @return {@code true} se o JNPC tem tarefas e, portanto, se move */
+	public boolean isActive() {
+		return this.active;
+	}
+
+	/**
+	 * Roda a cada tick (20 vezes por segundo), chamado pelo mundo onde o JNPC está.
+	 *
+	 * <p>Ordem: primeiro o tick de manutenção do ServerPlayer ({@code super.tick()}); depois, se o
+	 * JNPC estiver ativo, a física e a IA ({@code doTick()}).
+	 */
+	@Override
+	public void tick() {
+		super.tick();
+		// isRemoved(): o JNPC pode ter saído do mundo neste mesmo tick (o dono entrou, por exemplo).
+		if (!this.active || this.isRemoved()) {
+			return;
+		}
+		// Um jogador de verdade avisa o servidor que andou a cada pacote de movimento, e o servidor
+		// então carrega os chunks novos em volta dele (ChunkMap.move). O JNPC não manda pacotes, então
+		// avisamos nós mesmos, de tempos em tempos (como faz o Carpet). Sem isso, os chunks ao redor
+		// não acompanham o JNPC e ele "anda para fora" da área carregada.
+		if (this.tickCount % CHUNK_UPDATE_INTERVAL_TICKS == 0) {
+			this.level().getChunkSource().move(this);
+		}
+		// doTick(): física (LivingEntity.aiStep -> travel), efeitos, fome (congelada) e estatísticas.
+		this.doTick();
+	}
+
+	/**
+	 * No jogo normal, regenera vida e fome na dificuldade Pacífico. Fica vazio para que o dono
+	 * volte com vida e fome idênticas. TODO(fase3): rever junto com o consumo de comida.
+	 */
+	@Override
+	protected void tickRegeneration() {
+		// Intencionalmente vazio.
 	}
 
 	/**
