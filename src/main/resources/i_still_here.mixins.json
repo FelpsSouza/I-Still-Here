@@ -2,7 +2,9 @@
 	"required": true,
 	"package": "dev.istillhere.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"mixins": [],
+	"mixins": [
+		"ServerLoginPacketListenerImplAccessor"
+	],
 	"injectors": {
 		"defaultRequire": 1
 	},

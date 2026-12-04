@@ -1,15 +1,67 @@
+/*
+ * ARQUIVO: IStillHere.java
+ * PAPEL NO MOD: o ponto de entrada (entrypoint) do mod no servidor e no cliente.
+ *
+ * ENTRYPOINT: a Fabric lê o arquivo fabric.mod.json, encontra esta classe na lista "main" e chama
+ * onInitialize() uma vez, quando o jogo está carregando os mods. É aqui que "inscrevemos" o mod nos
+ * eventos que ele precisa ouvir.
+ *
+ * EVENTO: um aviso que a Fabric API dispara quando algo acontece no jogo (servidor ligou, jogador
+ * saiu, passou um tick...). Registrar um evento = dizer "quando isso acontecer, chame este método".
+ * Preferimos eventos a mixins porque são uma API estável, mantida pela Fabric.
+ *
+ * CONEXÕES: liga os eventos aos métodos do JnpcManager e registra o comando IStillHereCommand.
+ */
 package dev.istillhere;
 
+import dev.istillhere.command.IStillHereCommand;
+import dev.istillhere.jnpc.JnpcManager;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * Classe principal do mod I Still Here.
+ */
 public class IStillHere implements ModInitializer {
+
+	/**
+	 * Identificador do mod. Precisa ser igual ao "id" do fabric.mod.json. Também é usado como prefixo
+	 * de nomes do mod (ex.: o arquivo de dados salvos i_still_here_jnpcs.dat).
+	 */
 	public static final String MOD_ID = "i_still_here";
+
+	/**
+	 * Logger: escreve mensagens no console e em logs/latest.log, com o nome do mod na frente.
+	 * Use LOGGER.info para eventos normais, LOGGER.warn para algo estranho e LOGGER.error para falhas.
+	 */
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
+	/**
+	 * Chamado uma vez pela Fabric ao carregar o mod. Só registra eventos e comandos; nenhum
+	 * jogador ou mundo existe ainda neste momento.
+	 */
 	@Override
 	public void onInitialize() {
-		LOGGER.info("I Still Here loaded");
+		// Ciclo de vida do servidor: ligando, ligado, desligando.
+		ServerLifecycleEvents.SERVER_STARTING.register(JnpcManager::onServerStarting);
+		ServerLifecycleEvents.SERVER_STARTED.register(JnpcManager::onServerStarted);
+		ServerLifecycleEvents.SERVER_STOPPING.register(JnpcManager::onServerStopping);
+
+		// Jogadores entrando e saindo do mundo.
+		ServerPlayConnectionEvents.DISCONNECT.register(JnpcManager::onPlayerDisconnect);
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> JnpcManager.onPlayerJoin(handler, server));
+
+		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
+		ServerTickEvents.END_SERVER_TICK.register(JnpcManager::onServerTick);
+
+		// Comandos de depuração /istillhere.
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> IStillHereCommand.register(dispatcher));
+
+		LOGGER.info("I Still Here initialized");
 	}
 }
