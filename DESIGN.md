@@ -253,7 +253,7 @@ O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só d
 
 | Fase | Objetivo | Entregas | Status |
 | 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída (2026-12-04) |
-| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Em andamento (código pronto; testes visuais com o usuário) |
+| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Concluída (2026-12-04) |
 | 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome | Não iniciada |
 | 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte | Não iniciada |
 | 5. Equilíbrio | Anti-farm e compatibilidade | Rendimento decrescente, desgaste, lista de bloqueio, testes com outros mods | Não iniciada |

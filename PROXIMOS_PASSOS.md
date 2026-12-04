@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fase 1 concluída; Fase 2 codada e com testes automáticos aprovados (faltam os testes visuais do usuário). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Próximo: investigação e plano curto da Fase 3 (coleta). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -19,7 +19,13 @@ Atualizado em 2026-12-04: Fase 1 concluída; Fase 2 codada e com testes automát
 
 ---
 
-## Fase 2: código pronto (aguardando testes visuais do usuário)
+## Fase 3: próximos passos
+
+1. Investigar nos fontes da 1.21.11 e da Fabric API 0.141.7 (sem codar): quebrar blocos pelo caminho normal do jogador falso (`ServerPlayerGameMode`), loot tables com a ferramenta, Fabric Transfer API para o Baú de Expedição, seleção do baú com Shift + botão direito segurando o livro (checagem de permissão), consumo real de comida (substituir `FrozenFoodData`).
+2. Levar ao usuário as questões em aberto antes de codar: custo de fome por tarefa e teto da patrulha sem comida; formato da bolsa de expedição; Baú de Expedição cheio e baú duplo construído; sintaxe das tarefas novas no livro (ex.: `minerar <tag> <raio>`, `coletar madeira <raio>`).
+3. Apresentar um plano curto com etapas e critérios de aceite, e esperar a confirmação.
+
+## Fase 2: concluída (2026-12-04)
 
 Commits da Fase 2: física e fome congelada → livro → cérebro (tarefas, caminho, patrulhar, seguir, viagem) → config e `/istillhere list` → documentação.
 
@@ -58,7 +64,7 @@ Commits da Fase 2: física e fome congelada → livro → cérebro (tarefas, cam
 
 ---
 
-## Fase 2: investigação (histórico) (aguardando confirmação do plano para codar)
+## Fase 2: investigação (histórico)
 
 Tudo abaixo foi conferido nos fontes decompilados da 1.21.11 e da Fabric API 0.141.7 antes de codar.
 
