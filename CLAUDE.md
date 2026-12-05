@@ -6,11 +6,26 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 ## Stack e decisões fixas
 
-- **Versão do Minecraft: a certa é a 26.1.2.** O código atual (Fases 1 a 3) é da 1.21.11 e está preservado na tag `v0.3.0-mc1.21.11`. O próximo passo é o port para a 26.1.2 num branch novo, antes da Fase 4 (ver `PROXIMOS_PASSOS.md`). As linhas abaixo que citam a 1.21.11 valem até o port terminar.
-- **Minecraft 1.21.11**, loader **Fabric** (Fabric Loom + Fabric API na versão compatível). Crie o projeto pelo template oficial (https://fabricmc.net/develop/template) e use o que ele recomendar para Java e mappings. Não assuma nada de memória: confirme na documentação (https://docs.fabricmc.net) e nos fontes da 1.21.11.
-- **Mod universal: cliente e servidor obrigatórios** (`environment: "*"` no `fabric.mod.json`). O núcleo roda no servidor. O código de cliente (GUIs, itens e blocos com visual próprio) só entra na Fase 7.
-- **O JNPC é um jogador falso** (como no mod Carpet), não uma entidade customizada. Isso dá compatibilidade nativa com mods de lápide, claims e gamerules. O Carpet (https://github.com/gnembon/fabric-carpet, classe `EntityPlayerMPFake`) serve como referência de abordagem; escreva código próprio para a 1.21.11.
+- **Minecraft 26.1.2, loader NeoForge.** O mod é para o modpack **All The Mods** (ATM), que roda em NeoForge 26.1.2. Compatibilidade com os mods do ATM é um objetivo do projeto.
+- **Histórico:** as Fases 1 a 3 foram feitas em **Fabric na Minecraft 1.21.11** (erro de versão e de loader, descoberto depois). Esse código está preservado na tag `v0.3.0-mc1.21.11` e serve de **referência de lógica**, não de API. O projeto está sendo **reconstruído em NeoForge**, fase por fase, no branch `neoforge` (ver `PROXIMOS_PASSOS.md`).
+- **Template oficial:** MDK do NeoForge para a 26.1.2 com ModDevGradle (https://github.com/NeoForgeMDKs/MDK-26.1.2-ModDevGradle). Valores conferidos em 2026-12-04: `minecraft_version=26.1.2`, `neo_version=26.1.2.130`. Use o que o MDK recomendar para Java, Gradle e plugins. Não assuma nada de memória: confirme na documentação (https://docs.neoforged.net) e nos fontes da 26.1.2.
+- **A 26.1 vem sem nomes embaralhados:** o código usa os nomes oficiais da Mojang (os mesmos do código Fabric antigo, que já usava os mappings da Mojang). Mas a Mojang mudou coisas por dentro entre a 1.21.11 e a 26.1.2: confira cada classe e método nos fontes antes de usar.
+- **Mod universal: cliente e servidor obrigatórios** (no `neoforge.mods.toml`, o mod é exigido nos dois lados). O núcleo roda no servidor. O código de cliente (GUIs, itens e blocos com visual próprio) só entra na Fase 7.
+- **O JNPC é um jogador falso** (como no mod Carpet), não uma entidade customizada. Isso dá compatibilidade nativa com mods de lápide, claims e gamerules. O Carpet (https://github.com/gnembon/fabric-carpet, classe `EntityPlayerMPFake`) e o código Fabric da tag servem de referência de abordagem; escreva código próprio para NeoForge 26.1.2.
 - Usuário do projeto **não é especialista em Java**: explique decisões em linguagem simples.
+
+### Equivalências Fabric → NeoForge (ponto de partida; confirmar cada uma na documentação)
+
+| No código Fabric antigo | No NeoForge |
+|---|---|
+| `fabric.mod.json` | `META-INF/neoforge.mods.toml` |
+| Fabric Loom | ModDevGradle |
+| Entrypoint `ModInitializer` | Classe com `@Mod` (construtor recebe o event bus do mod) |
+| Eventos da Fabric API | Eventos do NeoForge (`NeoForge.EVENT_BUS` para o jogo, event bus do mod para o carregamento) |
+| Fabric Data Attachments | Data attachments do NeoForge (`AttachmentType`) |
+| Fabric Transfer API (inventários) | Capabilities de itens do NeoForge |
+| Fases de evento (`addPhaseOrdering`) | Prioridade de evento (`EventPriority`) e `receiveCanceled` |
+| Mixins | Continuam suportados (declarados no `neoforge.mods.toml`); use só sem alternativa |
 
 ## Glossário
 
@@ -22,12 +37,12 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 ## Princípios de arquitetura
 
 - **Orientado a dados.** Nenhum ID de bloco ou item fixo no código: use tags, loot tables reais e config/datapack. Tudo que for percentual ou limite deve ser configurável pelo host do servidor.
-- **Inventário pela API do loader** (Fabric Transfer API), nunca checando o tipo de bloco.
+- **Inventário pela API do loader** (capabilities de itens do NeoForge), nunca checando o tipo de bloco.
 - **Blocos quebrados pelo caminho normal do jogador falso**, para respeitar mods de claim e de log.
 - **Simulação preguiçosa:** perto de um jogador, o JNPC é uma entidade real com IA; longe, são só dados e o resultado é calculado pelo tempo decorrido quando o chunk carrega. Nunca puxar o JNPC para perto de um jogador.
 - **Nunca duplicar nem perder itens, XP ou durabilidade** entre o JNPC e o jogador real, mesmo com crash, reinício do servidor ou logins rápidos.
 - **Estado persistido em NBT** (dados salvos do mundo), para sobreviver a reinícios.
-- Prefira eventos da Fabric API; use mixins só quando não houver alternativa e explique o motivo.
+- Prefira eventos do NeoForge; use mixins só quando não houver alternativa e explique o motivo.
 
 ## Regras de design já decididas (resumo; detalhes no DESIGN.md)
 
@@ -40,30 +55,32 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 ## Fases
 
-1. MVP: JNPC aparece no logout e some no login (**concluída**, 2026-12-04)
-2. Livro To Do List: tarefas por texto, patrulhar e seguir (**concluída**, 2026-12-04)
-3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (**concluída**, 2026-12-04, na 1.21.11)
-- Port para a Minecraft 26.1.2 (**próximo passo**, antes da Fase 4; detalhes em `PROXIMOS_PASSOS.md`)
+As Fases 1 a 3 foram concluídas em Fabric 1.21.11 (2026-12-04, tag `v0.3.0-mc1.21.11`) e estão sendo **refeitas em NeoForge 26.1.2**, com os mesmos critérios de aceite (registrados em `PROXIMOS_PASSOS.md`).
+
+1. MVP: JNPC aparece no logout e some no login (**fase atual, a refazer em NeoForge**)
+2. Livro To Do List: tarefas por texto, patrulhar e seguir (a refazer em NeoForge)
+3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (a refazer em NeoForge)
 4. Longe: simulação preguiçosa, risco, combate esperado, morte (pendências em `PROXIMOS_PASSOS.md`)
-5. Equilíbrio: anti-farm e compatibilidade com outros mods
+5. Equilíbrio: anti-farm e compatibilidade com outros mods (com foco nos mods do All The Mods)
 6. Eventos: Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição
 7. Cliente: GUIs e materiais personalizados
 
 ## Ambiente de desenvolvimento (Windows)
 
-- **O Gradle precisa do Java 25** (o Loom 1.19 do template exige). O mod é compilado para Java 21. Antes de `./gradlew`, defina `JAVA_HOME=C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot` (o `java` do PATH é o 21). O arquivo `gradle/gradle-daemon-jvm.properties` pede Java 25.
-- Pacote provisório: `dev.istillhere` (o usuário pode trocar depois; ver `GUIA_DO_CODIGO.md`).
-- Fontes decompilados da 1.21.11: `./gradlew genSources` gera o jar em `.gradle/loom-cache/minecraftMaven/.../minecraft-common-*-sources.jar`.
-- **Pasta `run/`** (ignorada pelo git): EULA já aceita pelo usuário; `server.properties` com `online-mode=false`. Cliente e servidor compartilham a pasta (o aviso "Unable to delete latest.log" é inofensivo).
-- **Teste automatizado possível:** servidor com console por arquivo (`tail -f run/console-in.txt | ./gradlew runServer`, depois `echo "comando" >> run/console-in.txt`) e cliente que entra sozinho: `./gradlew runClient --args="--username Alice --quickPlayMultiplayer localhost"`. Derrubar o processo do cliente simula o logout. Testes visuais (skin, TAB, dois clientes) ficam com o usuário.
+- **Java 25** instalado em `C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot` (o `java` do PATH é o 21). Confirme no MDK qual Java a 26.1.2 exige; se for o 25, defina `JAVA_HOME` para esse caminho antes de `./gradlew`.
+- Pacote provisório: `dev.istillhere`; mod id `i_still_here` (o usuário pode trocar depois; ver `GUIA_DO_CODIGO.md`).
+- **Código Fabric de referência:** fica na tag `v0.3.0-mc1.21.11`. Para lê-lo lado a lado sem trocar de branch: `git worktree add ../I-Still-Here-fabric v0.3.0-mc1.21.11` (pasta fora do repositório).
+- **Fontes do jogo:** o ModDevGradle gera os fontes do Minecraft com os patches do NeoForge para a IDE; confirme no MDK e na documentação como acessá-los para leitura.
+- **Pasta `run/`** (ignorada pelo git): EULA já aceita pelo usuário; `server.properties` com `online-mode=false` e `spawn-protection=0`. Confirme se o MDK usa a mesma pasta para cliente e servidor.
+- **Teste automatizado possível** (era assim no Fabric; confirmar os nomes das tarefas e como passar argumentos no ModDevGradle): servidor com console por arquivo (`tail -f run/console-in.txt | ./gradlew runServer`, depois `echo "comando" >> run/console-in.txt`) e cliente que entra sozinho com `--username Alice --quickPlayMultiplayer localhost`. Derrubar o processo do cliente simula o logout. Testes visuais (skin, TAB, dois clientes) ficam com o usuário.
 
 ## Como trabalhar
 
 - Responda ao usuário em **português**. Identificadores (classes, métodos, variáveis) e mensagens de commit em **inglês**. **Comentários e Javadoc em português** (ver a regra de código comentado abaixo).
 - Antes de cada fase, apresente um **plano curto** e espere confirmação.
-- **Não invente APIs.** Em dúvida, leia os fontes decompilados da 1.21.11 (`genSources`) e a documentação do Fabric.
+- **Não invente APIs.** Em dúvida, leia os fontes da 26.1.2 e a documentação do NeoForge.
 - Implemente **só a fase atual**. O que ficar para depois vira `TODO(faseN)` no código.
-- Commits pequenos, a cada etapa que funciona. `./gradlew build` precisa passar.
+- Commits pequenos, a cada etapa que funciona. `./gradlew build` precisa passar. O usuário faz o push sozinho.
 - **Teste de verdade:** `runServer` + `runClient` com dois clientes de nomes diferentes, seguindo os critérios de aceite da fase.
 - Ao terminar, diga em linguagem simples: o que foi feito, como testar e o que ficou pendente. Se uma decisão nova surgir, avise o usuário para atualizar o `DESIGN.md`.
 
@@ -74,7 +91,7 @@ O usuário vai estudar o código e alterá-lo sem depender de IA. Por isso, **to
 - **Cabeçalho em cada arquivo:** qual é o papel dele no mod e como se conecta aos outros arquivos.
 - **Javadoc em cada classe e método:** o que faz, o que recebe, o que devolve e quando é chamado.
 - **Comentários nos trechos não óbvios**, explicando a intenção e o **porquê**, não só o quê. Evite comentários que repetem o código (`// soma 1`).
-- **Conceitos novos explicados no primeiro uso:** evento, mixin, NBT, registro, tag, loot table, jogador falso, etc., com uma explicação curta no ponto em que aparecem.
+- **Conceitos novos explicados no primeiro uso:** evento, event bus, mixin, NBT, registro, tag, loot table, capability, attachment, jogador falso, etc., com uma explicação curta no ponto em que aparecem.
 - **Valores fixos viram constantes nomeadas**, com um comentário dizendo de onde vêm e como mudá-los.
 - **Armadilhas e ordem de execução:** comente o que pode dar errado, o que acontece em caso de erro e por que uma coisa precisa vir antes da outra.
 - **`GUIA_DO_CODIGO.md` atualizado a cada fase:** lista de arquivos e pastas com a função de cada um, o fluxo principal (por exemplo, o que acontece do logout até o JNPC aparecer), onde mudar cada regra configurável e um mini glossário dos termos técnicos usados.

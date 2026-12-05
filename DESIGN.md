@@ -18,8 +18,9 @@ Decisões técnicas
 O loader, a versão do Minecraft e a forma de implementar o JNPC precisam ser fixados antes de programar, porque as APIs mudam entre versões.
 
 | Item | Decisão atual | Observações |
-| Loader | Fabric | Escolha do autor; loader mais leve |
-| Versão do Minecraft | 1.21.11 | Fixar também no contexto do Claude Code |
+| Loader | NeoForge | O modpack alvo, All The Mods, roda em NeoForge. As Fases 1 a 3 foram feitas antes em Fabric (tag v0.3.0-mc1.21.11) e estão sendo refeitas |
+| Versão do Minecraft | 26.1.2 | A versão do All The Mods; fixar também no contexto do Claude Code |
+| Modpack alvo | All The Mods (NeoForge 26.1.2) | Compatibilidade com os mods do pack é objetivo (testes na Fase 5) |
 | Implementação do JNPC | Jogador falso (como no Carpet) | Decidido pelo autor; compatibilidade nativa com lápides, claims e gamerules |
 | Alternativa | Entidade customizada | Mais controle de IA, mas exige integração manual com outros mods |
 | Instalação | Cliente e servidor obrigatórios | Decidido pelo autor; pensado para modpacks; permite GUIs e materiais personalizados; jogadores sem o mod não entram |
@@ -197,7 +198,7 @@ Regras da bolsa e do Baú de Expedição decididas na Fase 3
 | Entrega no login | Itens da bolsa vão para o inventário do dono; o que não couber vai para um baú de sobra | Sem lugar livre, a sobra cai aos pés do dono |
 | Baú de sobra | Gerado no bloco livre mais próximo, num raio de 5 blocos; só o dono abre na primeira vez, depois qualquer um; some (sem dropar o bloco) quando é fechado vazio; não pode ser quebrado | Nenhum item se perde |
 | Escolha do baú | Só o dono do livro escolhe; livro sem dono passa a ser de quem escolheu; o baú fica gravado no livro | Baú trancado é sempre recusado na escolha (a mão está com o livro) |
-| Armazenamentos aceitos | Qualquer um que a API de inventário da Fabric reconhece (baú, barril, baús de outros mods) | Armazenamento de outro mod sem tela conta como recusado |
+| Armazenamentos aceitos | Qualquer um que a API de inventário do loader reconhece (capabilities de itens no NeoForge) (baú, barril, baús de outros mods) | Armazenamento de outro mod sem tela conta como recusado |
 | Quando deposita | Quando a bolsa enche (depois continua a mesma tarefa) e ao terminar cada minerar/coletar | |
 | Depósito | O JNPC anda até o baú e o abre como um jogador (tranca e claims valem) | Na Fase 3, só a pé, na mesma dimensão e a até 64 blocos |
 | Baú cheio, destruído, recusado ou inalcançável | O JNPC passa para a próxima tarefa; o que não coube fica na bolsa | O dono recebe um aviso no chat no próximo login (no máximo 10 avisos guardados) |
@@ -285,9 +286,9 @@ Roadmap em fases
 O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só depois ganha tarefas, simulação, risco e eventos.
 
 | Fase | Objetivo | Entregas | Status |
-| 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída (2026-12-04) |
-| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Concluída (2026-12-04) |
-| 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome | Concluída (2026-12-04) |
+| 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída em Fabric 1.21.11 (2026-12-04); a refazer em NeoForge 26.1.2 (atual) |
+| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Concluída em Fabric 1.21.11 (2026-12-04); a refazer em NeoForge 26.1.2 |
+| 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome | Concluída em Fabric 1.21.11 (2026-12-04); a refazer em NeoForge 26.1.2 |
 | 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte | Não iniciada |
 | 5. Equilíbrio | Anti-farm e compatibilidade | Rendimento decrescente, desgaste, lista de bloqueio, testes com outros mods | Não iniciada |
 | 6. Eventos | Vida ao mundo | Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição | Não iniciada |
@@ -297,7 +298,7 @@ Questões em aberto e ideias futuras
 
 Estas decisões ainda precisam de resposta antes ou durante o desenvolvimento.
 
-- [x] Loader (Fabric ou NeoForge)
+- [x] Loader (Fabric ou NeoForge): NeoForge 26.1.2, por causa do All The Mods
 - [x] Jogador falso ou entidade customizada
 - [x] Efeito no jogador real quando o JNPC morre
 - [x] Comportamento com baú destruído, em chunk descarregado ou em outra dimensão

@@ -1,12 +1,55 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas na Minecraft 1.21.11 (tag `v0.3.0-mc1.21.11`). **Próximo passo: port para a Minecraft 26.1.2, antes da Fase 4** (ver a seção logo abaixo). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e agora são **refeitas em NeoForge**, fase por fase. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
-## Estado atual
+## Próximo passo: reconstruir o mod em NeoForge 26.1.2
 
-**Fase 1 (MVP) concluída e testada.** Commits no git; `./gradlew build` passa.
+### Por que recomeçar
+
+- Fabric e NeoForge são loaders diferentes: um mod de um não roda no outro. O Sinytra Connector (ponte Fabric → NeoForge) existe, mas não é recomendado para este mod, que mexe a fundo no jogador, na conexão e no salvamento.
+- A versão do jogo também muda (1.21.11 → 26.1.2), e a Mojang mudou coisas por dentro, principalmente no jogador e na rede.
+
+### Como fazer
+
+1. **Branch novo `neoforge`**, criado a partir do `master`. O código Fabric fica preservado na tag `v0.3.0-mc1.21.11` e no `master`. Quando o NeoForge alcançar a Fase 3, o `neoforge` vira o branch principal.
+2. **Projeto novo a partir do MDK oficial** (https://github.com/NeoForgeMDKs/MDK-26.1.2-ModDevGradle; conferido em 2026-12-04: `minecraft_version=26.1.2`, `neo_version=26.1.2.130`). Mod id `i_still_here`, pacote `dev.istillhere`, cliente e servidor obrigatórios. No branch `neoforge`, o código e o build da Fabric são substituídos; os documentos (`*.md`) continuam.
+3. **Refazer as fases na ordem 1, 2, 3**, com os mesmos critérios de aceite (registrados neste arquivo, mais abaixo) e um plano curto aprovado pelo usuário antes de cada fase.
+4. Para cada parte: ler a versão Fabric (tag) como referência de lógica, conferir as classes nos fontes da 26.1.2 e na documentação do NeoForge e reescrever. **Não copiar chamadas de API sem conferir.**
+5. Ao fim de cada fase: atualizar `GUIA_DO_CODIGO.md`, `README.md` (hoje ainda descreve Fabric 1.21.11) e este arquivo.
+
+### O que se aproveita
+
+- Todo o design e as decisões (`DESIGN.md`, decisões das Fases 1 a 3 neste arquivo).
+- A lógica de jogo: jogador falso com conexão falsa; estado viajando pelo `playerdata/<uuid>.dat`; remoção pelo caminho vanilla do "logado de outro lugar"; livro e parser de tarefas; cérebro, mob fantasma para o caminho, patrulha, seguir, viagem para casa; fome; bolsa e entrega no login; quebra de blocos pelo caminho normal; árvores naturais; Baú de Expedição.
+- Os arquivos de dados (receita, tags, traduções, apelidos `jnpc_targets`), conferindo o formato na 26.1.2.
+- As lições técnicas (seção no fim deste arquivo), que precisam ser **conferidas de novo** no NeoForge (ex.: a ordem do logout e o problema do TAB podem ser diferentes).
+
+### O que muda (conferir cada item na documentação)
+
+| Fabric (código antigo) | NeoForge |
+|---|---|
+| `fabric.mod.json`, Loom | `neoforge.mods.toml`, ModDevGradle |
+| `ModInitializer` | Classe com `@Mod` |
+| `ServerLifecycleEvents`, `ServerTickEvents`, `ServerPlayConnectionEvents`, `ServerEntityWorldChangeEvents` | Eventos do servidor, do tick e do jogador no `NeoForge.EVENT_BUS` |
+| `UseBlockCallback` com fase "late", `PlayerBlockBreakEvents` | Eventos de interação e de quebra de bloco do NeoForge, com prioridade |
+| `CommandRegistrationCallback`, `ResourceLoader` | Eventos de registro de comandos e de recarga de dados |
+| Data Attachments (livro entregue, bolsa, avisos) | Data attachments do NeoForge |
+| Transfer API (`ItemStorage.SIDED`, `Transaction`) | Capabilities de itens |
+| `SavedDataType` com `DataFixTypes` nulo (tratado pela Fabric) | Conferir como o NeoForge trata |
+| Tags de convenção `c:` da Fabric | Tags `c:` também existem no NeoForge; conferir os nomes |
+| Mixins (TAB, login, mensagens, livro, drops, pegar itens, conquistas) | Primeiro procurar evento do NeoForge (ex.: pegar itens, drops); mixin só se não houver |
+
+### Primeira conversa da reconstrução (Fase 1 em NeoForge)
+
+Investigar antes de codar e responder ao usuário: o MDK (Java, Gradle, tarefas de execução, onde ficam os fontes), os eventos de logout, login e tick do NeoForge e em que ordem disparam, se o jogador falso da Fase 1 ainda funciona igual na 26.1.2 (`ServerPlayer`, `Connection`, `PlayerList.placeNewPlayer`, leitura do `.dat`) e quais mixins ainda são necessários. Depois, plano curto e esperar a confirmação.
+
+---
+
+## Estado da versão Fabric 1.21.11 (referência, tag `v0.3.0-mc1.21.11`)
+
+**Fase 1 (MVP) concluída e testada.**
 
 | Item | Como foi verificado |
 |---|---|
@@ -17,21 +60,7 @@ Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas na Minecraft 1.2
 | `/istillhere list` e `/istillhere clear <jogador>` | Teste automatizado |
 | Visual (skin, equipamento, fora do TAB), dois JNPCs e entra-e-sai rápido | Testes manuais do usuário |
 
----
-
-## Próximo passo: port para a Minecraft 26.1.2 (antes da Fase 4)
-
-O usuário descobriu que o mod deve ser para a **Minecraft 26.1.2**, não para a 1.21.11. A Fase 3 foi terminada na 1.21.11 de propósito; o port é feito numa conversa separada, **antes da Fase 4**.
-
-- A versão 1.21.11 fica preservada na tag `v0.3.0-mc1.21.11` e no branch `master`. O port é feito num **branch novo**.
-- Referência: template oficial da 26.1.2 (https://github.com/FabricMC/fabric-example-mod, branch `26.1.2`). Não assumir nada de memória.
-- Informações já verificadas pelo usuário:
-  - 26.1.2 é uma versão estável suportada pela Fabric (26.2 e 26.3 também existem).
-  - Template da 26.1.2: `minecraft_version=26.1.2`, `loader_version=0.20.1`, `loom_version=1.19-SNAPSHOT`, `fabric_api_version=0.155.3+26.1.2`.
-  - `build.gradle`: plugin `net.fabricmc.fabric-loom` (não mais `fabric-loom-remap`); sem a linha de mappings (o jogo vem sem nomes embaralhados); dependências com `implementation` em vez de `modImplementation`; Java 25 (`options.release = 25`, `VERSION_25`).
-  - O código já usa os nomes oficiais da Mojang (os nomes do jogo na 26.1). O trabalho deve se concentrar no que a Mojang mudou por dentro do jogo, principalmente nos **mixins** e no **jogador falso**.
-  - Java 25 instalado em `C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot`.
-- Ordem combinada: investigar primeiro (gerar os fontes da 26.1.2, compilar e listar o que quebrou) e explicar ao usuário o tamanho do trabalho; só depois corrigir, validar mixins com servidor + cliente e refazer os testes das Fases 1, 2 e 3; atualizar `CLAUDE.md`, `DESIGN.md`, `GUIA_DO_CODIGO.md` e `README.md` para a 26.1.2, com commits pequenos.
+Os mesmos testes valem como critérios de aceite da Fase 1 em NeoForge.
 
 ---
 
