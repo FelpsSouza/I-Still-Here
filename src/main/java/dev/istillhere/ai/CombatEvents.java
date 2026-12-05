@@ -1,0 +1,73 @@
+/*
+ * CombatEvents.java: o dano que o JNPC leva (eventos do NeoForge).
+ *
+ * Regra (DESIGN.md, "Dano no JNPC (até a Fase 4)"): o JNPC leva dano normal, inclusive de queda. Um
+ * golpe que o mataria é anulado e ele faz a viagem para casa.
+ *
+ * O CAMINHO DO DANO NO NEOFORGE (LivingEntity.actuallyHurt, 26.1.2):
+ *  1. o jogo calcula as reduções de armadura e encantamentos;
+ *  2. dispara LivingDamageEvent.Pre com o dano final (antes dos corações dourados de absorção);
+ *  3. tira o dano da absorção e depois da vida;
+ *  4. de volta em hurtServer, se a vida chegou a 0, o JNPC morreria; depois dispara
+ *     LivingDamageEvent.Post.
+ * Por isso o "golpe que mataria" é pego no passo 2: ali ainda dá para zerar o dano. Um totem da
+ * imortalidade no inventário nunca é gasto, porque o golpe nem chega a "matar".
+ *
+ * CONEXÕES: registrado em IStillHere; avisa o JnpcBrain (onLethalHit) e o JnpcCombat (onHurtBy).
+ */
+package dev.istillhere.ai;
+
+import dev.istillhere.jnpc.JnpcManager;
+import dev.istillhere.jnpc.JnpcPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+
+/**
+ * Ouvintes de eventos de dano. Só métodos estáticos.
+ */
+public final class CombatEvents {
+
+	private CombatEvents() {
+	}
+
+	/**
+	 * Antes de o dano ser aplicado: se ele mataria o JNPC, vira zero e o JNPC viaja para casa.
+	 *
+	 * <p>"Mataria" = dano maior ou igual a vida + absorção. Vale para qualquer fonte: mob, queda, lava,
+	 * vazio abaixo do mundo e até /kill (para tirar um JNPC do mundo, use /istillhere clear).
+	 *
+	 * @param event evento do NeoForge, com a entidade e o dano
+	 */
+	public static void onLivingDamagePre(LivingDamageEvent.Pre event) {
+		if (!(event.getEntity() instanceof JnpcPlayer jnpc)) {
+			return;
+		}
+		if (event.getNewDamage() < jnpc.getHealth() + jnpc.getAbsorptionAmount()) {
+			return; // não mata: dano normal
+		}
+		event.setNewDamage(0.0F);
+		JnpcBrain brain = jnpc.brain();
+		if (brain != null) {
+			brain.onLethalHit();
+		} else {
+			JnpcManager.requestTravelHome(jnpc); // ainda sem cérebro (não deveria acontecer)
+		}
+	}
+
+	/**
+	 * Depois do dano: avisa o combate de quem machucou o JNPC (autodefesa).
+	 *
+	 * <p>{@code getEntity()} da fonte de dano é o "culpado": quem bateu, ou quem atirou a flecha
+	 * (a flecha em si é a {@code getDirectEntity()}).
+	 *
+	 * @param event evento do NeoForge, com a entidade e a fonte do dano
+	 */
+	public static void onLivingDamagePost(LivingDamageEvent.Post event) {
+		if (!(event.getEntity() instanceof JnpcPlayer jnpc) || jnpc.brain() == null) {
+			return;
+		}
+		if (event.getSource().getEntity() instanceof LivingEntity attacker && attacker != jnpc) {
+			jnpc.brain().combat().onHurtBy(attacker);
+		}
+	}
+}

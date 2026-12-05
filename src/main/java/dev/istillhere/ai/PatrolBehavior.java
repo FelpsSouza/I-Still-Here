@@ -9,7 +9,7 @@
  * MODOS (DESIGN.md, "Seguir, patrulha e pillagers"):
  *  - pacífico: só ataca para se defender;
  *  - ativo: também ataca mobs hostis dentro do raio.
- * O combate entra numa etapa seguinte desta fase; por enquanto os dois modos só andam.
+ * O combate fica em JnpcCombat, que roda antes desta classe e a pausa enquanto há um inimigo.
  * TODO(fase3): colher, replantar e caçar (patrulha ativa), com a ordem de prioridade do DESIGN.md.
  *
  * CONEXÕES: criado pelo JnpcBrain a partir de uma tarefa JnpcTask.Patrol; usa o JnpcNavigator.
@@ -70,6 +70,15 @@ public class PatrolBehavior implements JnpcBehavior {
 	 */
 	public IStillHereConfig.PatrolMode mode() {
 		return this.task.effectiveMode();
+	}
+
+	/**
+	 * O raio da patrulha (já limitado ao máximo da config). Usado também pelo combate da patrulha ativa.
+	 *
+	 * @return o raio em blocos
+	 */
+	public int radius() {
+		return this.task.radius();
 	}
 
 	@Override

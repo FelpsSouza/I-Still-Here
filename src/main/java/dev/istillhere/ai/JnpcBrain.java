@@ -45,6 +45,9 @@ public class JnpcBrain {
 	/** Comportamento em execução, ou {@code null} se o JNPC está parado. */
 	private @Nullable JnpcBehavior behavior;
 
+	/** O combate: roda antes do comportamento e o pausa enquanto há um inimigo. */
+	private final JnpcCombat combat;
+
 	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
 
@@ -57,6 +60,16 @@ public class JnpcBrain {
 	public JnpcBrain(JnpcPlayer jnpc, List<JnpcTask> tasks) {
 		this.jnpc = jnpc;
 		this.tasks = List.copyOf(tasks);
+		this.combat = new JnpcCombat(this);
+	}
+
+	/**
+	 * O combate do JNPC (CombatEvents avisa por aqui quem machucou o JNPC).
+	 *
+	 * @return o combate
+	 */
+	public JnpcCombat combat() {
+		return this.combat;
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -179,10 +192,21 @@ public class JnpcBrain {
 	 * @param resumeIndex linha do livro a retomar ao chegar
 	 */
 	public void travelHome(int resumeIndex) {
+		this.combat.clear();
 		this.navigator().stop();
 		this.setTaskIndex(resumeIndex);
 		this.behavior = null;
 		JnpcManager.requestTravelHome(this.jnpc);
+	}
+
+	/**
+	 * Um golpe ia matar o JNPC (CombatEvents já anulou o dano). Até a Fase 4 não há morte: o JNPC
+	 * "viaja" para casa e, ao chegar, retoma a mesma linha do livro.
+	 * TODO(fase4): morte de verdade, com o cálculo dos gastos (DESIGN.md, "Morte do JNPC").
+	 */
+	public void onLethalHit() {
+		IStillHere.LOGGER.info("JNPC of {} took a lethal hit; the hit was cancelled and it is traveling home", this.jnpc.getPlainTextName());
+		this.travelHome(this.taskIndex);
 	}
 
 	/**
@@ -241,16 +265,20 @@ public class JnpcBrain {
 	/**
 	 * Diz se o cérebro tem algo a fazer (e o JNPC precisa rodar a física).
 	 *
-	 * @return {@code true} se há um comportamento em execução
+	 * @return {@code true} se há um comportamento em execução ou uma luta
 	 */
 	public boolean isActive() {
-		return this.behavior != null;
+		return this.behavior != null || this.combat.isActive();
 	}
 
 	/**
 	 * Roda o comportamento atual. Chamado pelo JnpcPlayer a cada tick, antes do navegador e da física.
 	 */
 	public void tick() {
+		// O combate vem primeiro: com um inimigo, ele controla o JNPC e a tarefa espera.
+		if (this.combat.tick()) {
+			return;
+		}
 		if (this.behavior != null) {
 			this.behavior.tick(this);
 		}
@@ -286,7 +314,9 @@ public class JnpcBrain {
 	 * @return o que o JNPC está fazendo
 	 */
 	public String describe() {
-		return this.behavior != null ? this.behavior.describe() : "parado";
+		String task = this.behavior != null ? this.behavior.describe() : "parado";
+		String fight = this.combat.describe();
+		return fight != null ? fight + " (" + task + ")" : task;
 	}
 
 	/**

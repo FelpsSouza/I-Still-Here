@@ -27,7 +27,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec2;
@@ -43,6 +42,9 @@ import org.jetbrains.annotations.Nullable;
  * (que o mundo chama a cada tick para toda entidade). Ele só faz isso enquanto está "acordado"
  * ({@link #isAwake()}): andando ou terminando de cair. Fora disso fica congelado, como na Fase 1,
  * e o dono volta com o estado idêntico.
+ *
+ * <p><b>Dano.</b> O JNPC leva dano normal (mobs, queda, lava...). O golpe que o mataria é anulado
+ * em CombatEvents e vira uma viagem para casa (até a Fase 4 não há morte).
  */
 public class JnpcPlayer extends ServerPlayer {
 
@@ -230,36 +232,6 @@ public class JnpcPlayer extends ServerPlayer {
 	 */
 	@Override
 	public boolean isClientAuthoritative() {
-		return false;
-	}
-
-	/**
-	 * Diz ao jogo que o JNPC é imune a qualquer tipo de dano.
-	 *
-	 * <p>O jogo chama isto antes de aplicar dano. Devolver {@code true} = "ignore este dano".
-	 * TODO(fase2): na etapa de combate o JNPC passa a levar dano normal (DESIGN.md, "Dano no JNPC").
-	 *
-	 * @param level  a dimensão onde o dano aconteceria
-	 * @param source a fonte do dano (queda, mob, lava, /kill...)
-	 * @return sempre {@code true} por enquanto
-	 */
-	@Override
-	public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
-		return true;
-	}
-
-	/**
-	 * Recebe um dano e devolve se ele "pegou". Este método também é sobrescrito porque algumas
-	 * fontes de dano (como o vazio abaixo do mundo e o /kill) ignoram a invulnerabilidade comum.
-	 * TODO(fase2): trocar junto com isInvulnerableTo, na etapa de combate.
-	 *
-	 * @param level  a dimensão
-	 * @param source a fonte do dano
-	 * @param amount quantidade de dano
-	 * @return sempre {@code false} (nenhum dano é aplicado)
-	 */
-	@Override
-	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
 		return false;
 	}
 }

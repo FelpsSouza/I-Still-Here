@@ -16,6 +16,7 @@ package dev.istillhere.ai;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 
@@ -52,12 +53,12 @@ public record HomePoint(ServerLevel level, Vec3 position, float yaw) {
 	}
 
 	/**
-	 * Distância horizontal (sem contar a altura) entre o jogador e a base.
+	 * Distância horizontal (sem contar a altura) entre uma entidade e a base.
 	 *
-	 * @param player o JNPC
+	 * @param player a entidade (o JNPC, ou um mob, no combate da patrulha)
 	 * @return a distância em blocos, ou infinito se estiverem em dimensões diferentes
 	 */
-	public double horizontalDistanceTo(ServerPlayer player) {
+	public double horizontalDistanceTo(Entity player) {
 		if (player.level() != this.level) {
 			return Double.POSITIVE_INFINITY;
 		}

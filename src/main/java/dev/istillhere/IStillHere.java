@@ -10,6 +10,7 @@
 package dev.istillhere;
 
 import com.mojang.logging.LogUtils;
+import dev.istillhere.ai.CombatEvents;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.config.IStillHereConfig;
@@ -81,6 +82,9 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedIn);
 		// Troca de dimensão: o JNPC precisa avisar o jogo de que terminou; o "seguir" usa a do alvo.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerChangedDimension);
+		// Dano no JNPC: o golpe que mataria vira viagem para casa; quem bate vira alvo da autodefesa.
+		NeoForge.EVENT_BUS.addListener(CombatEvents::onLivingDamagePre);
+		NeoForge.EVENT_BUS.addListener(CombatEvents::onLivingDamagePost);
 		// Primeiro login: entrega do livro To Do List.
 		NeoForge.EVENT_BUS.addListener(ToDoListBook::onPlayerLoggedIn);
 
