@@ -31,7 +31,7 @@ patrulhar 16 ativo
 
 | Tarefa | Inglês | O que faz |
 |---|---|---|
-| `patrulhar [raio] [pacifico ou ativo]` | `patrol [radius] [peaceful or active]` | Anda em volta da base, dentro do raio em blocos (padrão 16). **Pacífico** só luta para se defender; **ativo** também ataca mobs hostis dentro do raio. Sem o modo, vale o padrão do servidor (pacífico). |
+| `patrulhar [raio] [pacifico ou ativo]` | `patrol [radius] [peaceful or active]` | Anda em volta da base, dentro do raio em blocos (padrão 16). **Pacífico** só luta para se defender; **ativo** também ataca mobs hostis dentro do raio. Sem o modo, vale o padrão do servidor (ativo). |
 | `seguir <jogador>` | `follow <player>` | Anda atrás de um jogador, inclusive através de portais do Nether, e o defende. |
 
 Se uma tarefa não pode começar (ex.: o amigo do "seguir" está offline ou longe), o JNPC passa para a linha de baixo.

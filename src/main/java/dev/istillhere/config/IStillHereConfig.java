@@ -182,7 +182,7 @@ public final class IStillHereConfig {
 		builder.comment("Tarefa \"patrulhar\" (patrol [raio] [peaceful|active]) e a volta para a base.").push("patrol");
 		PATROL_DEFAULT_MODE = register(builder
 				.comment("Modo da patrulha quando o livro não diz o modo. PEACEFUL: só se defende. ACTIVE: também ataca invasores.")
-				.defineEnum("default_mode", PatrolMode.PEACEFUL));
+				.defineEnum("default_mode", PatrolMode.ACTIVE));
 		PATROL_MAX_RADIUS = register(builder
 				.comment("Maior raio de patrulha aceito no livro (blocos). Um número maior é reduzido a este, com aviso.")
 				.defineInRange("max_radius", 64, 2, 256));

@@ -49,11 +49,13 @@ Branch `neoforge-fase2`, um commit por etapa: config e comando → física e cam
 - As chaves da viagem para casa (`home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`) ficaram na área `patrol`.
 - Fome congelada até a Fase 3: o JNPC não gasta comida, mas também não regenera vida pela fome.
 - As estatísticas do jogo (blocos andados, mobs mortos) contam para o dono.
+- O modo padrão da patrulha passou a ser **ativo** (`patrol.default_mode = ACTIVE`), decidido em 2026-12-05 depois do teste manual.
 
 ### Pendências conhecidas
 
 - As da Fase 1 continuam (`/list` e sono contam o JNPC; chunks carregados em volta dele).
 - Fome real, colheita, replantio e caça da patrulha ativa: Fase 3 (`TODO(fase3)`).
+- **Vida baixa depois do golpe letal (achado no teste manual):** o JNPC chega em casa com a vida que tinha (ex.: 1/3 de coração) e não se cura, porque a fome está congelada. Abaixo de `follow.retreat_health` ele só recua, então parece "passivo" e o próximo golpe o manda para casa de novo. Decidido em 2026-12-05: fica assim até a Fase 3, quando a fome real trouxer a regeneração.
 - Risco, morte de verdade e simulação longe completa: Fase 4 (`TODO(fase4)`).
 - Mochilas e compatibilidade com mods do ATM: Fase 5.
 
