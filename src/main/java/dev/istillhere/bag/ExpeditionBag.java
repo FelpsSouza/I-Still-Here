@@ -31,6 +31,7 @@ import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -162,6 +163,31 @@ public record ExpeditionBag(List<ItemStack> items, int xp) {
 	}
 
 	/**
+	 * Tira UM item da bolsa: o primeiro que passa no teste. Usado no replantio da patrulha (DESIGN.md:
+	 * "sementes e mudas usadas saem da bolsa").
+	 *
+	 * @param player o dono da bolsa (o JNPC)
+	 * @param test   qual item serve (ex.: "é semente de trigo")
+	 * @return o item tirado (quantidade 1), ou {@link ItemStack#EMPTY} se não havia nenhum
+	 */
+	public static ItemStack takeOne(ServerPlayer player, Predicate<ItemStack> test) {
+		ExpeditionBag bag = of(player);
+		List<ItemStack> items = new ArrayList<>(bag.items.size());
+		ItemStack taken = ItemStack.EMPTY;
+		for (ItemStack existing : bag.items) {
+			ItemStack copy = existing.copy();
+			if (taken.isEmpty() && test.test(copy)) {
+				taken = copy.split(1); // split tira 1 da cópia; pilha que fica vazia some no construtor
+			}
+			items.add(copy);
+		}
+		if (!taken.isEmpty()) {
+			set(player, new ExpeditionBag(items, bag.xp));
+		}
+		return taken;
+	}
+
+	/**
 	 * Soma pontos de XP à bolsa do jogador. O XP não ocupa espaço.
 	 *
 	 * @param player o dono da bolsa
@@ -193,13 +219,17 @@ public record ExpeditionBag(List<ItemStack> items, int xp) {
 	 *   <li>a gamerule de drops de blocos já é checada pelo jogo antes de montar a lista de itens; o
 	 *       XP, não: por isso ele só vai para a bolsa com a gamerule ligada;</li>
 	 *   <li>blocos que caem de tabela (ex.: a tocha em cima do bloco quebrado) não têm "quem
-	 *       quebrou" e caem no chão normalmente (o JNPC não os pega).</li>
+	 *       quebrou" e caem no chão normalmente (o JNPC não os pega). A exceção são as posições
+	 *       "reservadas" em DropClaims: o resto de uma cana, bambu ou cacto que o JNPC cortou na
+	 *       colheita da patrulha (eles caem no tick seguinte, sem quem quebrou).</li>
 	 * </ul>
 	 *
 	 * @param event o evento, com a lista de itens e o XP
 	 */
 	public static void onBlockDrops(BlockDropsEvent event) {
-		if (!(event.getBreaker() instanceof JnpcPlayer jnpc)) {
+		JnpcPlayer jnpc = event.getBreaker() instanceof JnpcPlayer breaker ? breaker
+				: DropClaims.claimant(event.getLevel(), event.getPos());
+		if (jnpc == null) {
 			return;
 		}
 		Iterator<ItemEntity> drops = event.getDrops().iterator();

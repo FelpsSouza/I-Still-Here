@@ -44,6 +44,8 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/tags/item/animal_meat.json` | Tag "carne de animal": junta as tags `c:foods/raw_meat` e `c:foods/cooked_meat` (carnes de outros mods entram sozinhas). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_flee_from.json` | Tag dos mobs dos quais o JNPC foge: `#minecraft:illager` + ravager (a bruxa fica fora). O host muda por datapack. |
 | `resources/data/i_still_here/tags/potion/jnpc_blocked.json` | Tag das poções que o JNPC nunca joga (vazia por padrão). O host acrescenta por datapack. |
+| `resources/data/i_still_here/tags/block/jnpc_crops.json`, `jnpc_tall_plants.json`, `jnpc_stem_fruits.json` | Plantas que a patrulha colhe: plantações por idade (trigo, cenoura, batata, beterraba, verruga do Nether), plantas altas cortadas a partir do 2º bloco (cana, bambu, cacto) e frutos de caule (melão, abóbora, só quando presos a um caule). O host muda por datapack. |
+| `resources/data/i_still_here/tags/block/jnpc_food_plants.json` | Quais dessas plantas dão comida: com o JNPC sem comida, elas vêm primeiro na colheita. |
 | `resources/data/i_still_here/tags/block/jnpc_chest_refused.json` | Tag dos blocos com inventário que **não** servem de Baú de Expedição (fornalhas, funil, suporte de poções, ejetor, compostor, estantes...). O host muda por datapack. |
 
 ### `src/main/java/dev/istillhere`
@@ -87,6 +89,9 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `mixin/PlayerAdvancementsMixin.java` | O JNPC não ganha conquistas em nome do dono. |
 | `bag/ExpeditionChest.java` | **Baú de Expedição** (Fase 3): escolha com Shift + botão direito segurando o livro e o depósito da bolsa pelo JNPC (abre o baú como um jogador e passa os itens numa transação). |
 | `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia (ou passa para a próxima linha, se falhar). |
+| `ai/HarvestWork.java` | **Colheita e replantio** (Fase 3, etapa 6) dentro da patrulha: acha plantas maduras num cubo em volta da base, anda até elas, quebra e replanta com a semente da bolsa. Também impede o JNPC de pisotear a terra arada. |
+| `ai/BlockReach.java` | Contas de "alcançar um bloco" usadas por minerar/coletar e pela colheita: face aberta, pontos de mira, onde ficar de pé para quebrar. |
+| `bag/DropClaims.java` | "Reserva" por 5 s as posições acima de uma cana/bambu/cacto cortado: os pedaços de cima caem sozinhos (sem "quem quebrou" no evento) e, com a reserva, vão para a bolsa do JNPC. |
 | `bag/OwnerNotices.java` | Avisos que o JNPC deixa para o dono ler no próximo login (no máximo 10), guardados num attachment do `.dat`. |
 
 ---
@@ -226,6 +231,18 @@ Login do dono: BagDelivery mostra os avisos (amarelo) e depois entrega a bolsa
 Reinício no meio do caminho: resumeAt vê "minerar/coletar com a bolsa cheia" e deposita antes de começar
 ```
 
+### Colheita na patrulha (Fase 3, etapa 6)
+
+```
+PatrolBehavior.tick (patrulha pacífica, ativa e a patrulha "sem comida")
+  └─ HarvestWork.tick: tem planta madura no cubo em volta da base (raio da patrulha)?
+       procura aos poucos (4096 blocos por tick, de novo a cada 30 s); sem comida → plantas de comida primeiro
+       anda até ficar ao alcance → BlockBreaker quebra (caminho normal do jogador: claims e logs)
+       drops → bolsa (BlockDropsEvent; a coluna de cana/bambu/cacto pela reserva do DropClaims)
+       plantação → replant: pega a semente da bolsa, põe na mão, "clica" no solo (useItemOn), devolve a mão
+  └─ sem planta pronta: patrulha normal
+```
+
 ### Seguir e portais
 
 1. O alvo atravessa um portal: o NeoForge dispara `PlayerChangedDimensionEvent` → `JnpcManager.onPlayerChangedDimension` avisa o cérebro de cada JNPC.
@@ -277,6 +294,8 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Poções que o JNPC nunca joga | datapack: `data/i_still_here/tags/potion/jnpc_blocked.json` |
 | Blocos recusados como Baú de Expedição | datapack: `data/i_still_here/tags/block/jnpc_chest_refused.json` |
 | Distância máxima até o Baú de Expedição | config `gather.chest_max_distance` (padrão 64) |
+| Plantas que a patrulha colhe | datapack: tags `jnpc_crops`, `jnpc_tall_plants`, `jnpc_stem_fruits` (e `jnpc_food_plants` para a prioridade com fome) |
+| Frequência e tamanho da busca de plantas | constantes no topo de `HarvestWork` (`SCAN_INTERVAL_TICKS`, `SCAN_BLOCKS_PER_TICK`...) |
 | Quantos avisos guardar para o dono | `OwnerNotices.MAX_NOTICES` (10, decidido no `DESIGN.md`) |
 | Ingredientes do livro To Do List | `data/i_still_here/recipe/to_do_list.json` e a tag `item/animal_meat.json` |
 | Palavras do livro (patrulhar, seguir...) | `TaskParser` |

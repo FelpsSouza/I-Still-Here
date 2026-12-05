@@ -10,9 +10,14 @@
  *  - pacífico: só ataca para se defender;
  *  - ativo: também ataca mobs hostis dentro do raio.
  * O combate fica em JnpcCombat, que roda antes desta classe e a pausa enquanto há um inimigo.
- * TODO(fase3): colher, replantar e caçar (patrulha ativa), com a ordem de prioridade do DESIGN.md.
  *
- * CONEXÕES: criado pelo JnpcBrain a partir de uma tarefa JnpcTask.Patrol; usa o JnpcNavigator.
+ * COLHEITA (Fase 3, etapa 6): nos dois modos, antes de sortear o próximo ponto, a patrulha dá o tick
+ * ao HarvestWork (colher e replantar dentro do raio). Sem nada para colher, a patrulha segue normal.
+ * Ordem do DESIGN.md: defesa (combate, antes desta classe) → colher → replantar → patrulhar.
+ * TODO(fase3): caçar na patrulha ativa (etapa 7), entre o replantio e a patrulha.
+ *
+ * CONEXÕES: criado pelo JnpcBrain a partir de uma tarefa JnpcTask.Patrol (e pelo StarvingBehavior);
+ * usa o JnpcNavigator e o HarvestWork.
  */
 package dev.istillhere.ai;
 
@@ -53,6 +58,9 @@ public class PatrolBehavior implements JnpcBehavior {
 
 	/** {@code true} enquanto está voltando para dentro do círculo. */
 	private boolean returningInside;
+
+	/** A colheita e o replantio dentro do raio (um por patrulha). */
+	private final HarvestWork harvest = new HarvestWork();
 
 	/**
 	 * Cria a patrulha.
@@ -108,6 +116,12 @@ public class PatrolBehavior implements JnpcBehavior {
 		}
 		this.returningInside = false;
 
+		// Colher e replantar vêm antes de andar a esmo. Se a colheita usou o tick, a pausa do ponto
+		// recomeça depois (o JNPC não fica parado à toa ao terminar uma planta).
+		if (this.harvest.tick(brain, radius)) {
+			this.pauseTicks = 0;
+			return;
+		}
 		if (navigator.isMoving()) {
 			return; // ainda indo ao ponto atual
 		}
@@ -146,6 +160,7 @@ public class PatrolBehavior implements JnpcBehavior {
 
 	@Override
 	public String describe() {
-		return "patrulhando (raio " + this.task.radius() + ", " + JnpcTask.Patrol.modeName(this.mode()) + ")";
+		String harvested = this.harvest.harvestedCount() > 0 ? ", " + this.harvest.harvestedCount() + " colhidas" : "";
+		return "patrulhando (raio " + this.task.radius() + ", " + JnpcTask.Patrol.modeName(this.mode()) + harvested + ")";
 	}
 }

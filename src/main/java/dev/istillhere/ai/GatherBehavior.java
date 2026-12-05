@@ -74,14 +74,10 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -122,13 +118,6 @@ public class GatherBehavior implements JnpcBehavior {
 	private static final int EXACT_ACCURACY = 0;
 
 	/**
-	 * Até quantos blocos abaixo de uma posição aberta o JNPC procura um chão para ficar de pé. 4 = ele
-	 * fica no chão e ainda alcança com o braço um bloco cuja face de baixo está 4 blocos acima dos pés
-	 * (o topo de um carvalho comum, depois de cortar o tronco de baixo).
-	 */
-	private static final int MAX_FLOOR_SEARCH = 4;
-
-	/**
 	 * Quantos caminhos de acesso diferentes o JNPC tenta para o mesmo bloco escondido. Um caminho pode
 	 * falhar (ex.: sai pelo alto de uma parede, onde o JNPC não sobe); o seguinte evita o bloco que
 	 * falhou.
@@ -143,20 +132,6 @@ public class GatherBehavior implements JnpcBehavior {
 	 * (uma luta no meio do caminho, por exemplo, para o navegador). Depois disso, desiste do bloco.
 	 */
 	private static final int MAX_REPATHS = 3;
-
-	/**
-	 * Quanto o ponto mirado entra na face do bloco, na conferência "consigo ver o bloco?". 0,45 =
-	 * quase no centro da face, mas ainda dentro do bloco (0,5 seria a superfície exata, e o raio às
-	 * vezes pararia antes por imprecisão de conta).
-	 */
-	private static final double FACE_AIM_OFFSET = 0.45;
-
-	/**
-	 * Quanto os pontos extras da mira se afastam do centro da face (para os lados). Um jogador mira
-	 * qualquer ponto da face, não só o centro: por um buraco estreito, às vezes só a beirada aparece.
-	 * 0,35 = perto das quinas, mas ainda dentro da face.
-	 */
-	private static final double FACE_EDGE_OFFSET = 0.35;
 
 	/**
 	 * Quantos blocos abaixo dos pés do JNPC um caminho de acesso pode descer. 1 = no máximo um degrau,
@@ -179,10 +154,6 @@ public class GatherBehavior implements JnpcBehavior {
 
 	/** Ver VISIBLE_DEPTH_ABOVE_HEAD: na altura dos pés (ou um abaixo), só o primeiro bloco. */
 	private static final int VISIBLE_DEPTH_LOW = 1;
-
-	/** As faces vizinhas, com as laterais primeiro: ao escolher onde ficar, ao lado é melhor que em cima. */
-	private static final Direction[] APPROACH_ORDER = {
-			Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP, Direction.DOWN};
 
 	/** O que o JNPC está fazendo agora. */
 	private enum Phase {
@@ -407,7 +378,7 @@ public class GatherBehavior implements JnpcBehavior {
 			return;
 		}
 		JnpcPlayer jnpc = brain.jnpc();
-		if (this.canHit(jnpc, pos)) {
+		if (BlockReach.canHit(jnpc, pos)) {
 			navigator.stop();
 			this.startBreaking(brain, pos, this.targetIsAccess);
 			return;
@@ -484,11 +455,11 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private void goTo(JnpcBrain brain, BlockPos pos, boolean access) {
 		JnpcPlayer jnpc = brain.jnpc();
-		if (this.canHit(jnpc, pos)) {
+		if (BlockReach.canHit(jnpc, pos)) {
 			this.startBreaking(brain, pos, access);
 			return;
 		}
-		BlockPos standNear = this.approachPoint(jnpc.level(), pos);
+		BlockPos standNear = BlockReach.approachPoint(jnpc.level(), pos);
 		String problem = null;
 		if (standNear == null) {
 			problem = "nenhuma face aberta para chegar perto";
@@ -584,7 +555,7 @@ public class GatherBehavior implements JnpcBehavior {
 				continue;
 			}
 			// Só os escondidos: os que já estão à mostra entraram pela addExposedNeighbors ou pela busca.
-			if (this.isTargetBlock(brain, near) && !this.hasOpenFace(brain.jnpc().level(), near)) {
+			if (this.isTargetBlock(brain, near) && !BlockReach.hasOpenFace(brain.jnpc().level(), near)) {
 				this.hiddenVein.add(near.immutable()); // betweenClosed reaproveita o mesmo objeto
 			}
 		}
@@ -605,7 +576,7 @@ public class GatherBehavior implements JnpcBehavior {
 			if (!this.isTargetBlock(brain, hidden)) {
 				continue; // mudou (outro jogador quebrou, por exemplo)
 			}
-			if (this.hasOpenFace(brain.jnpc().level(), hidden)) {
+			if (BlockReach.hasOpenFace(brain.jnpc().level(), hidden)) {
 				this.candidates.add(hidden); // ficou à mostra enquanto isso: é um alvo comum
 				return true;
 			}
@@ -652,13 +623,13 @@ public class GatherBehavior implements JnpcBehavior {
 				if (depth.containsKey(next)) {
 					continue;
 				}
-				BlockState state = loadedState(level, next);
+				BlockState state = BlockReach.loadedState(level, next);
 				if (state == null) {
 					continue;
 				}
 				// O caminho tem que terminar num espaço aberto com chão perto, onde o JNPC consiga ficar
 				// (um espaço aberto sobre o vazio, do lado de fora de um penhasco, não serve).
-				BlockPos spot = isOpen(level, next, state) ? standingSpot(level, next) : null;
+				BlockPos spot = BlockReach.isOpen(level, next, state) ? BlockReach.standingSpot(level, next) : null;
 				if (spot != null) {
 					List<BlockPos> path = new ArrayList<>();
 					for (BlockPos step = current; !step.equals(hidden); step = parent.get(step)) {
@@ -721,11 +692,11 @@ public class GatherBehavior implements JnpcBehavior {
 			tunnel.add(block);
 			BlockPos head = block.above();
 			if (block.getY() == feet.getY() && !path.contains(head) && !head.equals(hidden)) {
-				BlockState headState = loadedState(level, head);
+				BlockState headState = BlockReach.loadedState(level, head);
 				if (headState == null) {
 					return null;
 				}
-				if (!isOpen(level, head, headState)) {
+				if (!BlockReach.isOpen(level, head, headState)) {
 					if (!this.isSafeAccess(brain, head)) {
 						return null;
 					}
@@ -776,7 +747,7 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private boolean isSafeAccess(JnpcBrain brain, BlockPos pos) {
 		ServerLevel level = brain.jnpc().level();
-		BlockState state = loadedState(level, pos);
+		BlockState state = BlockReach.loadedState(level, pos);
 		if (state == null || this.skipped.contains(pos) || this.badAccess.contains(pos)) {
 			return false;
 		}
@@ -792,7 +763,7 @@ public class GatherBehavior implements JnpcBehavior {
 			return false;
 		}
 		for (Direction direction : Direction.values()) {
-			BlockState neighbor = loadedState(level, pos.relative(direction));
+			BlockState neighbor = BlockReach.loadedState(level, pos.relative(direction));
 			if (neighbor == null) {
 				return false;
 			}
@@ -802,7 +773,7 @@ public class GatherBehavior implements JnpcBehavior {
 			}
 		}
 		// Trava da queda: areia, cascalho (blocos "Fallable") em cima cairiam no JNPC.
-		BlockState above = loadedState(level, pos.above());
+		BlockState above = BlockReach.loadedState(level, pos.above());
 		if (above == null || above.getBlock() instanceof Fallable) {
 			return false;
 		}
@@ -810,8 +781,8 @@ public class GatherBehavior implements JnpcBehavior {
 		// ficam no alto, fora do caminho a pé, então essa trava não vale para elas.
 		if (!leaves) {
 			BlockPos belowPos = pos.below();
-			BlockState below = loadedState(level, belowPos);
-			if (below == null || (isOpen(level, belowPos, below) && !this.openedAccess.contains(belowPos))) {
+			BlockState below = BlockReach.loadedState(level, belowPos);
+			if (below == null || (BlockReach.isOpen(level, belowPos, below) && !this.openedAccess.contains(belowPos))) {
 				return false;
 			}
 		}
@@ -826,8 +797,8 @@ public class GatherBehavior implements JnpcBehavior {
 	private void chooseAccessBlock(JnpcBrain brain) {
 		BlockPos next = this.accessQueue.peek();
 		ServerLevel level = brain.jnpc().level();
-		BlockState state = loadedState(level, next);
-		if (state != null && isOpen(level, next, state)) {
+		BlockState state = BlockReach.loadedState(level, next);
+		if (state != null && BlockReach.isOpen(level, next, state)) {
 			this.removeFromQueue(next); // alguém (ou a física) já abriu
 			return;
 		}
@@ -904,7 +875,7 @@ public class GatherBehavior implements JnpcBehavior {
 	 * @return {@code true} se é
 	 */
 	private boolean loadedIs(JnpcBrain brain, BlockPos pos, TagKey<Block> tag) {
-		BlockState state = loadedState(brain.jnpc().level(), pos);
+		BlockState state = BlockReach.loadedState(brain.jnpc().level(), pos);
 		return state != null && state.is(tag);
 	}
 
@@ -924,7 +895,7 @@ public class GatherBehavior implements JnpcBehavior {
 	private boolean tryClearView(JnpcBrain brain, BlockPos log) {
 		JnpcPlayer jnpc = brain.jnpc();
 		ServerLevel level = jnpc.level();
-		BlockState logState = loadedState(level, log);
+		BlockState logState = BlockReach.loadedState(level, log);
 		int budget = accessLimit() - this.accessUsed.getOrDefault(log, 0);
 		if (logState == null || !logState.is(BlockTags.LOGS) || budget <= 0) {
 			return false;
@@ -933,11 +904,11 @@ public class GatherBehavior implements JnpcBehavior {
 		List<BlockPos> best = null;
 		for (Direction direction : Direction.values()) {
 			BlockPos neighborPos = log.relative(direction);
-			BlockState neighbor = loadedState(level, neighborPos);
-			if (neighbor == null || !isOpen(level, neighborPos, neighbor)) {
+			BlockState neighbor = BlockReach.loadedState(level, neighborPos);
+			if (neighbor == null || !BlockReach.isOpen(level, neighborPos, neighbor)) {
 				continue;
 			}
-			for (Vec3 aim : faceAims(log, direction)) {
+			for (Vec3 aim : BlockReach.faceAims(log, direction)) {
 				List<BlockPos> leaves = leavesOnLine(level, eyes, aim, log);
 				if (leaves != null && !leaves.isEmpty() && (best == null || leaves.size() < best.size())) {
 					best = leaves;
@@ -978,7 +949,7 @@ public class GatherBehavior implements JnpcBehavior {
 			if (pos.equals(target)) {
 				return Boolean.TRUE;
 			}
-			BlockState state = loadedState(level, pos);
+			BlockState state = BlockReach.loadedState(level, pos);
 			if (state == null) {
 				return Boolean.FALSE;
 			}
@@ -986,7 +957,7 @@ public class GatherBehavior implements JnpcBehavior {
 				list.add(pos.immutable()); // pos é reaproveitado a cada bloco: guarda uma cópia
 				return null;
 			}
-			return isOpen(level, pos, state) ? null : Boolean.FALSE;
+			return BlockReach.isOpen(level, pos, state) ? null : Boolean.FALSE;
 		}, list -> Boolean.FALSE);
 		return reached ? leaves : null;
 	}
@@ -1040,7 +1011,7 @@ public class GatherBehavior implements JnpcBehavior {
 				return;
 			}
 			pos.set(this.cursorX, this.cursorY, this.cursorZ);
-			BlockState state = loadedState(level, pos);
+			BlockState state = BlockReach.loadedState(level, pos);
 			// Primeiro o teste barato (a tag); o completo só para quem passou.
 			if (state != null && state.is(this.task.tag()) && this.isValid(brain, pos)) {
 				this.candidates.add(pos.immutable());
@@ -1113,7 +1084,7 @@ public class GatherBehavior implements JnpcBehavior {
 	 * @return {@code true} se vale
 	 */
 	private boolean isValid(JnpcBrain brain, BlockPos pos) {
-		return this.isTargetBlock(brain, pos) && this.hasOpenFace(brain.jnpc().level(), pos);
+		return this.isTargetBlock(brain, pos) && BlockReach.hasOpenFace(brain.jnpc().level(), pos);
 	}
 
 	/**
@@ -1127,12 +1098,12 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private boolean isTargetBlock(JnpcBrain brain, BlockPos pos) {
 		ServerLevel level = brain.jnpc().level();
-		BlockState state = loadedState(level, pos);
+		BlockState state = BlockReach.loadedState(level, pos);
 		if (state == null || !state.is(this.task.tag()) || this.skipped.contains(pos)) {
 			return false;
 		}
 		for (Direction direction : Direction.values()) {
-			BlockState neighbor = loadedState(level, pos.relative(direction));
+			BlockState neighbor = BlockReach.loadedState(level, pos.relative(direction));
 			if (neighbor == null) {
 				return false; // na beira de um chunk descarregado: fica para depois
 			}
@@ -1140,7 +1111,7 @@ public class GatherBehavior implements JnpcBehavior {
 				return false; // segurança: a lava poderia escorrer para o JNPC
 			}
 		}
-		BlockState above = loadedState(level, pos.above());
+		BlockState above = BlockReach.loadedState(level, pos.above());
 		if (above != null && above.getBlock() instanceof Fallable && !above.is(this.task.tag())) {
 			return false; // segurança: areia ou cascalho cairiam no JNPC (a não ser que sejam o próprio alvo)
 		}
@@ -1148,24 +1119,6 @@ public class GatherBehavior implements JnpcBehavior {
 			return false;
 		}
 		return !state.is(BlockTags.LOGS) || this.isNaturalLog(level, pos);
-	}
-
-	/**
-	 * Diz se um bloco tem pelo menos uma face aberta (é por ela que o JNPC o vê e alcança).
-	 *
-	 * @param level o mundo
-	 * @param pos   o bloco
-	 * @return {@code true} se algum vizinho é uma posição aberta
-	 */
-	private boolean hasOpenFace(ServerLevel level, BlockPos pos) {
-		for (Direction direction : Direction.values()) {
-			BlockPos neighborPos = pos.relative(direction);
-			BlockState neighbor = loadedState(level, neighborPos);
-			if (neighbor != null && isOpen(level, neighborPos, neighbor)) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -1198,7 +1151,7 @@ public class GatherBehavior implements JnpcBehavior {
 		while (!queue.isEmpty() && !natural && visited.size() <= MAX_TREE_LOGS) {
 			BlockPos log = queue.poll();
 			for (Direction direction : Direction.values()) {
-				BlockState beside = loadedState(level, log.relative(direction));
+				BlockState beside = BlockReach.loadedState(level, log.relative(direction));
 				if (beside != null && isNaturalLeaves(beside)) {
 					natural = true;
 					break;
@@ -1207,7 +1160,7 @@ public class GatherBehavior implements JnpcBehavior {
 			// Troncos vizinhos, inclusive nas diagonais (galhos de acácia e carvalho escuro são tortos).
 			for (BlockPos near : BlockPos.betweenClosed(log.offset(-1, -1, -1), log.offset(1, 1, 1))) {
 				if (!visited.contains(near)) {
-					BlockState nearState = loadedState(level, near);
+					BlockState nearState = BlockReach.loadedState(level, near);
 					if (nearState != null && nearState.is(BlockTags.LOGS)) {
 						BlockPos copy = near.immutable(); // betweenClosed reaproveita o mesmo objeto
 						visited.add(copy);
@@ -1232,167 +1185,6 @@ public class GatherBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Uma posição "aberta": sem colisão (ar, grama, flores) e sem líquido. É por uma face aberta que o
-	 * JNPC vê e alcança o bloco.
-	 *
-	 * @param level o mundo
-	 * @param pos   a posição
-	 * @param state o bloco nela
-	 * @return {@code true} se é aberta
-	 */
-	private static boolean isOpen(ServerLevel level, BlockPos pos, BlockState state) {
-		return state.getFluidState().isEmpty() && state.getCollisionShape(level, pos).isEmpty();
-	}
-
-	/**
-	 * O ponto mirado numa face do bloco (quase no centro da face, ver FACE_AIM_OFFSET).
-	 *
-	 * @param pos       o bloco
-	 * @param direction a face
-	 * @return o ponto
-	 */
-	private static Vec3 faceAim(BlockPos pos, Direction direction) {
-		return Vec3.atCenterOf(pos).add(direction.getStepX() * FACE_AIM_OFFSET, direction.getStepY() * FACE_AIM_OFFSET,
-				direction.getStepZ() * FACE_AIM_OFFSET);
-	}
-
-	/**
-	 * Os pontos que o JNPC tenta mirar numa face: o centro e mais 4 perto das quinas.
-	 *
-	 * <p>As duas direções "de lado" da face são os eixos que não são o da própria face (ex.: na face
-	 * de cima, os lados são x e z).
-	 *
-	 * @param pos       o bloco
-	 * @param direction a face
-	 * @return os pontos, o centro primeiro
-	 */
-	private static List<Vec3> faceAims(BlockPos pos, Direction direction) {
-		Vec3 center = faceAim(pos, direction);
-		List<Vec3> aims = new ArrayList<>();
-		aims.add(center);
-		Direction.Axis[] sideAxes = switch (direction.getAxis()) {
-			case X -> new Direction.Axis[] {Direction.Axis.Y, Direction.Axis.Z};
-			case Y -> new Direction.Axis[] {Direction.Axis.X, Direction.Axis.Z};
-			case Z -> new Direction.Axis[] {Direction.Axis.X, Direction.Axis.Y};
-		};
-		for (double first : new double[] {-FACE_EDGE_OFFSET, FACE_EDGE_OFFSET}) {
-			for (double second : new double[] {-FACE_EDGE_OFFSET, FACE_EDGE_OFFSET}) {
-				aims.add(center.add(axisOffset(sideAxes[0], first)).add(axisOffset(sideAxes[1], second)));
-			}
-		}
-		return aims;
-	}
-
-	/**
-	 * Um deslocamento só num eixo.
-	 *
-	 * @param axis   o eixo
-	 * @param amount quanto
-	 * @return o vetor
-	 */
-	private static Vec3 axisOffset(Direction.Axis axis, double amount) {
-		return switch (axis) {
-			case X -> new Vec3(amount, 0, 0);
-			case Y -> new Vec3(0, amount, 0);
-			case Z -> new Vec3(0, 0, amount);
-		};
-	}
-
-	/**
-	 * Diz se o JNPC alcança o bloco com o braço e o vê por alguma face aberta, sem nada sólido no meio
-	 * (como um jogador: não dá para quebrar através de uma parede).
-	 *
-	 * <p>RAYCAST (level.clip): o jogo traça uma linha reta dos olhos até um ponto e diz qual o primeiro
-	 * bloco sólido no caminho. Se for o próprio alvo, o JNPC o vê.
-	 *
-	 * @param jnpc o JNPC
-	 * @param pos  o bloco
-	 * @return {@code true} se pode quebrar dali
-	 */
-	private boolean canHit(JnpcPlayer jnpc, BlockPos pos) {
-		if (!jnpc.isWithinBlockInteractionRange(pos, 0.0)) {
-			return false;
-		}
-		ServerLevel level = jnpc.level();
-		Vec3 eyes = jnpc.getEyePosition();
-		for (Direction direction : Direction.values()) {
-			BlockPos neighborPos = pos.relative(direction);
-			BlockState neighbor = loadedState(level, neighborPos);
-			if (neighbor == null || !isOpen(level, neighborPos, neighbor)) {
-				continue;
-			}
-			for (Vec3 aim : faceAims(pos, direction)) {
-				// COLLIDER: só blocos com colisão param a linha (grama e flores não). Fluid.NONE: água não para.
-				BlockHitResult hit = level.clip(new ClipContext(eyes, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, jnpc));
-				if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos)) {
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * Escolhe para onde andar para quebrar o bloco: um lugar de pé junto a uma face aberta dele (as
-	 * laterais primeiro, ver APPROACH_ORDER); sem nenhum, a própria posição aberta vizinha.
-	 *
-	 * @param level o mundo
-	 * @param pos   o bloco
-	 * @return a posição, ou {@code null} se nenhuma face está aberta
-	 */
-	private @Nullable BlockPos approachPoint(ServerLevel level, BlockPos pos) {
-		BlockPos fallback = null;
-		for (Direction direction : APPROACH_ORDER) {
-			BlockPos neighborPos = pos.relative(direction);
-			BlockState neighbor = loadedState(level, neighborPos);
-			if (neighbor != null && isOpen(level, neighborPos, neighbor)) {
-				BlockPos spot = standingSpot(level, neighborPos);
-				if (spot != null) {
-					return spot;
-				}
-				if (fallback == null) {
-					fallback = neighborPos;
-				}
-			}
-		}
-		// Nenhum lugar para ficar de pé encostado no bloco (ex.: folhas baixas em volta do tronco):
-		// anda até o vizinho aberto mesmo; o navegador leva o JNPC o mais perto possível e, se as
-		// folhas taparem a visão, tryClearView abre caminho.
-		return fallback;
-	}
-
-	/**
-	 * Onde o JNPC fica de pé para usar uma posição aberta: desce dela até achar chão (no máximo
-	 * MAX_FLOOR_SEARCH blocos). Ex.: o espaço aberto embaixo de um tronco alto fica no ar; o JNPC
-	 * fica no chão logo abaixo e alcança o tronco com o braço. O lugar precisa ter espaço para a
-	 * cabeça (o JNPC tem quase 2 blocos de altura): um buraco de 1 bloco de altura não serve.
-	 *
-	 * @param level o mundo
-	 * @param open  a posição aberta
-	 * @return a posição dos pés, ou {@code null} se não há onde ficar (vazio, penhasco, buraco baixo)
-	 */
-	private static @Nullable BlockPos standingSpot(ServerLevel level, BlockPos open) {
-		BlockPos feet = open;
-		for (int i = 0; i < MAX_FLOOR_SEARCH; i++) {
-			BlockPos belowPos = feet.below();
-			BlockState below = loadedState(level, belowPos);
-			if (below == null) {
-				return null;
-			}
-			if (!isOpen(level, belowPos, below)) {
-				if (!below.getFluidState().isEmpty()) {
-					return null; // "chão" de líquido não serve
-				}
-				BlockPos headPos = feet.above();
-				BlockState head = loadedState(level, headPos);
-				return head != null && isOpen(level, headPos, head) ? feet : null;
-			}
-			feet = belowPos;
-		}
-		return null;
-	}
-
-	/**
 	 * Diz se uma posição está dentro do cubo da busca atual.
 	 *
 	 * @param pos uma posição
@@ -1401,22 +1193,6 @@ public class GatherBehavior implements JnpcBehavior {
 	private boolean isInsideArea(BlockPos pos) {
 		return pos.getX() >= this.minX && pos.getX() <= this.maxX && pos.getY() >= this.minY && pos.getY() <= this.maxY
 				&& pos.getZ() >= this.minZ && pos.getZ() <= this.maxZ;
-	}
-
-	/**
-	 * Lê um bloco só se o chunk dele já estiver carregado.
-	 *
-	 * <p>ARMADILHA: level.getBlockState num chunk descarregado faz o servidor CARREGAR (ou até gerar)
-	 * o chunk na hora, o que trava o jogo. getChunkNow devolve {@code null} em vez disso.
-	 *
-	 * @param level o mundo
-	 * @param pos   a posição
-	 * @return o bloco, ou {@code null} se o chunk não está carregado
-	 */
-	private static @Nullable BlockState loadedState(ServerLevel level, BlockPos pos) {
-		// ">> 4" divide por 16: o número do chunk (cada chunk tem 16x16 blocos).
-		LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-		return chunk == null ? null : chunk.getBlockState(pos);
 	}
 
 	// ------------------------------------------------------------------------------------------
