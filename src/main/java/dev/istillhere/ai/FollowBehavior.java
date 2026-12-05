@@ -17,7 +17,8 @@
  * alvo entrou (Entity.portalProcess, público na 26.1.2): qualquer bloco que implemente a interface
  * Portal do jogo serve, desde que a dimensão de destino esteja na lista permitida.
  *
- * TODO(fase2): defesa do alvo e apoio com poções (etapas de combate e poções desta fase).
+ * A defesa do alvo fica em JnpcCombat e as poções em PotionSupport (rodam antes desta classe).
+ * TODO(fase3): limite de tempo pela comida do inventário (hoje o "seguir" não tem prazo).
  *
  * CONEXÕES: criado pelo JnpcBrain (tryStart); recebe do JnpcManager os avisos de troca de dimensão.
  */
