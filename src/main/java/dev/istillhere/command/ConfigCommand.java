@@ -104,7 +104,9 @@ final class ConfigCommand {
 		}
 		text.append(")");
 		if (spec.getComment() != null) {
-			text.append("\n").append(spec.getComment());
+			// O NeoForge acrescenta ao comentário linhas "Default:" e "Range:", que já aparecem acima:
+			// só a primeira linha (a explicação escrita em IStillHereConfig) vai para o chat.
+			text.append("\n").append(spec.getComment().lines().findFirst().orElse(""));
 		}
 		source.sendSuccess(() -> Component.literal(text.toString()), false);
 		return 1;

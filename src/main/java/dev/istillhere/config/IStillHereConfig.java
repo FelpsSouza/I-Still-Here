@@ -14,9 +14,10 @@
  * "chave = valor". Linhas começando com # são comentários.
  *
  * TIPO "SERVER": a config deste mod é do tipo SERVER. Isso quer dizer:
- *  - ela vale por mundo: o arquivo fica em world/serverconfig/i_still_here-server.toml;
- *  - se existir um arquivo com o mesmo nome em config/ (pasta do servidor), ele serve de modelo
- *    para mundos novos;
+ *  - o arquivo fica em config/i_still_here-server.toml (pasta do servidor);
+ *  - um mundo pode ter valores próprios: basta copiar o arquivo para world/serverconfig/, e a cópia
+ *    passa a valer só para aquele mundo;
+ *  - editar o arquivo com o servidor ligado funciona: o NeoForge percebe e relê sozinho;
  *  - é lida pouco antes de o servidor ligar (ServerAboutToStartEvent), por isso os valores só
  *    existem com um mundo aberto;
  *  - o NeoForge a envia aos clientes (útil quando houver telas, na Fase 7).

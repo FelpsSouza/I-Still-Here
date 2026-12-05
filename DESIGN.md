@@ -197,7 +197,7 @@ Pillagers e raids
 Configuração pelo usuário
 
 | Caso | Comportamento | Notas |
-| Valores ajustáveis | Todos os números das regras acima: alcances (16 e 24 blocos), vida do JNPC (30%) e do alvo (40%), cooldown das poções, custo de fome, população mínima, tempo de fuga | Ficam no arquivo de config do mod (NeoForge: world/serverconfig/i_still_here-server.toml, comentado). Cada chave entra na fase da regra que ela ajusta |
+| Valores ajustáveis | Todos os números das regras acima: alcances (16 e 24 blocos), vida do JNPC (30%) e do alvo (40%), cooldown das poções, custo de fome, população mínima, tempo de fuga | Ficam no arquivo de config do mod (NeoForge: config/i_still_here-server.toml, comentado; uma cópia em world/serverconfig/ vale só para aquele mundo). Cada chave entra na fase da regra que ela ajusta |
 | Comando | /istillhere <área> <chave> [valor], com a área indicando a função ajustada (follow, potions, patrol, raids, hunger). Sem valor, mostra o atual; com valor, altera e grava no arquivo | Decidido; nomes em inglês, como list e clear (palavras reservadas) |
 | Quem ajusta | Só operadores | Decidido; ajuste por jogador, pelo livro, fica para depois |
 
