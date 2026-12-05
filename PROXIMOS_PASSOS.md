@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): decisões tomadas e plano aprovado; próximo passo é a etapa 1 (fome real). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapa 1 (fome real) concluída e testada; próximo passo é a etapa 2 (bolsa de expedição). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -94,6 +94,9 @@ Decisões respondidas pelo usuário no formulário `Fase3_Questoes.docx` e confi
 **Tags úteis:** `c:ores`, `c:ores/coal`... (`ConventionalBlockTags`), `minecraft:logs` (`BlockTags.LOGS`).
 
 ### Plano da Fase 3 (um commit por etapa)
+
+**Etapa 1 concluída (commit 5cdc04c).** Testado com servidor + cliente: come o pão antes do bife e pula maçã dourada e carne podre; fome 6 sem comida → "sem comida"; com `debug speed 120` patrulhou 5 s, parou 1 s, falou no chat e saiu; no login a Alice tinha fome 6, maçã dourada e carne podre; com o efeito Fome no máximo, a saturação foi a 0 e a fome ficou em 6 (piso). Config regravada com comentários e lida de novo sem erro. O ritmo natural (4 min por ponto) não foi cronometrado em tempo real.
+Observação: o relógio do "sem comida" não é salvo; num reinício ele recomeça do zero.
 
 1. **Fome real:** `FoodData` normal, custo por tarefa, ordem de consumo, tag de exclusão, piso de 6, patrulha sem comida (10 min) → parado 2 min → sai de vez com mensagem dramática; config comentada.
 2. **Bolsa de expedição:** attachment no `.dat`, mixins de captura de drops e XP, entrega no login com baú de sobra.
