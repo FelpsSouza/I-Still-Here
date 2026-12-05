@@ -20,6 +20,7 @@
 package dev.istillhere.jnpc;
 
 import com.mojang.authlib.GameProfile;
+import dev.istillhere.ai.HomePoint;
 import dev.istillhere.ai.JnpcBrain;
 import dev.istillhere.ai.JnpcNavigator;
 import net.minecraft.server.MinecraftServer;
@@ -27,6 +28,10 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -60,6 +65,13 @@ public class JnpcPlayer extends ServerPlayer {
 	 * parasse no meio de um pulo ficaria congelado no ar.
 	 */
 	private boolean settling;
+
+	/**
+	 * Base para onde o JNPC está "viajando", ou {@code null} se não está viajando. Ligada pelo
+	 * JnpcManager logo antes de tirar o JNPC do mundo; muda o que é gravado no .dat (ver
+	 * {@link #saveWithoutId}).
+	 */
+	private @Nullable HomePoint travelDestination;
 
 	/**
 	 * Cria o JNPC. Não o coloca no mundo: isso é feito depois pelo JnpcManager, via
@@ -104,6 +116,49 @@ public class JnpcPlayer extends ServerPlayer {
 	 */
 	public @Nullable JnpcBrain brain() {
 		return this.brain;
+	}
+
+	/**
+	 * Marca o JNPC como "viajando para casa": a próxima gravação do .dat põe a posição na base.
+	 * Chamado pelo JnpcManager logo antes de tirar o JNPC do mundo.
+	 *
+	 * @param destination a base
+	 */
+	public void setTravelDestination(HomePoint destination) {
+		this.travelDestination = destination;
+	}
+
+	/**
+	 * Diz se o JNPC está saindo do mundo para viajar até a base.
+	 *
+	 * @return {@code true} se há uma viagem marcada
+	 */
+	public boolean isTravelingHome() {
+		return this.travelDestination != null;
+	}
+
+	/**
+	 * Grava o estado do JNPC (chamado pelo jogo ao salvar o .dat do jogador, inclusive na saída).
+	 *
+	 * <p>Numa viagem para casa, grava a BASE como posição, em vez do lugar onde o JNPC sumiu. É assim
+	 * que a "viagem" acontece sem teleporte visível: o JNPC sai do mundo num lugar e, quando chega a
+	 * hora, nasce lendo o .dat, que já diz "na base". Também zera o movimento e a altura de queda,
+	 * para ele não chegar caindo. Os nomes ("Pos", "Rotation"...) são os mesmos que o jogo usa (Entity
+	 * e ServerPlayer na 26.1.2); gravar de novo a mesma chave substitui o valor anterior.
+	 *
+	 * @param output o "gravador" do NBT do jogador
+	 */
+	@Override
+	public void saveWithoutId(ValueOutput output) {
+		super.saveWithoutId(output);
+		HomePoint destination = this.travelDestination;
+		if (destination != null) {
+			output.store(Entity.TAG_POS, Vec3.CODEC, destination.position());
+			output.store(Entity.TAG_ROTATION, Vec2.CODEC, new Vec2(destination.yaw(), 0.0F));
+			output.store(Entity.TAG_MOTION, Vec3.CODEC, Vec3.ZERO);
+			output.putDouble(Entity.TAG_FALL_DISTANCE, 0.0);
+			output.putString(ServerPlayer.TAG_DIMENSION, destination.level().dimension().identifier().toString());
+		}
 	}
 
 	/**

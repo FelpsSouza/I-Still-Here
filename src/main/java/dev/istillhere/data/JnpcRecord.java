@@ -29,9 +29,11 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  * @param mainHand mão principal do jogador (direita ou esquerda)
  * @param createdAtMillis quando o JNPC foi criado (relógio do computador, em milissegundos); usado no /istillhere list
  * @param taskIndex número (a partir de 0) da linha do livro que o JNPC está fazendo; sobrevive a reinícios
+ * @param arrivalAtMillis 0 se o JNPC está no mundo; senão, a hora (relógio do computador, em
+ *                        milissegundos) em que ele termina a "viagem para casa" e reaparece na base
  */
 public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
-		int taskIndex) {
+		int taskIndex, long arrivalAtMillis) {
 
 	/**
 	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor, como um cliente pediria.
@@ -54,7 +56,8 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			Codec.LONG.fieldOf("created_at").forGetter(JnpcRecord::createdAtMillis),
 			// optionalFieldOf: campo novo da Fase 2. Fichas salvas na Fase 1 não o têm; nesse caso vale
 			// 0 (primeira tarefa) e o mundo antigo continua abrindo sem erro.
-			Codec.INT.optionalFieldOf("task_index", 0).forGetter(JnpcRecord::taskIndex)
+			Codec.INT.optionalFieldOf("task_index", 0).forGetter(JnpcRecord::taskIndex),
+			Codec.LONG.optionalFieldOf("arrival_at", 0L).forGetter(JnpcRecord::arrivalAtMillis)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -66,7 +69,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
-		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0);
+		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L);
 	}
 
 	/**
@@ -76,7 +79,26 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 * @return a ficha nova
 	 */
 	public JnpcRecord withTaskIndex(int index) {
-		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index);
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis);
+	}
+
+	/**
+	 * Cópia da ficha com outra hora de chegada da viagem para casa.
+	 *
+	 * @param arrivalAt hora da chegada em milissegundos, ou 0 para "não está viajando"
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withArrivalAt(long arrivalAt) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt);
+	}
+
+	/**
+	 * Diz se o JNPC está fora do mundo, "viajando" para a base.
+	 *
+	 * @return {@code true} durante a viagem
+	 */
+	public boolean isTraveling() {
+		return this.arrivalAtMillis > 0;
 	}
 
 	/** @return UUID do jogador dono do JNPC (o JNPC usa o mesmo UUID) */

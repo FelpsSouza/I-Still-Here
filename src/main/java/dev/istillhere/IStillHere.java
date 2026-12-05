@@ -79,6 +79,8 @@ public final class IStillHere {
 		// Jogadores saindo e entrando.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedOut);
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedIn);
+		// Troca de dimensão: o JNPC precisa avisar o jogo de que terminou; o "seguir" usa a do alvo.
+		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerChangedDimension);
 		// Primeiro login: entrega do livro To Do List.
 		NeoForge.EVENT_BUS.addListener(ToDoListBook::onPlayerLoggedIn);
 

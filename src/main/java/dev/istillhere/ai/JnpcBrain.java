@@ -17,6 +17,7 @@
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
@@ -150,11 +151,8 @@ public class JnpcBrain {
 	}
 
 	/**
-	 * Volta para a base e, ao chegar, retoma o livro a partir de uma linha.
-	 *
-	 * <p>Por enquanto só anda até a base quando ela está na mesma dimensão.
-	 * TODO(fase2): na etapa do "seguir", trocar pela volta para casa completa (sumir longe dos
-	 * jogadores e "viajar" pela simulação preguiçosa).
+	 * Volta para a base e, ao chegar, retoma o livro a partir de uma linha (veja ReturnHomeBehavior:
+	 * a pé se a base estiver perto; senão some longe dos jogadores e "viaja").
 	 *
 	 * @param resumeIndex linha do livro a retomar ao chegar
 	 */
@@ -162,11 +160,52 @@ public class JnpcBrain {
 		this.navigator().stop();
 		this.home = null;
 		this.setTaskIndex(resumeIndex);
-		HomePoint base = this.home();
-		if (base.level() == this.jnpc.level()) {
-			this.navigator().moveTo(base.blockPos(), 1, false);
-		}
+		this.behavior = new ReturnHomeBehavior(resumeIndex);
+	}
+
+	/**
+	 * Abandona a tarefa atual: volta para casa e, ao chegar, segue para a PRÓXIMA linha do livro.
+	 * A tarefa abandonada só volta quando o dono relogar (o índice só anda para a frente).
+	 */
+	public void abandonTask() {
+		IStillHere.LOGGER.info("JNPC of {} abandoned task {}", this.jnpc.getPlainTextName(), this.taskIndex);
+		this.goHome(this.taskIndex + 1);
+	}
+
+	/**
+	 * Some do mundo e "viaja" até a base pela simulação preguiçosa (quem faz é o JnpcManager, no fim
+	 * do tick do servidor, porque remover um jogador no meio do tick dele é arriscado).
+	 *
+	 * @param resumeIndex linha do livro a retomar ao chegar
+	 */
+	public void travelHome(int resumeIndex) {
+		this.navigator().stop();
+		this.setTaskIndex(resumeIndex);
 		this.behavior = null;
+		JnpcManager.requestTravelHome(this.jnpc);
+	}
+
+	/**
+	 * O jogador real (não JNPC, não espectador) mais perto, na mesma dimensão e dentro de
+	 * patrol.nearby_player_distance. Usado para decidir se o JNPC pode sumir sem ninguém ver.
+	 *
+	 * @return o jogador, ou {@code null} se não há ninguém por perto
+	 */
+	public @Nullable ServerPlayer nearestRealPlayer() {
+		double limit = IStillHereConfig.PATROL_NEARBY_PLAYER_DISTANCE.get();
+		ServerPlayer nearest = null;
+		double best = limit * limit;
+		for (ServerPlayer player : this.jnpc.level().players()) {
+			if (player instanceof JnpcPlayer || player.isSpectator()) {
+				continue;
+			}
+			double distance = player.distanceToSqr(this.jnpc);
+			if (distance <= best) {
+				best = distance;
+				nearest = player;
+			}
+		}
+		return nearest;
 	}
 
 	/**
@@ -179,8 +218,7 @@ public class JnpcBrain {
 		// "switch" com "pattern matching": cada "case" já dá a tarefa com o tipo certo.
 		return switch (task) {
 			case JnpcTask.Patrol patrol -> new PatrolBehavior(patrol);
-			// TODO(fase2): etapa do "seguir".
-			case JnpcTask.Follow follow -> null;
+			case JnpcTask.Follow follow -> FollowBehavior.tryStart(this, follow.targetName());
 		};
 	}
 

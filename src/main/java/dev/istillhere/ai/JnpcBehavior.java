@@ -5,7 +5,7 @@
  * só conhece esta interface; cada comportamento a implementa do seu jeito. Assim o cérebro não
  * precisa saber os detalhes de cada tarefa.
  *
- * CONEXÕES: implementada por PatrolBehavior (e, nas próximas etapas, pelos outros comportamentos);
+ * CONEXÕES: implementada por PatrolBehavior, FollowBehavior e ReturnHomeBehavior;
  * chamada pelo JnpcBrain a cada tick.
  */
 package dev.istillhere.ai;

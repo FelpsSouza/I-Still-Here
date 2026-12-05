@@ -19,7 +19,9 @@ package dev.istillhere.jnpc;
 
 import com.mojang.authlib.GameProfile;
 import dev.istillhere.IStillHere;
+import dev.istillhere.ai.HomePoint;
 import dev.istillhere.ai.JnpcBrain;
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
@@ -35,6 +37,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketListener;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -45,6 +48,8 @@ import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.Vec2;
@@ -84,6 +89,22 @@ public final class JnpcManager {
 	 */
 	private static final Map<UUID, Boolean> RECENTLY_REMOVED = new LinkedHashMap<>();
 
+	/**
+	 * Duração mínima (milissegundos) de uma viagem para casa, mesmo curtíssima. 1000 = 1 s. Evita que o
+	 * JNPC some e reapareça no mesmo instante.
+	 */
+	private static final long MIN_TRAVEL_MILLIS = 1000L;
+
+	/** De quantos em quantos ticks conferir se alguma viagem terminou (20 = 1 s). */
+	private static final int ARRIVAL_CHECK_INTERVAL_TICKS = 20;
+
+	/**
+	 * JNPCs que pediram para "viajar para casa" neste tick. O pedido vem do cérebro, no meio do tick
+	 * do próprio JNPC; tirar um jogador do mundo bem ali é arriscado (o mundo está percorrendo a lista
+	 * de entidades). Por isso a saída fica para o fim do tick do servidor ({@link #onServerTick}).
+	 */
+	private static final Map<UUID, JnpcPlayer> TRAVEL_REQUESTS = new LinkedHashMap<>();
+
 	/** {@code true} do evento "servidor desligando" em diante: ninguém vira JNPC no desligamento. */
 	private static boolean serverStopping;
 
@@ -115,6 +136,7 @@ public final class JnpcManager {
 		serverStopping = false;
 		PENDING.clear();
 		RECENTLY_REMOVED.clear();
+		TRAVEL_REQUESTS.clear();
 	}
 
 	/**
@@ -133,6 +155,9 @@ public final class JnpcManager {
 		}
 		IStillHere.LOGGER.info("Restoring {} JNPC(s) from saved world data", records.size());
 		for (JnpcRecord record : records) {
+			if (record.isTraveling()) {
+				continue; // ainda "na estrada": reaparece quando a viagem acabar (checkArrivals)
+			}
 			if (!spawn(server, record)) {
 				data.remove(record.uuid());
 				IStillHere.LOGGER.warn("JNPC of {} could not be restored and was removed from the list", record.name());
@@ -151,6 +176,7 @@ public final class JnpcManager {
 	public static void onServerStopping(ServerStoppingEvent event) {
 		serverStopping = true;
 		PENDING.clear();
+		TRAVEL_REQUESTS.clear();
 	}
 
 	/**
@@ -195,6 +221,50 @@ public final class JnpcManager {
 			IStillHere.LOGGER.info("{} logged in: state restored from their JNPC (at {} in {})",
 					player.getPlainTextName(), player.blockPosition().toShortString(), player.level().dimension().identifier());
 		}
+		// O dono entrou enquanto o JNPC viajava: a viagem acaba aqui. O .dat já diz "na base" (ver
+		// JnpcPlayer.saveWithoutId), então o jogador aparece na base. Só falta apagar a ficha.
+		JnpcSavedData data = JnpcSavedData.get(player.level().getServer());
+		Optional<JnpcRecord> record = data.get(player.getUUID());
+		if (record.isPresent() && record.get().isTraveling()) {
+			data.remove(player.getUUID());
+			saveNow(player.level().getServer());
+			IStillHere.LOGGER.info("{} logged in while their JNPC was traveling home; they start at their base", player.getPlainTextName());
+		}
+	}
+
+	/**
+	 * Evento "um jogador trocou de dimensão" (portal, comando, morte no End...). Dispara no fim de
+	 * {@code ServerPlayer.teleport}, já na dimensão nova.
+	 *
+	 * <ul>
+	 *   <li>se quem trocou é um JNPC: avisa o jogo de que a troca terminou (um cliente real mandaria
+	 *       esse aviso; sem ele o jogo trata o jogador como "em trânsito", imune a dano e com algumas
+	 *       contas desligadas) e avisa o cérebro dele;</li>
+	 *   <li>se é um jogador real: avisa o cérebro de todos os JNPCs (o "seguir" usa isso para ir atrás
+	 *       do alvo pelo mesmo portal).</li>
+	 * </ul>
+	 *
+	 * @param event evento do NeoForge, com o jogador e as dimensões de origem e destino
+	 */
+	public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+		if (!(event.getEntity() instanceof ServerPlayer player)) {
+			return;
+		}
+		if (player instanceof JnpcPlayer jnpc) {
+			jnpc.hasChangedDimension();
+			if (jnpc.brain() != null) {
+				jnpc.brain().onSelfChangedDimension();
+			}
+			return;
+		}
+		ResourceKey<Level> from = event.getFrom();
+		ResourceKey<Level> to = event.getTo();
+		// Cópia da lista: um cérebro pode tirar o JNPC do mundo enquanto percorremos.
+		for (ServerPlayer other : List.copyOf(player.level().getServer().getPlayerList().getPlayers())) {
+			if (other instanceof JnpcPlayer jnpc && jnpc.brain() != null) {
+				jnpc.brain().onPlayerChangedDimension(player, from, to);
+			}
+		}
 	}
 
 	/**
@@ -211,10 +281,14 @@ public final class JnpcManager {
 	 * @param event evento do NeoForge, com o servidor
 	 */
 	public static void onServerTick(ServerTickEvent.Post event) {
+		MinecraftServer server = event.getServer();
+		processTravelRequests(server);
+		if (server.getTickCount() % ARRIVAL_CHECK_INTERVAL_TICKS == 0) {
+			checkArrivals(server);
+		}
 		if (PENDING.isEmpty()) {
 			return;
 		}
-		MinecraftServer server = event.getServer();
 		PlayerList playerList = server.getPlayerList();
 		Iterator<Map.Entry<UUID, PendingSpawn>> iterator = PENDING.entrySet().iterator();
 		while (iterator.hasNext()) {
@@ -356,9 +430,111 @@ public final class JnpcManager {
 	 * @param index número da linha do livro (a partir de 0)
 	 */
 	public static void saveTaskIndex(JnpcPlayer jnpc, int index) {
+		if (jnpc.isTravelingHome()) {
+			return; // a ficha já foi gravada com a viagem; nada mais muda até a chegada
+		}
 		MinecraftServer server = jnpc.level().getServer();
 		JnpcSavedData data = JnpcSavedData.get(server);
 		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withTaskIndex(index)));
+	}
+
+	// ------------------------------------------------------------------
+	// Viagem para casa (o mínimo da simulação preguiçosa)
+	// ------------------------------------------------------------------
+
+	/**
+	 * Pede que o JNPC some do mundo e "viaje" até a base. Chamado pelo cérebro; a saída de verdade
+	 * acontece no fim do tick ({@link #processTravelRequests}).
+	 *
+	 * @param jnpc o JNPC
+	 */
+	public static void requestTravelHome(JnpcPlayer jnpc) {
+		TRAVEL_REQUESTS.put(jnpc.getUUID(), jnpc);
+	}
+
+	/**
+	 * Faz as viagens pedidas neste tick.
+	 *
+	 * <p>Ordem (importa):
+	 * <ol>
+	 *   <li>calcula a base e quanto tempo a viagem leva (distância dividida pela velocidade da config);</li>
+	 *   <li>grava na ficha a hora da chegada ANTES de tirar o JNPC: se o servidor cair logo depois, o
+	 *       reinício já sabe que ele está viajando;</li>
+	 *   <li>desce da montaria (senão a montaria iria junto no .dat);</li>
+	 *   <li>marca o destino no JNPC (muda a posição gravada no .dat) e o tira do mundo pelo caminho
+	 *       normal de saída, que grava o .dat.</li>
+	 * </ol>
+	 * TODO(fase4): durante a viagem nada acontece com o JNPC (sem risco, sem gasto de comida).
+	 *
+	 * @param server servidor
+	 */
+	private static void processTravelRequests(MinecraftServer server) {
+		if (TRAVEL_REQUESTS.isEmpty()) {
+			return;
+		}
+		List<JnpcPlayer> requests = List.copyOf(TRAVEL_REQUESTS.values());
+		TRAVEL_REQUESTS.clear();
+		JnpcSavedData data = JnpcSavedData.get(server);
+		for (JnpcPlayer jnpc : requests) {
+			Optional<JnpcRecord> record = data.get(jnpc.getUUID());
+			if (jnpc.isRemoved() || record.isEmpty()) {
+				continue; // já saiu (dono entrou, /istillhere clear...)
+			}
+			HomePoint home = HomePoint.of(jnpc);
+			double distance = travelDistance(jnpc, home);
+			double speed = IStillHereConfig.PATROL_TRAVEL_SPEED.get(); // blocos por segundo
+			long millis = Math.max(MIN_TRAVEL_MILLIS, (long) (distance / speed * 1000.0));
+			data.put(record.get().withArrivalAt(System.currentTimeMillis() + millis));
+			saveNow(server);
+			jnpc.stopRiding();
+			jnpc.setTravelDestination(home);
+			IStillHere.LOGGER.info("JNPC of {} is traveling home ({} blocks, {} s)",
+					jnpc.getPlainTextName(), (long) distance, millis / 1000L);
+			jnpc.connection.disconnect(Component.literal("Viajando para casa"));
+		}
+	}
+
+	/**
+	 * Distância da viagem: em linha reta, na horizontal. Entre dimensões, a posição do JNPC é
+	 * convertida para a escala da dimensão da base (1 bloco no Nether vale 8 no Overworld, pela
+	 * "coordinate_scale" de cada dimensão), como faz um portal.
+	 *
+	 * @param jnpc o JNPC
+	 * @param home a base
+	 * @return a distância em blocos da dimensão da base
+	 */
+	private static double travelDistance(JnpcPlayer jnpc, HomePoint home) {
+		double scale = DimensionType.getTeleportationScale(jnpc.level().dimensionType(), home.level().dimensionType());
+		double dx = jnpc.getX() * scale - home.position().x;
+		double dz = jnpc.getZ() * scale - home.position().z;
+		return Math.sqrt(dx * dx + dz * dz);
+	}
+
+	/**
+	 * Confere as viagens que terminaram e faz o JNPC reaparecer na base (lendo o .dat, que já diz
+	 * "na base"). Se o dono está online ou entrando, não faz nada: o login dele encerra a viagem.
+	 *
+	 * @param server servidor
+	 */
+	private static void checkArrivals(MinecraftServer server) {
+		JnpcSavedData data = JnpcSavedData.get(server);
+		long now = System.currentTimeMillis();
+		for (JnpcRecord record : List.copyOf(data.all())) {
+			if (!record.isTraveling() || record.arrivalAtMillis() > now) {
+				continue;
+			}
+			if (server.getPlayerList().getPlayer(record.uuid()) != null || isLoggingIn(server, record.uuid())) {
+				continue;
+			}
+			JnpcRecord arrived = record.withArrivalAt(0L);
+			data.put(arrived);
+			if (spawn(server, arrived)) {
+				IStillHere.LOGGER.info("JNPC of {} arrived home", record.name());
+			} else {
+				data.remove(record.uuid());
+			}
+			saveNow(server);
+		}
 	}
 
 	/**
@@ -396,6 +572,11 @@ public final class JnpcManager {
 	 */
 	static void onJnpcRemoved(JnpcPlayer jnpc, Component reason) {
 		MinecraftServer server = jnpc.level().getServer();
+		if (jnpc.isTravelingHome()) {
+			// Saiu para viajar: a ficha fica (com a hora da chegada) e o JNPC volta em checkArrivals.
+			IStillHere.LOGGER.info("JNPC of {} left the world to travel home", jnpc.getPlainTextName());
+			return;
+		}
 		if (serverStopping) {
 			IStillHere.LOGGER.info("JNPC of {} saved for server shutdown; it will be restored on next start", jnpc.getPlainTextName());
 			return;
