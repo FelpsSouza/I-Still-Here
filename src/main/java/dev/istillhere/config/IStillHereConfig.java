@@ -160,9 +160,11 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue GATHER_BAG_SLOTS;
 	/** Raio (blocos) em volta do dono onde o baú de sobra pode aparecer no login. */
 	public static final ModConfigSpec.IntValue GATHER_OVERFLOW_CHEST_RADIUS;
+	/** Ferramenta ou arma com esta durabilidade restante ou menos não é usada (para não quebrar a do dono). */
+	public static final ModConfigSpec.IntValue GATHER_MIN_TOOL_DURABILITY;
 
-	// TODO(fase3): em "gather", os raios de minerar/coletar e a durabilidade mínima (etapas 3 e 4);
-	// em "patrol", min_adults e pen_radius (etapa 7).
+	// TODO(fase3): em "gather", os raios de minerar/coletar (etapa 4); em "patrol", min_adults e
+	// pen_radius (etapa 7).
 
 	/**
 	 * Frases padrão da saída por fome (DESIGN.md: "uma frase dramática sobre a fome, sorteada de uma
@@ -285,6 +287,9 @@ public final class IStillHereConfig {
 		GATHER_OVERFLOW_CHEST_RADIUS = register(builder
 				.comment("No login, o que não cabe no inventário do dono vai para um baú de sobra a até esta distância (blocos) dele. Sem lugar, cai aos pés dele.")
 				.defineInRange("overflow_chest_radius", 5, 1, 16));
+		GATHER_MIN_TOOL_DURABILITY = register(builder
+				.comment("Ferramenta ou arma com esta durabilidade restante ou menos não é usada, para o JNPC não quebrar a do dono.")
+				.defineInRange("min_tool_durability", 10, 0, 10000));
 		builder.pop();
 
 		SPEC = builder.build();

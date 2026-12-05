@@ -11,6 +11,7 @@
  *   /istillhere debug bag <jogador>     -> mostra a bolsa de expedição do JNPC
  *   /istillhere debug fillbag <jogador> -> enche a bolsa do JNPC com pedregulho e 50 de XP (teste)
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
+ *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
  * "literal" é uma palavra fixa (list, clear), "argument" é um valor digitado (o nome do jogador),
@@ -140,7 +141,11 @@ public final class IStillHereCommand {
 								.executes(IStillHereCommand::debugFillBag)))
 				.then(Commands.literal("overflow")
 						.then(Commands.argument(PLAYER_ARGUMENT, EntityArgument.player())
-								.executes(IStillHereCommand::debugOverflow))));
+								.executes(IStillHereCommand::debugOverflow)))
+				.then(Commands.literal("break")
+						.then(jnpcArgument()
+								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
+										.executes(IStillHereCommand::debugBreak)))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
@@ -347,6 +352,35 @@ public final class IStillHereCommand {
 			return 0;
 		}
 		source.sendSuccess(() -> Component.literal(jnpc.get().getPlainTextName() + " andando até " + target.toShortString() + "."), false);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug break &lt;jogador&gt; &lt;x y z&gt;: o JNPC quebra um bloco ao
+	 * alcance do braço, pelo mesmo caminho de um jogador (BlockBreaker). O resultado final (quebrou,
+	 * falhou e por quê) vai para o log do servidor, porque a quebra leva vários ticks.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se começou, 0 se não
+	 * @throws CommandSyntaxException se a posição estiver num chunk não carregado
+	 */
+	private static int debugBreak(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty() || found.get().brain() == null) {
+			return 0;
+		}
+		JnpcPlayer jnpc = found.get();
+		// A posição é lida na dimensão do JNPC (o console sempre "está" no Overworld).
+		BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, jnpc.level(), POSITION_ARGUMENT);
+		String blockName = jnpc.level().getBlockState(pos).getBlock().getName().getString();
+		String problem = jnpc.brain().debugBreak(pos);
+		if (problem != null) {
+			source.sendFailure(Component.literal("Não dá para quebrar " + blockName + ": " + problem + "."));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.literal("JNPC de " + jnpc.getPlainTextName() + " quebrando " + blockName
+				+ " em " + pos.toShortString() + " (resultado no log)."), false);
 		return 1;
 	}
 

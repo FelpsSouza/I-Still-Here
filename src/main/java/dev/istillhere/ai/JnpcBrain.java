@@ -16,6 +16,10 @@
  * pelo StarvingBehavior (patrulha, parada e saída do servidor). É esse o "limite de tempo pela
  * comida" de todas as tarefas, inclusive do "seguir".
  *
+ * QUEBRA DE BLOCOS (Fase 3): o BlockBreaker é as "mãos" do JNPC, um por cérebro. Ele avança um
+ * pouco a cada tick, depois do comportamento. Quando o combate, a fuga ou uma troca de tarefa
+ * assumem, a quebra em andamento é cancelada (como um jogador que solta o botão do mouse).
+ *
  * CONEXÕES: criado pelo JnpcManager quando o JNPC nasce; o JnpcPlayer chama tick(); os
  * comportamentos (pacote ai) usam os métodos de acesso e pedem trocas de tarefa.
  */
@@ -27,6 +31,7 @@ import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -63,6 +68,15 @@ public class JnpcBrain {
 	/** A fome: custo por atividade, comer e "sem comida". */
 	private final JnpcHunger hunger;
 
+	/** As "mãos": quebram um bloco por vez pelo caminho normal do jogador. */
+	private final BlockBreaker breaker;
+
+	/**
+	 * {@code true} enquanto roda uma quebra de teste (/istillhere debug break). Ela ocupa o tick no
+	 * lugar da tarefa, para o comportamento não mandar o JNPC andar no meio da quebra.
+	 */
+	private boolean debugBreaking;
+
 	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
 
@@ -79,6 +93,16 @@ public class JnpcBrain {
 		this.potions = new PotionSupport(this);
 		this.raiders = new RaiderAvoidance(this);
 		this.hunger = new JnpcHunger(jnpc);
+		this.breaker = new BlockBreaker(jnpc);
+	}
+
+	/**
+	 * As "mãos" do JNPC (as tarefas de minerar, coletar e colher usam).
+	 *
+	 * @return o quebrador de blocos
+	 */
+	public BlockBreaker breaker() {
+		return this.breaker;
 	}
 
 	/**
@@ -193,6 +217,7 @@ public class JnpcBrain {
 	 * @param index número da linha onde começar a procurar
 	 */
 	public void resumeAt(int index) {
+		this.stopBreaking();
 		this.navigator().stop();
 		this.home = null; // recalcula a base: o jogador pode ter mudado a cama de lugar
 		if (this.hunger.isStarving()) {
@@ -224,6 +249,7 @@ public class JnpcBrain {
 	 * @param resumeIndex linha do livro a retomar ao chegar
 	 */
 	public void goHome(int resumeIndex) {
+		this.stopBreaking();
 		this.navigator().stop();
 		this.home = null;
 		this.setTaskIndex(resumeIndex);
@@ -246,6 +272,7 @@ public class JnpcBrain {
 	 * @param resumeIndex linha do livro a retomar ao chegar
 	 */
 	public void travelHome(int resumeIndex) {
+		this.stopBreaking();
 		this.combat.clear();
 		this.navigator().stop();
 		this.setTaskIndex(resumeIndex);
@@ -269,6 +296,7 @@ public class JnpcBrain {
 	 */
 	void onStarving() {
 		JnpcTask.Patrol patrolTask = this.starvingPatrolTask();
+		this.stopBreaking();
 		this.navigator().stop();
 		this.behavior = new StarvingBehavior(patrolTask);
 		IStillHere.LOGGER.info("JNPC of {} is out of food: patrolling around the base before leaving", this.jnpc.getPlainTextName());
@@ -293,6 +321,7 @@ public class JnpcBrain {
 	 * frase dramática no chat. Feita no fim do tick do servidor, como a viagem para casa.
 	 */
 	void leaveForStarvation() {
+		this.stopBreaking();
 		this.combat.clear();
 		this.navigator().stop();
 		JnpcManager.requestStarvationLeave(this.jnpc);
@@ -327,6 +356,9 @@ public class JnpcBrain {
 		}
 		if (this.raiders.isFleeing()) {
 			return Workload.LIGHT;
+		}
+		if (this.breaker.isBusy()) {
+			return Workload.WORK; // quebrar bloco cansa como minerar, seja qual for a tarefa
 		}
 		return this.behavior != null ? this.behavior.workload() : Workload.NONE;
 	}
@@ -390,7 +422,7 @@ public class JnpcBrain {
 	 * @return {@code true} se há um comportamento em execução ou uma luta
 	 */
 	public boolean isActive() {
-		return this.behavior != null || this.combat.isActive() || this.raiders.isFleeing();
+		return this.behavior != null || this.combat.isActive() || this.raiders.isFleeing() || this.debugBreaking;
 	}
 
 	/**
@@ -404,9 +436,16 @@ public class JnpcBrain {
 		// tick inteiro); combate (com um inimigo, ele controla o JNPC); por fim a tarefa. O primeiro
 		// que "assume" o tick encerra a lista ("||" do Java para no primeiro verdadeiro).
 		boolean handled = this.raiders.tick() || this.potions.tick() || this.combat.tick();
-		if (!handled && this.behavior != null) {
+		if (handled) {
+			// Luta, poção ou fuga: solta o bloco (o progresso da quebra se perde, como num jogador).
+			this.stopBreaking();
+		} else if (this.debugBreaking) {
+			this.tickDebugBreak();
+		} else if (this.behavior != null) {
 			this.behavior.tick(this);
 		}
+		// A quebra avança depois do comportamento, que pode ter acabado de pedir um bloco novo.
+		this.breaker.tick();
 		// Por último, com o caminho do tick já decidido: com Mau Presságio, não entra em vila.
 		this.raiders.guardVillageBorder();
 	}
@@ -428,6 +467,7 @@ public class JnpcBrain {
 	 * O próprio JNPC trocou de dimensão: o caminho e a base antigos não valem mais.
 	 */
 	public void onSelfChangedDimension() {
+		this.stopBreaking();
 		this.navigator().stop();
 		this.home = null;
 		if (this.behavior != null) {
@@ -445,6 +485,53 @@ public class JnpcBrain {
 		String fight = this.raiders.describe() != null ? this.raiders.describe() : this.combat.describe();
 		String doing = fight != null ? fight + " (" + task + ")" : task;
 		return doing + ", " + this.hunger.describe();
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Quebra de blocos
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Cancela a quebra em andamento (normal ou de teste). Chamado em toda troca de tarefa, viagem,
+	 * mudança de dimensão e quando o combate ou a fuga assumem o tick.
+	 */
+	private void stopBreaking() {
+		this.breaker.cancel();
+		if (this.debugBreaking) {
+			this.debugBreaking = false;
+			IStillHere.LOGGER.info("JNPC of {} debug break cancelled", this.jnpc.getPlainTextName());
+		}
+	}
+
+	/**
+	 * Começa uma quebra de teste (comando /istillhere debug break): o JNPC quebra um bloco só, do
+	 * lugar onde está, e o resultado vai para o log quando terminar.
+	 *
+	 * @param pos o bloco
+	 * @return {@code null} se começou; senão, o motivo da recusa (para o comando mostrar)
+	 */
+	public @Nullable String debugBreak(BlockPos pos) {
+		this.breaker.cancel();
+		if (!this.breaker.start(pos)) {
+			return this.breaker.problem();
+		}
+		this.debugBreaking = true;
+		return null;
+	}
+
+	/**
+	 * Um tick da quebra de teste: quando o BlockBreaker termina, escreve o resultado no log e devolve
+	 * o tick para a tarefa normal.
+	 */
+	private void tickDebugBreak() {
+		if (this.breaker.isBusy()) {
+			return;
+		}
+		this.debugBreaking = false;
+		BlockBreaker.Outcome outcome = this.breaker.outcome();
+		String detail = outcome == BlockBreaker.Outcome.FAILED ? " (" + this.breaker.problem() + ")" : "";
+		IStillHere.LOGGER.info("JNPC of {} debug break at {}: {}{}", this.jnpc.getPlainTextName(),
+				this.breaker.target() != null ? this.breaker.target().toShortString() : "?", outcome, detail);
 	}
 
 	/**

@@ -1,0 +1,384 @@
+/*
+ * BlockBreaker.java: as "mãos" do JNPC. Quebra um bloco por vez, pelo MESMO caminho que o servidor
+ * usa quando um jogador de verdade segura o botão esquerdo do mouse.
+ *
+ * POR QUE O CAMINHO NORMAL (DESIGN.md, "Quebra" e "Proteção de terreno"): o cliente de um jogador
+ * manda ao servidor três avisos: "comecei a quebrar" (START_DESTROY_BLOCK), "terminei"
+ * (STOP_DESTROY_BLOCK) e "desisti" (ABORT_DESTROY_BLOCK). O servidor trata cada um em
+ * ServerPlayerGameMode.handleBlockBreakAction. O JNPC chama esse mesmo método. Assim valem, sem
+ * código extra:
+ *  - o evento PlayerInteractEvent.LeftClickBlock do NeoForge (mods de claim recusam aqui);
+ *  - a proteção do spawn, a borda do mundo e o modo aventura;
+ *  - o evento BreakBlockEvent do NeoForge (mods de claim e de log de blocos);
+ *  - a loot table real com a ferramenta (Fortuna, Toque Suave) e o desgaste real da ferramenta;
+ *  - o evento BlockDropsEvent, que manda os drops e o XP para a bolsa (ExpeditionBag).
+ *
+ * TEMPO DE QUEBRA: o servidor só aceita o "terminei" se já passou tempo suficiente (progresso ≥ 0,7,
+ * pela velocidade da ferramenta). O JNPC espera o progresso chegar a 1,0 antes de mandar o STOP,
+ * como um jogador segurando o botão. No ar ou debaixo d'água é mais lento, como para um jogador.
+ *
+ * MODS QUE QUEBRAM VÁRIOS BLOCOS (tipo Tree Capitator) OU EXIGEM VÁRIOS GOLPES: depois do STOP, o
+ * JNPC confere o bloco de novo. Se ele mudou ou sumiu, conta como quebrado; se continua igual, a
+ * quebra foi recusada.
+ *
+ * CONEXÕES: criado pelo JnpcBrain (um por JNPC); as tarefas de minerar e coletar (etapa 4) e a
+ * colheita da patrulha (etapa 6) chamam start() e olham outcome(); o comando /istillhere debug break
+ * testa um bloco só.
+ */
+package dev.istillhere.ai;
+
+import dev.istillhere.IStillHere;
+import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.jnpc.JnpcPlayer;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Quebra um bloco por vez, pelo caminho normal do jogador.
+ */
+public class BlockBreaker {
+
+	/**
+	 * Tag de blocos que o JNPC pode quebrar com a mão quando não tem ferramenta melhor (DESIGN.md:
+	 * "troncos e terra (e variantes) podem ser quebrados com a mão"). Arquivo:
+	 * resources/data/i_still_here/tags/block/jnpc_hand_breakable.json; o host muda por datapack.
+	 */
+	public static final TagKey<Block> HAND_BREAKABLE = TagKey.create(Registries.BLOCK,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_hand_breakable"));
+
+	/** De quantos em quantos ticks o braço balança enquanto quebra (só visual). */
+	private static final int SWING_INTERVAL_TICKS = 4;
+
+	/**
+	 * Folga extra de alcance, em blocos, igual à que o servidor aceita do cliente
+	 * ({@code isWithinBlockInteractionRange(pos, 1.0)} em handleBlockBreakAction).
+	 */
+	private static final double REACH_TOLERANCE = 1.0;
+
+	/**
+	 * Progresso em que o JNPC manda o "terminei". O servidor aceita a partir de 0,7; esperar 1,0 dá
+	 * folga. ARMADILHA: com menos de 0,7 o servidor guardaria uma "quebra atrasada" e a terminaria
+	 * sozinho depois, sem o JNPC saber.
+	 */
+	private static final float FINISH_PROGRESS = 1.0F;
+
+	/** "Escolha de ferramenta" que significa "usar a mão" (nenhum espaço do inventário). */
+	private static final int HAND = -2;
+
+	/** "Escolha de ferramenta" que significa "não dá para quebrar". */
+	private static final int NONE = -1;
+
+	/** Como terminou a última quebra. */
+	public enum Outcome {
+		/** Ainda quebrando. */
+		BUSY,
+		/** O bloco foi quebrado (ou sumiu sozinho). */
+		DONE,
+		/** Não quebrou: longe, protegido, sem ferramenta, recusado por um mod... ver problem(). */
+		FAILED
+	}
+
+	/** O JNPC. */
+	private final JnpcPlayer jnpc;
+
+	/** O bloco sendo quebrado (ou o último), ou {@code null} se nunca quebrou nada. */
+	private @Nullable BlockPos target;
+
+	/** Como era o bloco quando a quebra começou (para saber se ele mudou ou sumiu). */
+	private @Nullable BlockState targetState;
+
+	/** Ticks desde o START. */
+	private int elapsedTicks;
+
+	/** Resultado da última quebra. */
+	private Outcome outcome = Outcome.DONE;
+
+	/** Por que a última quebra falhou (em português, para o log e o comando de teste). */
+	private String problem = "";
+
+	/**
+	 * Cria as "mãos" de um JNPC (sem quebrar nada).
+	 *
+	 * @param jnpc o JNPC
+	 */
+	public BlockBreaker(JnpcPlayer jnpc) {
+		this.jnpc = jnpc;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Começar, acompanhar e cancelar
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Começa a quebrar um bloco. Se ele quebrar na hora (ex.: grama alta), já termina aqui.
+	 *
+	 * @param pos o bloco
+	 * @return {@code true} se começou (ou já quebrou); {@code false} se não dá (ver problem())
+	 */
+	public boolean start(BlockPos pos) {
+		this.cancel();
+		ServerLevel level = this.jnpc.level();
+		BlockState state = level.getBlockState(pos);
+		this.target = pos.immutable();
+		if (state.isAir()) {
+			return this.fail("não há bloco ali");
+		}
+		if (state.getDestroySpeed(level, pos) < 0.0F) {
+			return this.fail("bloco inquebrável");
+		}
+		if (!this.jnpc.isWithinBlockInteractionRange(pos, REACH_TOLERANCE)) {
+			return this.fail("fora do alcance do braço");
+		}
+		int slot = chooseTool(this.jnpc, state);
+		if (slot == NONE) {
+			return this.fail("sem ferramenta adequada");
+		}
+		this.equip(slot);
+		this.lookAt(pos);
+
+		this.targetState = state;
+		this.elapsedTicks = 0;
+		this.outcome = Outcome.BUSY;
+		this.problem = "";
+		this.sendAction(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK);
+		this.jnpc.swing(InteractionHand.MAIN_HAND);
+		if (level.getBlockState(pos) != state) {
+			this.outcome = Outcome.DONE; // quebrou na hora (bloco frágil ou ferramenta muito rápida)
+		}
+		return true;
+	}
+
+	/**
+	 * Roda a cada tick (chamado pelo cérebro). Enquanto quebra: olha para o bloco, balança o braço
+	 * e, quando a rachadura termina, manda o STOP.
+	 *
+	 * <p>A FÓRMULA DO TEMPO é a mesma do servidor: progresso = velocidade por tick × (ticks + 1).
+	 * A velocidade por tick ({@code getDestroyProgress}) já leva em conta a ferramenta, os
+	 * encantamentos, os efeitos (Pressa, Fadiga), a água e estar no chão.
+	 */
+	public void tick() {
+		if (this.outcome != Outcome.BUSY || this.target == null || this.targetState == null) {
+			return;
+		}
+		ServerLevel level = this.jnpc.level();
+		BlockState now = level.getBlockState(this.target);
+		if (now != this.targetState) {
+			this.outcome = Outcome.DONE; // outro jogador (ou a física) quebrou/trocou o bloco
+			return;
+		}
+		if (!this.jnpc.isWithinBlockInteractionRange(this.target, REACH_TOLERANCE)) {
+			this.sendAction(ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK);
+			this.fail("saiu do alcance do braço");
+			return;
+		}
+		this.elapsedTicks++;
+		this.lookAt(this.target);
+		if (this.elapsedTicks % SWING_INTERVAL_TICKS == 0) {
+			this.jnpc.swing(InteractionHand.MAIN_HAND);
+		}
+		float progress = now.getDestroyProgress(this.jnpc, level, this.target) * (this.elapsedTicks + 1);
+		if (progress < FINISH_PROGRESS) {
+			return;
+		}
+		this.sendAction(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK);
+		if (level.getBlockState(this.target) == this.targetState) {
+			// O jogo não quebrou: proteção do spawn, mod de claim, evento cancelado...
+			this.fail("a quebra foi recusada (área protegida?)");
+		} else {
+			this.outcome = Outcome.DONE;
+		}
+	}
+
+	/** Para de quebrar o bloco atual (se houver), avisando o servidor como um jogador faria. */
+	public void cancel() {
+		if (this.outcome == Outcome.BUSY && this.target != null) {
+			this.sendAction(ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK);
+			this.fail("cancelado");
+		}
+	}
+
+	/** @return {@code true} enquanto está quebrando um bloco */
+	public boolean isBusy() {
+		return this.outcome == Outcome.BUSY;
+	}
+
+	/** @return como terminou a última quebra (BUSY se ainda está quebrando) */
+	public Outcome outcome() {
+		return this.outcome;
+	}
+
+	/** @return por que a última quebra falhou (vazio se não falhou) */
+	public String problem() {
+		return this.problem;
+	}
+
+	/** @return o bloco sendo quebrado (ou o último), ou {@code null} */
+	public @Nullable BlockPos target() {
+		return this.target;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Ferramenta
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Diz se o JNPC tem com que quebrar este tipo de bloco (ferramenta boa ou a mão). Usado pelas
+	 * tarefas para decidir se podem começar, sem quebrar nada.
+	 *
+	 * @param jnpc  o JNPC
+	 * @param state o bloco
+	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
+	 */
+	public static boolean canBreak(JnpcPlayer jnpc, BlockState state) {
+		return chooseTool(jnpc, state) != NONE;
+	}
+
+	/**
+	 * Escolhe com o que quebrar.
+	 *
+	 * <p>Regras, na ordem:
+	 * <ol>
+	 *   <li>entre os itens do inventário principal (36 espaços), com durabilidade acima do limite
+	 *       (gather.min_tool_durability), que soltam o drop do bloco ("ferramenta certa" quando o
+	 *       bloco exige), pega o mais rápido. Só vale se for mais rápido que a mão (velocidade 1);</li>
+	 *   <li>nenhum assim: se o bloco está na tag de "quebrar com a mão" e não exige ferramenta,
+	 *       usa a mão;</li>
+	 *   <li>senão, não dá (DESIGN.md: "sem ferramenta adequada a tarefa não começa").</li>
+	 * </ol>
+	 *
+	 * @param jnpc  o JNPC
+	 * @param state o bloco
+	 * @return o espaço do inventário, {@link #HAND} ou {@link #NONE}
+	 */
+	private static int chooseTool(JnpcPlayer jnpc, BlockState state) {
+		Inventory inventory = jnpc.getInventory();
+		int best = NONE;
+		float bestSpeed = 1.0F; // a velocidade da mão
+		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+			ItemStack stack = inventory.getItem(slot);
+			if (stack.isEmpty() || !hasDurabilityLeft(stack)) {
+				continue;
+			}
+			boolean dropsItem = !state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state);
+			float speed = stack.getDestroySpeed(state);
+			if (dropsItem && speed > bestSpeed) {
+				best = slot;
+				bestSpeed = speed;
+			}
+		}
+		if (best != NONE) {
+			return best;
+		}
+		if (state.is(HAND_BREAKABLE) && !state.requiresCorrectToolForDrops()) {
+			return HAND;
+		}
+		return NONE;
+	}
+
+	/**
+	 * Diz se um item pode ser usado sem risco de quebrar. Vale para ferramentas (aqui) e armas
+	 * (CombatEquipment): a mesma chave da config, gather.min_tool_durability.
+	 *
+	 * @param stack o item
+	 * @return {@code true} se o item não gasta durabilidade ou ainda tem mais que o limite da config
+	 */
+	public static boolean hasDurabilityLeft(ItemStack stack) {
+		if (!stack.isDamageableItem()) {
+			return true;
+		}
+		return stack.getMaxDamage() - stack.getDamageValue() > IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
+	}
+
+	/**
+	 * Põe a ferramenta escolhida na mão principal.
+	 *
+	 * <p>A mão principal é o espaço selecionado da barra de atalhos (hotbar, espaços 0 a 8). Se a
+	 * ferramenta já está na hotbar, só troca a seleção. Se está no resto do inventário, troca de
+	 * lugar com o item da mão (o dono pode voltar com esses dois itens trocados de lugar).
+	 *
+	 * <p>Para a MÃO: escolhe um espaço da hotbar vazio ou com um item que não gasta durabilidade
+	 * (senão a ferramenta da mão se desgastaria à toa, porque o jogo gasta a ferramenta segurada em
+	 * qualquer bloco). Se toda a hotbar tiver ferramentas, quebra com o que está na mão.
+	 *
+	 * @param slot o espaço escolhido ou {@link #HAND}
+	 */
+	private void equip(int slot) {
+		Inventory inventory = this.jnpc.getInventory();
+		if (slot == HAND) {
+			if (!inventory.getSelectedItem().isDamageableItem()) {
+				return;
+			}
+			for (int hotbar = 0; hotbar < Inventory.SELECTION_SIZE; hotbar++) {
+				if (!inventory.getItem(hotbar).isDamageableItem()) {
+					inventory.setSelectedSlot(hotbar);
+					return;
+				}
+			}
+			return;
+		}
+		if (Inventory.isHotbarSlot(slot)) {
+			inventory.setSelectedSlot(slot);
+			return;
+		}
+		int selected = inventory.getSelectedSlot();
+		ItemStack inHand = inventory.getItem(selected);
+		inventory.setItem(selected, inventory.getItem(slot));
+		inventory.setItem(slot, inHand);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Detalhes
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Manda uma ação de quebra ao servidor, como o pacote do cliente faria.
+	 *
+	 * @param action START, STOP ou ABORT
+	 */
+	private void sendAction(ServerboundPlayerActionPacket.Action action) {
+		BlockPos pos = this.target;
+		if (pos == null) {
+			return;
+		}
+		// A face do bloco virada para os olhos do JNPC (o cliente manda a face clicada).
+		Vec3 toEyes = this.jnpc.getEyePosition().subtract(Vec3.atCenterOf(pos));
+		Direction face = Direction.getApproximateNearest(toEyes.x, toEyes.y, toEyes.z);
+		int maxY = this.jnpc.level().getMaxY();
+		// O último número é a "sequência" do pacote, usada só para responder ao cliente (não há).
+		this.jnpc.gameMode.handleBlockBreakAction(pos, action, face, maxY, 0);
+	}
+
+	/**
+	 * Vira o rosto do JNPC para o centro do bloco (só visual: o servidor não exige).
+	 *
+	 * @param pos o bloco
+	 */
+	private void lookAt(BlockPos pos) {
+		this.jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
+	}
+
+	/**
+	 * Marca falha com o motivo.
+	 *
+	 * @param reason o motivo, em português
+	 * @return sempre {@code false} (para usar como "return this.fail(...)" em start)
+	 */
+	private boolean fail(String reason) {
+		this.outcome = Outcome.FAILED;
+		this.problem = reason;
+		return false;
+	}
+}

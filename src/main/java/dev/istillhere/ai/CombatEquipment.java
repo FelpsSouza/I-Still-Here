@@ -29,13 +29,6 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
  */
 public final class CombatEquipment {
 
-	/**
-	 * Arma com esta durabilidade restante ou menos não é usada, para o JNPC não quebrar a espada do
-	 * dono. Mesmo valor da regra de ferramentas da Fase 3 ("Durabilidade" no DESIGN.md).
-	 * TODO(fase5): ler da config junto com a regra de ferramentas.
-	 */
-	private static final int MIN_DURABILITY_LEFT = 10;
-
 	/** Número de espaços do inventário principal (barra de atalho + mochila), sem armadura e mão secundária. */
 	private static final int MAIN_INVENTORY_SIZE = Inventory.INVENTORY_SIZE;
 
@@ -47,13 +40,15 @@ public final class CombatEquipment {
 	}
 
 	/**
-	 * Diz se um item pode ser usado sem risco de quebrar.
+	 * Diz se um item pode ser usado sem risco de quebrar: arma com gather.min_tool_durability (10)
+	 * ou menos de durabilidade restante não é usada, para o JNPC não quebrar a espada do dono. É a
+	 * mesma regra (e a mesma chave da config) das ferramentas, em BlockBreaker.
 	 *
 	 * @param stack o item
 	 * @return {@code true} se não tem durabilidade ou ainda tem mais que o mínimo
 	 */
 	private static boolean hasDurabilityLeft(ItemStack stack) {
-		return !stack.isDamageableItem() || stack.getMaxDamage() - stack.getDamageValue() > MIN_DURABILITY_LEFT;
+		return BlockBreaker.hasDurabilityLeft(stack);
 	}
 
 	/**
