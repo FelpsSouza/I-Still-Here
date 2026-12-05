@@ -1,0 +1,97 @@
+/*
+ * JnpcRecord.java: a "ficha" de um JNPC.
+ *
+ * Guarda o mínimo para recriar o JNPC depois de um reinício do servidor: quem ele é (perfil com UUID,
+ * nome e skin) e a aparência (camadas da skin e mão principal). O resto do estado (inventário, posição,
+ * vida, XP...) NÃO fica aqui: fica no arquivo do próprio jogador (playerdata/<uuid>.dat), que o JNPC
+ * lê ao nascer e grava ao sair. Ver JnpcManager.
+ *
+ * As fichas são guardadas em lista por JnpcSavedData.
+ */
+package dev.istillhere.data;
+
+import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.UUID;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ParticleStatus;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ExtraCodecs;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.ChatVisiblity;
+
+/**
+ * Ficha de um JNPC (um "record" do Java: uma classe só de dados, que não muda depois de criada).
+ *
+ * @param profile perfil do jogador: UUID, nome e propriedades (a skin vem daqui)
+ * @param modelCustomisation camadas da skin ligadas (chapéu, jaqueta, mangas...), copiadas do cliente do jogador
+ * @param mainHand mão principal do jogador (direita ou esquerda)
+ * @param createdAtMillis quando o JNPC foi criado (relógio do computador, em milissegundos); usado no /istillhere list
+ */
+public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis) {
+
+	/**
+	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor, como um cliente pediria.
+	 * O jogo mantém carregados os chunks em volta de cada jogador conforme esse valor; 2 é o mínimo
+	 * aceito pelo jogo e evita que um JNPC parado carregue uma área grande à toa.
+	 * TODO(fase4): a simulação preguiçosa deve eliminar até isso.
+	 */
+	public static final int JNPC_VIEW_DISTANCE = 2;
+
+	/**
+	 * Codec da ficha: a "receita" para transformar a ficha em NBT (dados salvos) e de volta.
+	 * Um codec descreve cada campo (nome no arquivo e tipo) uma vez só, e serve tanto para salvar
+	 * quanto para ler. Os nomes dos campos ("model_customisation"...) são os que aparecem no arquivo.
+	 */
+	public static final Codec<JnpcRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+			// STORED_GAME_PROFILE guarda UUID, nome e propriedades (skin) no formato padrão do jogo.
+			ExtraCodecs.STORED_GAME_PROFILE.forGetter(JnpcRecord::profile),
+			Codec.INT.fieldOf("model_customisation").forGetter(JnpcRecord::modelCustomisation),
+			HumanoidArm.CODEC.fieldOf("main_hand").forGetter(JnpcRecord::mainHand),
+			Codec.LONG.fieldOf("created_at").forGetter(JnpcRecord::createdAtMillis)
+	).apply(instance, JnpcRecord::new));
+
+	/**
+	 * Monta a ficha a partir do jogador real que está saindo.
+	 * Chamado no evento de logout (JnpcManager), enquanto o jogador ainda está no mundo.
+	 *
+	 * @param player jogador real que está saindo
+	 * @return ficha com perfil e aparência do jogador, marcada com a hora atual
+	 */
+	public static JnpcRecord fromPlayer(ServerPlayer player) {
+		ClientInformation info = player.clientInformation();
+		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis());
+	}
+
+	/** @return UUID do jogador dono do JNPC (o JNPC usa o mesmo UUID) */
+	public UUID uuid() {
+		return this.profile.id();
+	}
+
+	/** @return nome do jogador dono do JNPC */
+	public String name() {
+		return this.profile.name();
+	}
+
+	/**
+	 * Monta as "informações de cliente" do JNPC. Um jogador real manda isso ao entrar (idioma,
+	 * distância de visão, camadas da skin...). O JNPC não tem cliente, então o mod inventa valores,
+	 * copiando só o que muda a aparência.
+	 *
+	 * @return informações de cliente para criar o JnpcPlayer
+	 */
+	public ClientInformation clientInformation() {
+		return new ClientInformation(
+				"en_us",                 // idioma: irrelevante, ninguém lê o chat do JNPC
+				JNPC_VIEW_DISTANCE,      // distância de visão mínima (ver constante acima)
+				ChatVisiblity.HIDDEN,    // o JNPC não precisa receber chat
+				false,                   // cores no chat: irrelevante
+				this.modelCustomisation, // camadas da skin iguais às do jogador real
+				this.mainHand,           // mão principal igual à do jogador real
+				false,                   // filtro de texto: irrelevante
+				false,                   // "allowsListing": não aparece na amostra de jogadores da lista de servidores
+				ParticleStatus.MINIMAL   // partículas: irrelevante, ninguém vê a tela do JNPC
+		);
+	}
+}
