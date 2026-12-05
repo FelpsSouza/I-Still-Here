@@ -4,7 +4,49 @@ Atualizado em 2026-12-04. **Mudança de rumo:** o mod é para o modpack **All Th
 
 ---
 
-## Próximo passo: reconstruir o mod em NeoForge 26.1.2
+## Fase 1 em NeoForge: concluída (2026-12-05)
+
+Branch `neoforge`, um commit por etapa: projeto do MDK → ficha e lista salva → jogador falso e gerente → mixins, access transformer e canal obrigatório → comandos → documentação.
+
+### Testes automáticos feitos (servidor com console por arquivo + clientes `runClientAlice`/`runClientBob`)
+
+| Critério | Resultado |
+|---|---|
+| Logout gera JNPC com estado idêntico | OK: 5 diamantes, peitoral de ferro, nível 23 e posição iguais (`/data get entity`) |
+| Login remove o JNPC e devolve o estado (posição incluída) | OK: "You logged in from another location" → "state restored from their JNPC"; inventário, XP e posição iguais |
+| Reinício normal com JNPC ativo | OK: "saved for server shutdown" → "Restoring 1 JNPC(s)" |
+| Crash (processo morto) com JNPC ativo | OK: o JNPC voltou no início seguinte |
+| `/istillhere list` e `/istillhere clear <jogador>` | OK (nome sem diferença de maiúsculas; nome inexistente avisa) |
+| Limite de jogadores | OK: com `max-players=1` e um JNPC ativo, o Bob entrou ("2 of a max of 1") |
+| Mensagens de entrada e saída do JNPC | OK: nenhuma no log (o jogador real continua anunciado) |
+| Cliente com o mod passa na negociação de rede | OK (Alice e Bob entraram) |
+
+**Fica com o usuário (manual):** skin e equipamento visíveis para outro jogador; JNPC fora do TAB; dois JNPCs ao mesmo tempo; entra e sai rápido (login no meio da criação); cliente **sem** o mod (ou vanilla) sendo recusado.
+
+### Achados técnicos da 26.1.2 / NeoForge (conferidos nos fontes)
+
+- **Ordem do logout:** `PlayerEvent.PlayerLoggedOutEvent` dispara no começo de `PlayerList.remove`, antes de gravar o `.dat` e de tirar o jogador da lista, na thread principal. Continua valendo criar o JNPC no tick seguinte (`ServerTickEvent.Post`).
+- **Conexão falsa:** o NeoForge confere todo pacote de mod em `NetworkRegistry.checkPacket`, que lê `connection.channel()`. Solução sem mixin: `new EmbeddedChannel(connection)` (como `GameTestHelper`) + `NetworkRegistry.configureMockConnection(connection)`. O `send` continua descartando tudo.
+- **Criação do JNPC:** igual ao login da 26.1.2 (`PrepareSpawnTask`), incluindo o evento `PlayerEvent.LoadFromFile` depois do `load`. `CommonListenerCookie` ganhou o campo `ConnectionType` (usado `NEOFORGE`).
+- **SavedData:** armazenamento do servidor (`server.getDataStorage()`), id é `Identifier`; arquivo `world/data/i_still_here/jnpcs.dat`. `DataFixTypes` nulo é aceito oficialmente pelo NeoForge.
+- **Mixins:** TAB, limite e mensagens continuam precisando de mixin (sem evento equivalente). O accessor do login virou **access transformer**. MixinExtras 0.5.5 vem com o NeoForge.
+- **Cliente obrigatório:** um pacote de rede não opcional (`ModNetwork`) faz a negociação recusar clientes sem o mod.
+- **stdin do servidor de teste:** o ModDevGradle não repassa o teclado ao jogo; o `build.gradle` liga `standardInput = System.in` no `runServer`.
+- **`hasClientLoaded()`:** na 26.1.2 o servidor espera o cliente avisar que carregou; no JNPC isso nunca acontece. Hoje só afeta o tratamento de pacotes e a invulnerabilidade (já sobrescrita). **Conferir na Fase 2**, quando o JNPC passar a se mexer (`doTick`).
+
+### Pendências conhecidas (herdadas da versão Fabric, a reconferir)
+
+- `/list` do vanilla e o sono contam o JNPC (Fase 5).
+- `PlayerList.removeAll()` percorre a lista por índice e pode pular um JNPC no desligamento com jogador real online (sem perda: o `saveAll()` já gravou).
+- O JNPC mantém chunks carregados em volta dele (distância 2) até a simulação preguiçosa (Fase 4).
+
+### Próximo passo: Fase 2 em NeoForge
+
+Investigar antes de codar (mesmo método da Fase 1): física e `doTick` (e o `hasClientLoaded`), `FoodData`, edição do livro (há evento no NeoForge ou continua mixin?), data attachments do NeoForge para "livro já entregue", pegar itens do chão (`ItemEntityPickupEvent`), conquistas (`AdvancementEvent`?), troca de dimensão (`PlayerChangedDimensionEvent`), config do host (config do NeoForge ou o JSON comentado da versão Fabric). Depois, plano curto e esperar a confirmação.
+
+---
+
+## Reconstruir o mod em NeoForge 26.1.2 (plano geral)
 
 ### Por que recomeçar
 
@@ -41,7 +83,7 @@ Atualizado em 2026-12-04. **Mudança de rumo:** o mod é para o modpack **All Th
 | Tags de convenção `c:` da Fabric | Tags `c:` também existem no NeoForge; conferir os nomes |
 | Mixins (TAB, login, mensagens, livro, drops, pegar itens, conquistas) | Primeiro procurar evento do NeoForge (ex.: pegar itens, drops); mixin só se não houver |
 
-### Primeira conversa da reconstrução (Fase 1 em NeoForge)
+### Primeira conversa da reconstrução (Fase 1 em NeoForge, já feita)
 
 Investigar antes de codar e responder ao usuário: o MDK (Java, Gradle, tarefas de execução, onde ficam os fontes), os eventos de logout, login e tick do NeoForge e em que ordem disparam, se o jogador falso da Fase 1 ainda funciona igual na 26.1.2 (`ServerPlayer`, `Connection`, `PlayerList.placeNewPlayer`, leitura do `.dat`) e quais mixins ainda são necessários. Depois, plano curto e esperar a confirmação.
 

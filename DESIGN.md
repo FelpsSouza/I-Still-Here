@@ -286,7 +286,7 @@ Roadmap em fases
 O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só depois ganha tarefas, simulação, risco e eventos.
 
 | Fase | Objetivo | Entregas | Status |
-| 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída em Fabric 1.21.11 (2026-12-04); a refazer em NeoForge 26.1.2 (atual) |
+| 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída em Fabric 1.21.11 (2026-12-04) e em NeoForge 26.1.2 (2026-12-05) |
 | 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Concluída em Fabric 1.21.11 (2026-12-04); a refazer em NeoForge 26.1.2 |
 | 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome | Concluída em Fabric 1.21.11 (2026-12-04); a refazer em NeoForge 26.1.2 |
 | 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte | Não iniciada |

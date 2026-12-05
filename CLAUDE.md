@@ -57,8 +57,8 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 As Fases 1 a 3 foram concluídas em Fabric 1.21.11 (2026-12-04, tag `v0.3.0-mc1.21.11`) e estão sendo **refeitas em NeoForge 26.1.2**, com os mesmos critérios de aceite (registrados em `PROXIMOS_PASSOS.md`).
 
-1. MVP: JNPC aparece no logout e some no login (**fase atual, a refazer em NeoForge**)
-2. Livro To Do List: tarefas por texto, patrulhar e seguir (a refazer em NeoForge)
+1. MVP: JNPC aparece no logout e some no login (**concluída em NeoForge em 2026-12-05**, branch `neoforge`)
+2. Livro To Do List: tarefas por texto, patrulhar e seguir (**próxima fase, a refazer em NeoForge**)
 3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (a refazer em NeoForge)
 4. Longe: simulação preguiçosa, risco, combate esperado, morte (pendências em `PROXIMOS_PASSOS.md`)
 5. Equilíbrio: anti-farm e compatibilidade com outros mods (com foco nos mods do All The Mods)

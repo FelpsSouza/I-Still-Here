@@ -1,10 +1,10 @@
 # I Still Here
 
-> *Your character stays in the world after you log out.* — Mod Fabric para Minecraft 1.21.11, pensado para servidores multiplayer.
+> *Your character stays in the world after you log out.* — Mod NeoForge para Minecraft 26.1.2, pensado para servidores multiplayer e para o modpack All The Mods.
 
 Quando um jogador sai do servidor, o personagem dele **continua no mundo** como um NPC, o **JNPC**. Ele faz as tarefas que o jogador escreveu num livro, como patrulhar a base ou seguir um amigo, por um tempo limitado pela comida que leva. Quando o jogador volta, o JNPC some e o jogador continua exatamente de onde o personagem parou.
 
-> **Status: em desenvolvimento (alfa).** As Fases 1 e 2 estão concluídas e a Fase 3 está em andamento. Não use em servidores de produção ainda.
+> **Status: em desenvolvimento (alfa).** O mod está sendo **reconstruído em NeoForge 26.1.2**. As Fases 1 a 3 foram feitas antes em Fabric 1.21.11 (tag `v0.3.0-mc1.21.11`); em NeoForge, a **Fase 1 está pronta** e as Fases 2 e 3 vêm a seguir. Não use em servidores de produção ainda.
 
 ---
 
@@ -16,11 +16,13 @@ Quando um jogador sai do servidor, o personagem dele **continua no mundo** como 
 
 Nada é duplicado nem perdido, nem itens, nem XP, nem durabilidade, mesmo com reinício ou crash do servidor. O estado do personagem passa sempre pelo arquivo do próprio jogador (`playerdata/<uuid>.dat`), e nunca existem duas cópias dele ao mesmo tempo.
 
-O JNPC é um **jogador falso**, como no mod [Carpet](https://github.com/gnembon/fabric-carpet). Para o jogo e para outros mods, ele é um jogador comum: funciona com mods de lápide, de proteção de terreno (claims), de log e com as gamerules.
+O JNPC é um **jogador falso**, como no mod [Carpet](https://github.com/gnembon/fabric-carpet) (a ideia; o código é próprio). Para o jogo e para outros mods, ele é um jogador comum: funciona com mods de lápide, de proteção de terreno (claims), de log e com as gamerules.
 
 ---
 
 ## O livro To Do List
+
+> Existe na versão Fabric (tag `v0.3.0-mc1.21.11`); em NeoForge volta na Fase 2.
 
 No primeiro login, cada jogador recebe um **To Do List**, um Livro e Pena com nome próprio. Escreva **uma tarefa por linha**, em português ou em inglês. A ordem das linhas é a prioridade.
 
@@ -51,19 +53,15 @@ seguir Bob
 
 ## Recursos
 
-**Prontos (Fases 1 e 2)**
+**Prontos em NeoForge (Fase 1)**
 - JNPC aparece no logout e some no login, sem duplicar nem perder nada.
 - Sobrevive a reinício e a crash do servidor.
 - O JNPC não aparece no TAB, não ocupa vaga no limite de jogadores e não gera "entrou/saiu do jogo" no chat.
-- Livro To Do List com validação, receita de reposição e tarefas de **patrulhar** e **seguir**.
-- Viagem para casa pela "simulação preguiçosa".
-- Configuração do servidor em arquivo comentado.
+- Comandos `/istillhere list` e `/istillhere clear`.
 
-**Em andamento (Fase 3: coleta)**
-- ✅ Fome real: o JNPC gasta fome conforme a tarefa e come a comida do inventário. Sem comida, patrulha a base e depois sai do servidor.
-- ✅ Bolsa de expedição: o que o JNPC coleta fica separado do inventário original e é entregue ao dono no login. O que sobrar vai para um baú de sobra.
-- ✅ Quebra de blocos pelo caminho normal do jogador, com a melhor ferramenta e sem gastar ferramentas quase quebradas.
-- ⏳ Tarefas `minerar` e `coletar` por tag, e Baú de Expedição.
+**Feitos em Fabric e a refazer em NeoForge**
+- Fase 2: livro To Do List, tarefas de **patrulhar** e **seguir**, viagem para casa, configuração do servidor.
+- Fase 3: fome real, bolsa de expedição, quebra de blocos, tarefas `minerar` e `coletar` por tag, Baú de Expedição.
 
 ---
 
@@ -71,9 +69,9 @@ seguir Bob
 
 | Fase | Objetivo | Status |
 |---|---|---|
-| 1. MVP | JNPC aparece no logout e some no login | ✅ Concluída |
-| 2. Livro | Tarefas por texto: patrulhar e seguir | ✅ Concluída |
-| 3. Coleta | Minerar e coletar por tag, Baú de Expedição, fome | 🚧 Em andamento |
+| 1. MVP | JNPC aparece no logout e some no login | ✅ Concluída em NeoForge |
+| 2. Livro | Tarefas por texto: patrulhar e seguir | 🔁 Feita em Fabric; a refazer em NeoForge |
+| 3. Coleta | Minerar e coletar por tag, Baú de Expedição, fome | 🔁 Feita em Fabric; a refazer em NeoForge |
 | 4. Longe | Simulação preguiçosa completa, risco, combate e morte | Planejada |
 | 5. Equilíbrio | Anti-farm e compatibilidade com outros mods | Planejada |
 | 6. Eventos | Pedido de Socorro, avisos com fogos e chifre, Diário de Expedição | Planejada |
@@ -86,10 +84,9 @@ Os detalhes de cada fase estão no [DESIGN.md](DESIGN.md).
 ## Instalação
 
 **Requisitos**
-- Minecraft **1.21.11**
-- [Fabric Loader](https://fabricmc.net/use/) **0.20.1** ou mais novo
-- [Fabric API](https://modrinth.com/mod/fabric-api) para a 1.21.11
-- Java 21 ou mais novo
+- Minecraft **26.1.2**
+- [NeoForge](https://neoforged.net/) **26.1.2.130** ou mais novo
+- Java 25 (o mesmo que a Mojang distribui com a 26.1.2)
 
 O mod é **obrigatório no servidor e no cliente**: jogadores sem o mod não entram no servidor. Coloque o `.jar` na pasta `mods/` dos dois lados.
 
@@ -103,23 +100,12 @@ O mod é **obrigatório no servidor e no cliente**: jogadores sem o mod não ent
 |---|---|
 | `/istillhere list` | Lista os JNPCs ativos, onde estão e o que estão fazendo. |
 | `/istillhere clear <jogador>` | Remove o JNPC de um jogador com segurança; o estado volta ao dono no próximo login. |
-| `/istillhere debug ...` | Comandos de teste (fome, velocidade, bolsa, quebra de blocos, baú de sobra). Veja o [GUIA_DO_CODIGO.md](GUIA_DO_CODIGO.md). |
 
 ---
 
 ## Configuração do servidor
 
-No primeiro início, o mod cria `config/i_still_here.json`, com um comentário em português acima de cada opção. Para mudar algo, pare o servidor, edite o arquivo e ligue de novo. Alguns exemplos:
-
-| Opção | Padrão | O que controla |
-|---|---|---|
-| `followDimensions` | Overworld e Nether | Para onde o JNPC pode seguir alguém pelo portal. |
-| `defaultPatrolRadius` / `maxPatrolRadius` | 16 / 64 | Raio padrão e raio máximo da patrulha. |
-| `homeWalkDistance` | 64 | Até que distância da base o JNPC volta a pé (mais longe, ele "viaja"). |
-| `workMinutesPerHungerPoint` / `lightMinutesPerHungerPoint` | 1.5 / 4 | Quanto tempo cada tipo de tarefa leva para gastar 1 ponto de fome. |
-| `bagSlots` | 27 | Tamanho da bolsa de expedição. |
-
-A lista completa está no próprio arquivo e no [GUIA_DO_CODIGO.md](GUIA_DO_CODIGO.md). Itens e blocos usados pelo mod (carnes da receita, comidas que o JNPC não come, blocos que ele quebra com a mão) são definidos por **tags** de datapack, então funcionam com itens de outros mods.
+A Fase 1 ainda não tem arquivo de configuração. Ele volta na Fase 2 (na versão Fabric era `config/i_still_here.json`, comentado).
 
 ---
 
@@ -133,10 +119,10 @@ cd I-Still-Here
 
 O `.jar` fica em `build/libs/`.
 
-- **O Gradle precisa do Java 25** (exigido pelo Fabric Loom 1.19). O mod em si é compilado para Java 21. Se o seu `java` padrão for outro, defina `JAVA_HOME` para um JDK 25 antes de rodar o Gradle.
+- **O Gradle e o mod usam Java 25.** O arquivo `gradle/gradle-daemon-jvm.properties` pede um JDK 25 ao Gradle; se ele não achar um instalado, baixa sozinho.
 - **Para testar localmente:**
   - `./gradlew runServer` abre um servidor de desenvolvimento (na primeira vez, aceite a EULA em `run/eula.txt`).
-  - `./gradlew runClient --args="--username Alice"` abre um cliente; repita com outro nome para ter dois jogadores.
+  - `./gradlew runClientAlice` e `./gradlew runClientBob` abrem clientes que entram sozinhos em `localhost` com esses nomes (use `online-mode=false` em `run/server.properties`).
 
 ---
 
@@ -155,4 +141,4 @@ Todo o código é **comentado em português**, pensado para quem quer estudar e 
 
 ## Licença
 
-Este projeto está atualmente sob a licença [CC0 1.0](LICENSE), herdada do template oficial do Fabric. A licença definitiva ainda será escolhida.
+Este projeto está atualmente sob a licença [CC0 1.0](LICENSE), herdada do template oficial do Fabric (primeira versão do projeto). A licença definitiva ainda será escolhida.
