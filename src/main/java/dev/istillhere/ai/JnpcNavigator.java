@@ -151,6 +151,16 @@ public class JnpcNavigator {
 		return this.stuck;
 	}
 
+	/**
+	 * O próximo bloco do caminho (para onde o JNPC está andando agora). Usado para não deixar o JNPC
+	 * entrar numa vila com Mau Presságio (RaiderAvoidance).
+	 *
+	 * @return o bloco, ou {@code null} se não está andando
+	 */
+	public @Nullable BlockPos nextNodePos() {
+		return this.path != null && !this.path.isDone() ? this.path.getNextNodePos() : null;
+	}
+
 	/** Para de andar: solta todas as "teclas" e esquece o caminho. */
 	public void stop() {
 		this.path = null;

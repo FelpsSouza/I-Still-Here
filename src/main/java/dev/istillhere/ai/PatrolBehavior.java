@@ -94,6 +94,13 @@ public class PatrolBehavior implements JnpcBehavior {
 		JnpcNavigator navigator = brain.navigator();
 		int radius = this.task.radius();
 		if (distance > radius + RADIUS_TOLERANCE) {
+			// A base está numa área a evitar (pillager visto ali há pouco, ou vila com Mau Presságio):
+			// espera do lado de fora em vez de voltar para dentro do círculo.
+			if (brain.raiders().isAvoided(home.blockPos())) {
+				navigator.stop();
+				this.returningInside = false;
+				return;
+			}
 			if (!this.returningInside || !navigator.isMoving()) {
 				this.returningInside = navigator.moveTo(home.blockPos(), POINT_ACCURACY, false);
 			}
@@ -111,7 +118,9 @@ public class PatrolBehavior implements JnpcBehavior {
 		RandomSource random = brain.jnpc().getRandom();
 		this.pauseTicks = Mth.nextInt(random, MIN_PAUSE_TICKS, MAX_PAUSE_TICKS);
 		for (int attempt = 0; attempt < POINT_ATTEMPTS; attempt++) {
-			if (navigator.moveTo(this.randomPoint(home, random, radius), POINT_ACCURACY, false)) {
+			BlockPos point = this.randomPoint(home, random, radius);
+			// Ponto perto de onde um pillager foi visto, ou numa vila com Mau Presságio: sorteia outro.
+			if (!brain.raiders().isAvoided(point) && navigator.moveTo(point, POINT_ACCURACY, false)) {
 				return;
 			}
 		}

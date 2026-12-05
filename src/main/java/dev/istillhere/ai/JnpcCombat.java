@@ -180,6 +180,9 @@ public class JnpcCombat {
 		if (!CombatTargets.isValidTarget(attacker) || attacker == this.target) {
 			return;
 		}
+		if (RaiderAvoidance.isFleeFrom(attacker) && !this.brain.raiders().isCornered()) {
+			return; // pillager: foge em vez de lutar (RaiderAvoidance), salvo se encurralado
+		}
 		if (this.target == null || this.reason != Reason.SELF_DEFENSE) {
 			this.setTarget(attacker, Reason.SELF_DEFENSE);
 		}
@@ -297,13 +300,13 @@ public class JnpcCombat {
 			return; // longe demais: o "seguir" primeiro aproxima o JNPC do alvo
 		}
 		LivingEntity attacker = player.getLastHurtByMob();
-		if (player.tickCount - player.getLastHurtByMobTimestamp() <= REACT_WINDOW_TICKS && CombatTargets.isValidTarget(attacker)) {
+		if (player.tickCount - player.getLastHurtByMobTimestamp() <= REACT_WINDOW_TICKS && CombatTargets.isInitiativeTarget(attacker)) {
 			this.setTarget(attacker, Reason.DEFEND_TARGET);
 			return;
 		}
 		LivingEntity victim = player.getLastHurtMob();
 		if (IStillHereConfig.FOLLOW_ASSIST_ATTACK.get() && player.tickCount - player.getLastHurtMobTimestamp() <= REACT_WINDOW_TICKS
-				&& CombatTargets.isValidTarget(victim)) {
+				&& CombatTargets.isInitiativeTarget(victim)) {
 			this.setTarget(victim, Reason.ASSIST);
 		}
 	}
@@ -343,6 +346,9 @@ public class JnpcCombat {
 		JnpcPlayer jnpc = this.brain.jnpc();
 		if (!CombatTargets.isValidTarget(enemy) || enemy.level() != jnpc.level() || this.ticksWithoutHit > GIVE_UP_TICKS) {
 			return false;
+		}
+		if (RaiderAvoidance.isFleeFrom(enemy) && !this.brain.raiders().isCornered()) {
+			return false; // o encurralamento acabou: volta a fugir
 		}
 		return switch (this.reason) {
 			case SELF_DEFENSE -> jnpc.distanceToSqr(enemy) <= SELF_DEFENSE_RANGE * SELF_DEFENSE_RANGE;

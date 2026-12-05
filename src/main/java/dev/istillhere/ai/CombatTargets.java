@@ -8,7 +8,7 @@
  * que o jogo usa, por exemplo, para a dificuldade Pacífico remover monstros). Mobs de outros mods
  * que se declaram inimigos entram sozinhos.
  *
- * CONEXÕES: usado por JnpcCombat (e, nas próximas etapas, pelas poções e pelos pillagers).
+ * CONEXÕES: usado por JnpcCombat; usa RaiderAvoidance.isFleeFrom.
  */
 package dev.istillhere.ai;
 
@@ -35,8 +35,8 @@ public final class CombatTargets {
 	 *
 	 * <p>As exclusões vêm antes do teste de "hostil" porque alguns mobs são as duas coisas (um mob de
 	 * outro mod pode ser hostil E domesticado).
-	 * TODO(fase2): na etapa dos pillagers, excluir os da tag i_still_here:jnpc_flee_from (fuga em vez
-	 * de ataque, salvo se encurralado) e os capitães (só em autodefesa).
+	 * Pillagers e capitães PASSAM neste teste (podem ser atacados quando o JNPC está encurralado);
+	 * para a iniciativa (defender o alvo, ajudar, invasores), use {@link #isInitiativeTarget}.
 	 *
 	 * @param entity a entidade
 	 * @return {@code true} se é um alvo permitido
@@ -56,6 +56,18 @@ public final class CombatTargets {
 	}
 
 	/**
+	 * Diz se o JNPC pode atacar a entidade por iniciativa (defender o alvo seguido, ajudar no ataque,
+	 * invasores da patrulha). Pillagers e capitães ficam de fora: deles o JNPC foge
+	 * (RaiderAvoidance), e só os ataca encurralado.
+	 *
+	 * @param entity a entidade
+	 * @return {@code true} se pode ser atacada por iniciativa
+	 */
+	public static boolean isInitiativeTarget(@Nullable LivingEntity entity) {
+		return isValidTarget(entity) && !RaiderAvoidance.isFleeFrom(entity);
+	}
+
+	/**
 	 * Diz se a entidade é um "invasor" que a patrulha ativa ataca por iniciativa própria.
 	 *
 	 * <p>Além das regras de {@link #isValidTarget}, deixa de fora os mobs neutros que não estão bravos
@@ -66,7 +78,7 @@ public final class CombatTargets {
 	 * @return {@code true} se a patrulha ativa deve atacá-la
 	 */
 	public static boolean isInvader(LivingEntity entity) {
-		if (!isValidTarget(entity)) {
+		if (!isInitiativeTarget(entity)) {
 			return false;
 		}
 		return !(entity instanceof NeutralMob neutral) || neutral.isAngry();

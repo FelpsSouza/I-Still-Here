@@ -21,6 +21,7 @@ import com.mojang.authlib.GameProfile;
 import dev.istillhere.IStillHere;
 import dev.istillhere.ai.HomePoint;
 import dev.istillhere.ai.JnpcBrain;
+import dev.istillhere.ai.RaiderAvoidance;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.data.JnpcRecord;
@@ -48,6 +49,7 @@ import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.TagValueInput;
@@ -481,6 +483,14 @@ public final class JnpcManager {
 				continue; // já saiu (dono entrou, /istillhere clear...)
 			}
 			HomePoint home = HomePoint.of(jnpc);
+			// Com Mau Presságio e a base numa vila: o destino vira o ponto mais perto fora da vila
+			// (DESIGN.md: "se a base fica numa vila, ele espera fora dela").
+			if (jnpc.hasEffect(MobEffects.BAD_OMEN) && home.level().isVillage(home.blockPos())) {
+				BlockPos outside = RaiderAvoidance.outsideVillage(home.level(), home.blockPos());
+				if (outside != null) {
+					home = new HomePoint(home.level(), Vec3.atBottomCenterOf(outside), home.yaw());
+				}
+			}
 			double distance = travelDistance(jnpc, home);
 			double speed = IStillHereConfig.PATROL_TRAVEL_SPEED.get(); // blocos por segundo
 			long millis = Math.max(MIN_TRAVEL_MILLIS, (long) (distance / speed * 1000.0));

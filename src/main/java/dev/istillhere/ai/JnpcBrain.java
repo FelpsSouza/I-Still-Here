@@ -25,6 +25,7 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -51,6 +52,9 @@ public class JnpcBrain {
 	/** O apoio com poções ao jogador seguido: roda antes do combate. */
 	private final PotionSupport potions;
 
+	/** Fuga de pillagers e desvio de vilas com Mau Presságio: roda antes de tudo. */
+	private final RaiderAvoidance raiders;
+
 	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
 
@@ -65,6 +69,27 @@ public class JnpcBrain {
 		this.tasks = List.copyOf(tasks);
 		this.combat = new JnpcCombat(this);
 		this.potions = new PotionSupport(this);
+		this.raiders = new RaiderAvoidance(this);
+	}
+
+	/**
+	 * A fuga de pillagers (o combate pergunta se o JNPC está encurralado; a patrulha, que áreas evitar).
+	 *
+	 * @return a fuga
+	 */
+	public RaiderAvoidance raiders() {
+		return this.raiders;
+	}
+
+	/**
+	 * Avisado (por CombatEvents) quando o JNPC leva dano de alguém. Pillager: o JNPC foge (ou se
+	 * defende, se encurralado); outro mob hostil: autodefesa.
+	 *
+	 * @param attacker quem causou o dano
+	 */
+	public void onHurtBy(LivingEntity attacker) {
+		this.raiders.onHurtBy(attacker);
+		this.combat.onHurtBy(attacker);
 	}
 
 	/**
@@ -272,24 +297,22 @@ public class JnpcBrain {
 	 * @return {@code true} se há um comportamento em execução ou uma luta
 	 */
 	public boolean isActive() {
-		return this.behavior != null || this.combat.isActive();
+		return this.behavior != null || this.combat.isActive() || this.raiders.isFleeing();
 	}
 
 	/**
 	 * Roda o comportamento atual. Chamado pelo JnpcPlayer a cada tick, antes do navegador e da física.
 	 */
 	public void tick() {
-		// Ordem: poções (um arremesso ocupa o tick inteiro), depois o combate (com um inimigo, ele
-		// controla o JNPC e a tarefa espera), por fim a tarefa.
-		if (this.potions.tick()) {
-			return;
-		}
-		if (this.combat.tick()) {
-			return;
-		}
-		if (this.behavior != null) {
+		// Ordem: fuga de pillagers e saída de vila (vêm antes de tudo); poções (um arremesso ocupa o
+		// tick inteiro); combate (com um inimigo, ele controla o JNPC); por fim a tarefa. O primeiro
+		// que "assume" o tick encerra a lista ("||" do Java para no primeiro verdadeiro).
+		boolean handled = this.raiders.tick() || this.potions.tick() || this.combat.tick();
+		if (!handled && this.behavior != null) {
 			this.behavior.tick(this);
 		}
+		// Por último, com o caminho do tick já decidido: com Mau Presságio, não entra em vila.
+		this.raiders.guardVillageBorder();
 	}
 
 	/**
@@ -323,7 +346,7 @@ public class JnpcBrain {
 	 */
 	public String describe() {
 		String task = this.behavior != null ? this.behavior.describe() : "parado";
-		String fight = this.combat.describe();
+		String fight = this.raiders.describe() != null ? this.raiders.describe() : this.combat.describe();
 		return fight != null ? fight + " (" + task + ")" : task;
 	}
 

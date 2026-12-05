@@ -85,6 +85,8 @@ public final class IStillHere {
 		// Dano no JNPC: o golpe que mataria vira viagem para casa; quem bate vira alvo da autodefesa.
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onLivingDamagePre);
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onLivingDamagePost);
+		// Sem raid com o dono offline: o JNPC recusa o Presságio de Raid.
+		NeoForge.EVENT_BUS.addListener(CombatEvents::onEffectApplicable);
 		// Primeiro login: entrega do livro To Do List.
 		NeoForge.EVENT_BUS.addListener(ToDoListBook::onPlayerLoggedIn);
 

@@ -13,14 +13,19 @@
  * Por isso o "golpe que mataria" é pego no passo 2: ali ainda dá para zerar o dano. Um totem da
  * imortalidade no inventário nunca é gasto, porque o golpe nem chega a "matar".
  *
- * CONEXÕES: registrado em IStillHere; avisa o JnpcBrain (onLethalHit) e o JnpcCombat (onHurtBy).
+ * Também aqui: a rede de segurança contra raid (onEffectApplicable).
+ *
+ * CONEXÕES: registrado em IStillHere; avisa o JnpcBrain (onLethalHit e onHurtBy).
  */
 package dev.istillhere.ai;
 
+import dev.istillhere.IStillHere;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 
 /**
  * Ouvintes de eventos de dano. Só métodos estáticos.
@@ -67,7 +72,24 @@ public final class CombatEvents {
 			return;
 		}
 		if (event.getSource().getEntity() instanceof LivingEntity attacker && attacker != jnpc) {
-			jnpc.brain().combat().onHurtBy(attacker);
+			jnpc.brain().onHurtBy(attacker);
+		}
+	}
+
+	/**
+	 * Antes de um efeito ser aplicado: recusa o Presságio de Raid no JNPC.
+	 *
+	 * <p>Rede de segurança do Mau Presságio. O JNPC evita vilas enquanto tem o efeito
+	 * (RaiderAvoidance), mas se mesmo assim ficar dentro de uma (ex.: empurrado), o jogo tentaria
+	 * trocar o Mau Presságio pelo Presságio de Raid, que começa a raid. Recusado aqui, a raid não
+	 * acontece. Efeito colateral: nesse caso raro o jogo também tira o Mau Presságio.
+	 *
+	 * @param event evento do NeoForge, com a entidade e o efeito
+	 */
+	public static void onEffectApplicable(MobEffectEvent.Applicable event) {
+		if (event.getEntity() instanceof JnpcPlayer jnpc && event.getEffectInstance().is(MobEffects.RAID_OMEN)) {
+			event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
+			IStillHere.LOGGER.info("Blocked Raid Omen on the JNPC of {}: no raids while the owner is offline", jnpc.getPlainTextName());
 		}
 	}
 }
