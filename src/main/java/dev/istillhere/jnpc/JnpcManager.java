@@ -308,6 +308,10 @@ public final class JnpcManager {
 			CommonListenerCookie cookie = new CommonListenerCookie(record.profile(), 0, jnpc.clientInformation(), false,
 					ConnectionType.NEOFORGE);
 			playerList.placeNewPlayer(new JnpcConnection(), jnpc, cookie);
+			// Na 26.1.2 o servidor espera o cliente avisar "terminei de carregar o mundo" (ou 60 ticks)
+			// antes de aceitar pacotes dele e de deixá-lo levar dano. O JNPC não tem cliente: o aviso é
+			// dado aqui mesmo, logo depois de a conexão existir (placeNewPlayer a cria).
+			jnpc.connection.markClientLoaded();
 
 			jnpc.loadAndSpawnEnderPearls(input);
 			jnpc.loadAndSpawnParentVehicle(input);

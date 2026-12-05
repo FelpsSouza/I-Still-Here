@@ -14,10 +14,12 @@
  *  - JnpcManager cria o JnpcPlayer e o coloca no mundo.
  *  - JnpcConnection é a "conexão de mentira" ligada a ele.
  *  - Os mixins usam "instanceof JnpcPlayer" para saber se um jogador é um JNPC.
+ *  - JnpcNavigator (as "pernas") e JnpcFoodData (fome congelada) pertencem a cada JnpcPlayer.
  */
 package dev.istillhere.jnpc;
 
 import com.mojang.authlib.GameProfile;
+import dev.istillhere.ai.JnpcNavigator;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
@@ -27,18 +29,38 @@ import net.minecraft.world.damagesource.DamageSource;
 /**
  * Jogador falso que representa um jogador deslogado.
  *
- * <p><b>Fase 1: parado.</b> Num jogador de verdade, a física, a fome e os efeitos de poção rodam em
- * {@code doTick()}, que o jogo chama quando chegam pacotes do cliente. O JNPC não tem cliente e o mod
- * não chama {@code doTick()}, então ele fica congelado: não cai, não sente fome, não regenera vida.
- * Isso é de propósito: o critério da fase é o jogador voltar com vida, fome e XP idênticos.
- * O {@code tick()} normal do ServerPlayer (de manutenção) continua rodando, pelo próprio mundo.
- * TODO(fase2): chamar doTick() e dar movimento ao JNPC quando ele ganhar tarefas.
+ * <p><b>Parado ou andando.</b> Num jogador de verdade, a física (andar, cair, nadar), os efeitos de
+ * poção e a fome rodam em {@code doTick()}, que o jogo chama quando chegam pacotes do cliente. O
+ * JNPC não tem cliente, então quem chama {@code doTick()} é o próprio JNPC, dentro do {@link #tick()}
+ * (que o mundo chama a cada tick para toda entidade). Ele só faz isso enquanto está "acordado"
+ * ({@link #isAwake()}): andando ou terminando de cair. Fora disso fica congelado, como na Fase 1,
+ * e o dono volta com o estado idêntico.
  */
 public class JnpcPlayer extends ServerPlayer {
 
 	/**
+	 * A cada quantos ticks o rastreio de chunks e de entidades é atualizado enquanto o JNPC se mexe
+	 * (10 ticks = 0,5 s). Num jogador real isso acontece quando chega o pacote de movimento; sem ele,
+	 * o jogo não carregaria os chunks à frente do JNPC nem avisaria os outros jogadores de que ele
+	 * mudou de lugar. Mesmo valor usado pelo mod Carpet.
+	 */
+	private static final int CHUNK_UPDATE_INTERVAL_TICKS = 10;
+
+	/** As "pernas" do JNPC: calcula caminhos e aperta as teclas de andar. */
+	private final JnpcNavigator navigator;
+
+	/**
+	 * {@code true} depois que o JNPC parou de andar, até ele tocar o chão. Sem isso, um JNPC que
+	 * parasse no meio de um pulo ficaria congelado no ar.
+	 */
+	private boolean settling;
+
+	/**
 	 * Cria o JNPC. Não o coloca no mundo: isso é feito depois pelo JnpcManager, via
 	 * {@code PlayerList.placeNewPlayer}, como o jogo faz com qualquer jogador que entra.
+	 *
+	 * <p>ORDEM IMPORTA: a fome congelada é trocada aqui, no construtor, ANTES de o JnpcManager chamar
+	 * {@code load()}. Assim a fome salva no .dat do dono é lida dentro dela.
 	 *
 	 * @param server            o servidor
 	 * @param level             a dimensão (Overworld, Nether, End...) onde ele vai aparecer
@@ -47,17 +69,93 @@ public class JnpcPlayer extends ServerPlayer {
 	 */
 	public JnpcPlayer(MinecraftServer server, ServerLevel level, GameProfile profile, ClientInformation clientInformation) {
 		super(server, level, profile, clientInformation);
+		this.foodData = new JnpcFoodData();
+		this.navigator = new JnpcNavigator(this);
+	}
+
+	/**
+	 * As "pernas" do JNPC, usadas pelos comportamentos (patrulhar, seguir...) e pelo comando de teste.
+	 *
+	 * @return o navegador deste JNPC
+	 */
+	public JnpcNavigator navigator() {
+		return this.navigator;
+	}
+
+	/**
+	 * Diz se o JNPC precisa rodar a física neste tick.
+	 *
+	 * @return {@code true} se está andando ou terminando de cair depois de parar
+	 */
+	protected boolean isAwake() {
+		return this.navigator.isMoving() || this.settling;
+	}
+
+	/**
+	 * Chamado pelo mundo a cada tick (20 por segundo), como para qualquer entidade.
+	 *
+	 * <p>Ordem dentro do tick:
+	 * <ol>
+	 *   <li>{@code super.tick()}: a "manutenção" normal do ServerPlayer (tela aberta, conquistas...);</li>
+	 *   <li>se acordado: atualiza o rastreio de chunks de vez em quando;</li>
+	 *   <li>o navegador escolhe as teclas deste tick (ANTES da física, que as usa);</li>
+	 *   <li>{@code doTick()}: física, efeitos e fome, como um jogador com cliente.</li>
+	 * </ol>
+	 *
+	 * <p>ARMADILHA: nunca chamar o {@code tick()} da conexão (ServerGamePacketListenerImpl) para
+	 * isso. Ele também chama {@code doTick()}, mas em seguida devolve o jogador à última posição que
+	 * o cliente confirmou (que o JNPC nunca manda) e pode expulsá-lo por "flutuar demais".
+	 */
+	@Override
+	public void tick() {
+		super.tick();
+		if (this.isRemoved()) {
+			return;
+		}
+		boolean wasMoving = this.navigator.isMoving();
+		if (!this.isAwake()) {
+			return;
+		}
+		if (this.tickCount % CHUNK_UPDATE_INTERVAL_TICKS == 0) {
+			this.level().getChunkSource().move(this);
+		}
+		this.navigator.tick();
+		this.doTick();
+		// Acabou de parar: continua rodando a física até tocar o chão (ou o líquido segurá-lo).
+		if (wasMoving && !this.navigator.isMoving()) {
+			this.settling = true;
+		}
+		if (this.settling && !this.navigator.isMoving() && (this.onGround() || this.isInLiquid())) {
+			this.settling = false;
+			this.level().getChunkSource().move(this);
+		}
+	}
+
+	/**
+	 * Diz ao jogo quem manda no movimento deste jogador.
+	 *
+	 * <p>Num jogador real, quem manda é o cliente ({@code true}): o servidor só confere o que o
+	 * cliente diz e por isso pula algumas contas, como o dano de queda e parte da detecção de chão.
+	 * O JNPC não tem cliente: quem calcula o movimento é o próprio servidor. Devolver {@code false}
+	 * liga essas contas, como o próprio jogo faz nos jogadores de teste dos testes automáticos
+	 * ({@code GameTestHelper}, na 26.1.2).
+	 *
+	 * @return sempre {@code false}
+	 */
+	@Override
+	public boolean isClientAuthoritative() {
+		return false;
 	}
 
 	/**
 	 * Diz ao jogo que o JNPC é imune a qualquer tipo de dano.
 	 *
 	 * <p>O jogo chama isto antes de aplicar dano. Devolver {@code true} = "ignore este dano".
-	 * TODO(fase4): trocar a invulnerabilidade pelo sistema de risco, combate e morte.
+	 * TODO(fase2): na etapa de combate o JNPC passa a levar dano normal (DESIGN.md, "Dano no JNPC").
 	 *
 	 * @param level  a dimensão onde o dano aconteceria
 	 * @param source a fonte do dano (queda, mob, lava, /kill...)
-	 * @return sempre {@code true} nesta fase
+	 * @return sempre {@code true} por enquanto
 	 */
 	@Override
 	public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
@@ -67,7 +165,7 @@ public class JnpcPlayer extends ServerPlayer {
 	/**
 	 * Recebe um dano e devolve se ele "pegou". Este método também é sobrescrito porque algumas
 	 * fontes de dano (como o vazio abaixo do mundo e o /kill) ignoram a invulnerabilidade comum.
-	 * TODO(fase4): remover junto com isInvulnerableTo.
+	 * TODO(fase2): trocar junto com isInvulnerableTo, na etapa de combate.
 	 *
 	 * @param level  a dimensão
 	 * @param source a fonte do dano

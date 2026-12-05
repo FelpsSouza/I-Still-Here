@@ -3,6 +3,7 @@
  *   /istillhere list             -> lista os JNPCs ativos
  *   /istillhere clear <jogador>  -> remove o JNPC de um jogador, devolvendo o estado com segurança
  *   /istillhere <área> <chave> [valor] -> mostra ou altera a configuração (ver ConfigCommand)
+ *   /istillhere debug walk <jogador> <x y z> -> manda o JNPC andar até um bloco (teste do movimento)
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
  * "literal" é uma palavra fixa (list, clear), "argument" é um valor digitado (o nome do jogador),
@@ -16,7 +17,9 @@ package dev.istillhere.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.jnpc.JnpcManager;
@@ -26,6 +29,8 @@ import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,6 +43,9 @@ public final class IStillHereCommand {
 
 	/** Nome do argumento do /istillhere clear (aparece na dica do comando). */
 	private static final String PLAYER_ARGUMENT = "jogador";
+
+	/** Nome do argumento de posição dos comandos de teste. */
+	private static final String POSITION_ARGUMENT = "posicao";
 
 	/** Construtor privado: a classe só tem métodos estáticos e não deve ser instanciada. */
 	private IStillHereCommand() {
@@ -71,9 +79,67 @@ public final class IStillHereCommand {
 										JnpcSavedData.get(context.getSource().getServer()).all().stream().map(JnpcRecord::name),
 										builder))
 								.executes(IStillHereCommand::clear)));
+		// /istillhere debug ...: comandos de teste. "debug" é palavra reservada, como list e clear.
+		root.then(Commands.literal("debug")
+				.then(Commands.literal("walk")
+						.then(jnpcArgument()
+								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
+										.executes(IStillHereCommand::debugWalk)))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
+	}
+
+	/**
+	 * Argumento "jogador" com sugestões do TAB: os nomes que têm JNPC registrado.
+	 *
+	 * @return o nó do argumento, para pendurar o resto do comando nele
+	 */
+	private static RequiredArgumentBuilder<CommandSourceStack, String> jnpcArgument() {
+		return Commands.argument(PLAYER_ARGUMENT, StringArgumentType.word())
+				.suggests((context, builder) -> SharedSuggestionProvider.suggest(
+						JnpcSavedData.get(context.getSource().getServer()).all().stream().map(JnpcRecord::name),
+						builder));
+	}
+
+	/**
+	 * Acha o JNPC (no mundo) cujo dono tem o nome digitado.
+	 *
+	 * @param source quem digitou (para avisar se não achar)
+	 * @param name nome do dono
+	 * @return o JNPC, ou vazio (já com o aviso enviado)
+	 */
+	private static Optional<JnpcPlayer> findJnpc(CommandSourceStack source, String name) {
+		Optional<JnpcRecord> record = JnpcSavedData.get(source.getServer()).findByName(name);
+		if (record.isPresent() && source.getServer().getPlayerList().getPlayer(record.get().uuid()) instanceof JnpcPlayer jnpc) {
+			return Optional.of(jnpc);
+		}
+		source.sendFailure(Component.literal("Nenhum JNPC no mundo para " + name + "."));
+		return Optional.empty();
+	}
+
+	/**
+	 * Executa /istillhere debug walk &lt;jogador&gt; &lt;x y z&gt;: calcula um caminho e faz o JNPC
+	 * andar até o bloco. Serve para testar a física e o caminho sem depender do livro.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se achou caminho, 0 se não
+	 * @throws CommandSyntaxException se a posição estiver num chunk não carregado
+	 */
+	private static int debugWalk(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		CommandSourceStack source = context.getSource();
+		BlockPos target = BlockPosArgument.getLoadedBlockPos(context, POSITION_ARGUMENT);
+		Optional<JnpcPlayer> jnpc = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (jnpc.isEmpty()) {
+			return 0;
+		}
+		// Precisão 1: chegar a até 1 bloco do destino já conta.
+		if (!jnpc.get().navigator().moveTo(target, 1, false)) {
+			source.sendFailure(Component.literal("Sem caminho até " + target.toShortString() + "."));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.literal(jnpc.get().getPlainTextName() + " andando até " + target.toShortString() + "."), false);
+		return 1;
 	}
 
 	/**
