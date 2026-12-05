@@ -10,6 +10,7 @@
 package dev.istillhere;
 
 import com.mojang.logging.LogUtils;
+import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.network.ModNetwork;
 import net.neoforged.bus.api.IEventBus;
@@ -70,6 +71,9 @@ public final class IStillHere {
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);
+
+		// Comandos de depuração /istillhere (só OPs).
+		NeoForge.EVENT_BUS.addListener(IStillHereCommand::onRegisterCommands);
 
 		LOGGER.info("I Still Here loaded");
 	}
