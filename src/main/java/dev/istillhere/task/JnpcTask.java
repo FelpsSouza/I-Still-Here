@@ -1,68 +1,94 @@
 /*
- * ARQUIVO: JnpcTask.java
- * PAPEL NO MOD: os tipos de tarefa que o JNPC entende: patrulhar e seguir (Fase 2), minerar e
- * coletar (Fase 3).
+ * JnpcTask.java: uma tarefa lida do livro To Do List (uma linha do livro = uma tarefa).
  *
- * Uma tarefa é só a "ordem" lida do livro (ex.: "patrulhar 16"). Quem executa a ordem é a IA do
- * JNPC (pacote dev.istillhere.ai). A lista de tarefas sai do livro pelo TaskParser, na ordem das
- * linhas: a primeira linha tem a maior prioridade.
+ * As tarefas são só DADOS: dizem o que fazer, não como. Quem executa é o cérebro do JNPC
+ * (pacote ai). A ordem na lista é a prioridade (DESIGN.md, "Formato do texto").
  *
- * SEALED INTERFACE: "sealed ... permits" diz ao Java que só existem estes tipos de tarefa. Assim,
- * um "switch" sobre a tarefa avisa no compilador se esquecermos de tratar algum tipo.
+ * "sealed interface ... permits": em Java, isso diz que só os tipos listados podem ser tarefas.
+ * Assim, um "switch" sobre uma tarefa é obrigado a tratar todos os tipos (o compilador confere).
  *
- * CONEXÕES: criado por TaskParser; usado por JnpcBrain.
+ * "record": classe curta só de dados; o Java cria sozinho o construtor e os "getters" (radius(), ...).
+ *
+ * CONEXÕES: criadas pelo TaskParser; guardadas pelo JnpcBrain; descritas no chat pelo ToDoListBook
+ * e no /istillhere list.
  */
 package dev.istillhere.task;
 
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.level.block.Block;
+import dev.istillhere.config.IStillHereConfig;
+import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * Uma tarefa do To Do List.
+ * Uma tarefa do JNPC: patrulhar ou seguir.
+ * TODO(fase3): minerar e coletar.
  */
-public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcTask.Gather {
+public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow {
 
-	/** @return a tarefa escrita do jeito que aparece no chat e no /istillhere list */
+	/**
+	 * Texto curto da tarefa para o chat (ex.: "patrulhar 16 ativo").
+	 *
+	 * @return a descrição em português
+	 */
 	String describe();
 
 	/**
-	 * Patrulhar: andar por pontos aleatórios em volta da base.
+	 * "patrulhar [raio] [pacifico ou ativo]": andar em volta da base.
 	 *
-	 * @param radius raio em blocos em volta da base (já limitado ao máximo da config)
+	 * @param radius raio em blocos (já limitado ao máximo da config)
+	 * @param mode   modo escrito no livro, ou {@code null} se o livro não disse: nesse caso vale o padrão
+	 *               da config NA HORA da patrulha (assim, mudar a config muda os JNPCs que usam o padrão)
 	 */
-	record Patrol(int radius) implements JnpcTask {
+	record Patrol(int radius, @Nullable IStillHereConfig.PatrolMode mode) implements JnpcTask {
+
+		/**
+		 * O modo que vale agora: o do livro, ou o padrão da config.
+		 *
+		 * @return pacífico ou ativo
+		 */
+		public IStillHereConfig.PatrolMode effectiveMode() {
+			return this.mode != null ? this.mode : IStillHereConfig.PATROL_DEFAULT_MODE.get();
+		}
+
 		@Override
 		public String describe() {
-			return "patrulhar " + this.radius;
+			String modeName = modeName(this.effectiveMode());
+			return "patrulhar " + this.radius + " " + (this.mode != null ? modeName : modeName + " (padrão do servidor)");
+		}
+
+		/**
+		 * Nome do modo em português, como no livro.
+		 *
+		 * @param mode o modo
+		 * @return "pacifico" ou "ativo"
+		 */
+		public static String modeName(IStillHereConfig.PatrolMode mode) {
+			return switch (mode) {
+				case PEACEFUL -> "pacifico";
+				case ACTIVE -> "ativo";
+			};
 		}
 	}
 
 	/**
-	 * Seguir um jogador como companheiro.
+	 * "seguir &lt;jogador&gt;": acompanhar, defender e apoiar outro jogador.
 	 *
-	 * @param targetName o nome do jogador a seguir, como foi escrito no livro
+	 * @param targetName nome do jogador como escrito no livro (comparado sem diferença de maiúsculas)
 	 */
 	record Follow(String targetName) implements JnpcTask {
+
 		@Override
 		public String describe() {
 			return "seguir " + this.targetName;
 		}
-	}
 
-	/**
-	 * Minerar ou coletar: quebrar os blocos de uma tag em volta da base e guardar o que cair na
-	 * bolsa de expedição. As duas palavras fazem a mesma coisa; existem as duas porque soa natural
-	 * escrever "minerar ferro" e "coletar madeira".
-	 *
-	 * @param verb   a palavra usada no livro ("minerar", "coletar"...), só para mostrar de volta
-	 * @param target o alvo como foi escrito no livro (apelido ou "#tag"), só para mostrar de volta
-	 * @param tag    a tag de blocos a quebrar (já conferida pelo TaskParser)
-	 * @param radius raio em blocos em volta da base (já limitado ao máximo da config)
-	 */
-	record Gather(String verb, String target, TagKey<Block> tag, int radius) implements JnpcTask {
-		@Override
-		public String describe() {
-			return this.verb + " " + this.target + " " + this.radius;
+		/**
+		 * Compara um nome com o alvo, sem diferença de maiúsculas (nomes do Minecraft não diferenciam).
+		 *
+		 * @param name nome de um jogador
+		 * @return {@code true} se é o alvo
+		 */
+		public boolean isTarget(String name) {
+			return this.targetName.toLowerCase(Locale.ROOT).equals(name.toLowerCase(Locale.ROOT));
 		}
 	}
 }

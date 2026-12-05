@@ -1,55 +1,53 @@
 /*
- * ARQUIVO: ReturnHomeBehavior.java
- * PAPEL NO MOD: "voltar para casa". Usado quando o JNPC desiste de seguir alguém ou quando nasce
- * longe da base com a tarefa de patrulhar.
+ * ReturnHomeBehavior.java: o JNPC volta para a base e, ao chegar, retoma o livro.
  *
- * REGRAS (decididas na Fase 2):
- *  - Base perto (mesma dimensão e até homeWalkDistance blocos, padrão 64): o JNPC simplesmente
- *    anda até lá e continua a lista de tarefas.
- *  - Base longe ou em outra dimensão: "viagem para casa". O JNPC anda visivelmente (em direção à
- *    base, ou para longe do jogador mais próximo se a base estiver em outra dimensão) até não
- *    haver jogador real a até nearbyPlayerDistance blocos (padrão 48). Então some e "viaja"
- *    pela simulação preguiçosa: reaparece na base depois de distância ÷ velocidade de caminhada.
- *  - Se depois de vanishTimeoutSeconds (padrão 60 s) ainda houver alguém por perto, ele some
- *    assim mesmo.
+ * Regras (DESIGN.md, "Regras de patrulha e seguir"):
+ *  - base perto (até patrol.home_walk_distance blocos, mesma dimensão): vai a pé;
+ *  - base longe ou noutra dimensão: anda visivelmente até não haver jogador real por perto
+ *    (patrol.nearby_player_distance), some e "viaja" pela simulação preguiçosa; reaparece na base.
+ *    Se depois de patrol.vanish_timeout segundos ainda houver alguém perto, some assim mesmo.
  *
- * CONEXÕES: criado pelo JnpcBrain (goHome); pede a viagem com brain.travelHome, que chama o
- * JnpcManager.
+ * "Sumir e viajar" é pedido ao cérebro (travelHome), que passa o pedido ao JnpcManager.
+ *
+ * CONEXÕES: criado pelo JnpcBrain.goHome; usa o JnpcNavigator.
  */
 package dev.istillhere.ai;
 
+import dev.istillhere.config.IStillHereConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Comportamento de voltar para casa.
+ * Comportamento de volta para a base.
  */
 public class ReturnHomeBehavior implements JnpcBehavior {
 
-	/** Distância (blocos) da base em que o JNPC já "chegou" quando volta andando. */
+	/** A que distância (blocos) da base ele já conta como "chegou". */
 	private static final double ARRIVED_DISTANCE = 3.0;
 
-	/** Ao andar para longe ou em direção à base distante, cada trecho de caminho tem este tamanho (blocos). */
+	/** Ao andar para longe dos jogadores (antes de sumir), a distância (blocos) de cada passo pedido. */
 	private static final double WALK_STEP = 24.0;
 
-	/** De quantos em quantos ticks o caminho é recalculado. 20 ticks = 1 s. */
+	/** De quantos em quantos ticks recalcular o caminho (20 = 1 s). */
 	private static final int REPATH_INTERVAL_TICKS = 20;
 
-	/** Quantas falhas seguidas de caminho, voltando a pé para uma base perto, antes de viajar. */
+	/** Quantas tentativas seguidas sem caminho até a base antes de desistir de andar e viajar. */
 	private static final int MAX_PATH_FAILURES = 5;
 
-	/** Posição da lista de tarefas por onde continuar ao chegar. */
+	/** Linha do livro a retomar ao chegar. */
 	private final int resumeIndex;
 
-	/** Ticks desde o início da volta. */
+	/** Ticks desde o começo da volta. */
 	private int ticks;
 
-	/** Falhas seguidas ao calcular o caminho até a base. */
+	/** Tentativas seguidas sem achar caminho até a base. */
 	private int pathFailures;
 
 	/**
-	 * @param resumeIndex posição da lista por onde continuar ao chegar
+	 * Cria a volta para casa.
+	 *
+	 * @param resumeIndex linha do livro a retomar ao chegar
 	 */
 	public ReturnHomeBehavior(int resumeIndex) {
 		this.resumeIndex = resumeIndex;
@@ -60,8 +58,7 @@ public class ReturnHomeBehavior implements JnpcBehavior {
 		this.ticks++;
 		HomePoint home = brain.home();
 		double distance = home.horizontalDistanceTo(brain.jnpc());
-
-		if (distance <= brain.config().homeWalkDistance) {
+		if (distance <= IStillHereConfig.PATROL_HOME_WALK_DISTANCE.get()) {
 			this.walkToNearbyHome(brain, home, distance);
 		} else {
 			this.walkAwayAndVanish(brain, home);
@@ -69,7 +66,7 @@ public class ReturnHomeBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Base perto: anda até ela e continua as tarefas.
+	 * Base perto: anda até ela. Sem caminho várias vezes seguidas (base cercada), viaja.
 	 *
 	 * @param brain    o cérebro
 	 * @param home     a base
@@ -87,20 +84,20 @@ public class ReturnHomeBehavior implements JnpcBehavior {
 		if (navigator.moveTo(home.blockPos(), 1, false)) {
 			this.pathFailures = 0;
 		} else if (++this.pathFailures >= MAX_PATH_FAILURES) {
-			// Não acha caminho (base cercada, por exemplo): viaja em vez de ficar preso.
 			brain.travelHome(this.resumeIndex);
 		}
 	}
 
 	/**
-	 * Base longe: anda até ninguém estar por perto (ou o tempo acabar) e some.
+	 * Base longe: anda para longe de quem está vendo e some quando não houver ninguém por perto
+	 * (ou quando o prazo acabar).
 	 *
 	 * @param brain o cérebro
 	 * @param home  a base
 	 */
 	private void walkAwayAndVanish(JnpcBrain brain, HomePoint home) {
 		ServerPlayer nearest = brain.nearestRealPlayer();
-		if (nearest == null || this.ticks > brain.config().vanishTimeoutSeconds * 20) {
+		if (nearest == null || this.ticks > IStillHereConfig.PATROL_VANISH_TIMEOUT.get() * 20) {
 			brain.travelHome(this.resumeIndex);
 			return;
 		}

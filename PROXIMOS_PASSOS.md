@@ -1,12 +1,152 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas na Minecraft 1.21.11 (tag `v0.3.0-mc1.21.11`). **Próximo passo: port para a Minecraft 26.1.2, antes da Fase 4** (ver a seção logo abaixo). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-05. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e agora são **refeitas em NeoForge**, fase por fase. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
-## Estado atual
+## Fase 2 em NeoForge: concluída (2026-12-05)
 
-**Fase 1 (MVP) concluída e testada.** Commits no git; `./gradlew build` passa.
+Branch `neoforge-fase2`, um commit por etapa: config e comando → física e caminho → livro → tarefas e patrulha → seguir e viagem para casa → regras do jogador falso → combate → poções → pillagers e Mau Presságio → documentação.
+
+### Testes automáticos feitos (servidor com console por arquivo + clientes `runClientAlice`/`runClientBob`)
+
+| Critério | Resultado |
+|---|---|
+| Livro entregue uma vez no primeiro login; dono gravado no item | OK |
+| Texto do livro lido no logout; linhas inválidas ignoradas | OK (`/istillhere list` mostra a tarefa) |
+| Patrulha pacífica e ativa dentro do raio, em volta da cama | OK |
+| Seguir o Bob a pé; tarefa pulada com o Bob offline ou longe | OK |
+| Seguir através de portal do Nether | OK (o JNPC atravessou o mesmo portal atrás do Bob) |
+| End / `/tp` → aviso no chat e volta para casa (a pé ou por viagem) | OK |
+| Viagem para casa: chegada no horário, dono entra no meio da viagem | OK |
+| Itens, XP e flechas no pé do JNPC continuam no chão | OK |
+| Combate: zumbi na patrulha ativa, autodefesa, melhor arma, escudo, arco | OK |
+| Golpe letal (`/damage`) anulado → viagem para casa; retirada com vida baixa | OK |
+| Poções de cura, resistência ao fogo e buffs no Bob; veneno nunca | OK |
+| Fuga de pillager; encurralado numa caixa → luta | OK |
+| Mau Presságio: para na borda da vila, efeito mantido, sem raid | OK (vila de teste com aldeões, depois removida) |
+| `/istillhere <área> <chave> <valor>` valida e grava o arquivo | OK |
+
+**Fica com o usuário (manual):** a tela de edição do livro (escrever e assinar à mão); "ajudar no ataque" (o Bob bate num mob e o JNPC entra na luta: `/damage ... by Bob` não marca o alvo do Bob, então não deu para automatizar); escudo e poções vistos por outro jogador; skin e TAB com o JNPC andando; **reiniciar o servidor no meio de uma viagem** (o JNPC deve chegar no horário: a lógica existe, mas não foi conferida num reinício real).
+
+### Achados técnicos da 26.1.2 / NeoForge (conferidos nos fontes)
+
+- **Física do jogador falso:** chamar `doTick()` no `tick()` do JNPC; o `tick()` da conexão não serve (devolve o jogador à última posição confirmada pelo cliente). `isClientAuthoritative()` = false e `markClientLoaded` resolvem o `hasClientLoaded` da Fase 1.
+- **Edição do livro:** não há evento no NeoForge; continua mixin (`BookEditMixin`).
+- **Pegar do chão e conquistas:** um mixin só (`PlayerTouchMixin`) cobre itens, XP e flechas; conquistas, `PlayerAdvancementsMixin`.
+- **Portais:** o campo `Entity.portalProcess` diz por qual bloco o alvo entrou. Só a travessia por portal liga a "espera de portal" (`isOnPortalCooldown`), e é assim que um `/tp` é distinguido.
+- **Troca de dimensão do JNPC:** o jogo espera o cliente confirmar; no JNPC, `hasChangedDimension()` é chamado no `PlayerChangedDimensionEvent`.
+- **Dano:** `LivingDamageEvent.Pre` ainda permite zerar o dano antes da absorção e da vida; um totem nunca é gasto.
+- **Vila:** `ServerLevel.isVillage` só conta pontos **ocupados** por aldeões (um sino sozinho não é vila). O Mau Presságio vira Presságio de Raid em `BadOmenMobEffect.applyEffectTick`; `MobEffectEvent.Applicable` com `DO_NOT_APPLY` é a rede de segurança.
+
+### Decisões novas (para o usuário levar ao `DESIGN.md`)
+
+- `debug` também é palavra reservada do comando (`debug walk`, `debug restart`).
+- Armas com 10 ou menos de durabilidade restante não são usadas (para não quebrarem).
+- Encurralado = pillager a até 6 blocos por 2 s seguidos durante a fuga → 10 s de luta.
+- As áreas evitadas por causa de pillagers ficam só na memória (somem num reinício).
+- Caso raro: se o JNPC for empurrado para dentro de uma vila com Mau Presságio, a rede de segurança recusa o Presságio de Raid e o jogo também tira o Mau Presságio.
+- As chaves da viagem para casa (`home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`) ficaram na área `patrol`.
+- Fome congelada até a Fase 3: o JNPC não gasta comida, mas também não regenera vida pela fome.
+- As estatísticas do jogo (blocos andados, mobs mortos) contam para o dono.
+
+### Pendências conhecidas
+
+- As da Fase 1 continuam (`/list` e sono contam o JNPC; chunks carregados em volta dele).
+- Fome real, colheita, replantio e caça da patrulha ativa: Fase 3 (`TODO(fase3)`).
+- Risco, morte de verdade e simulação longe completa: Fase 4 (`TODO(fase4)`).
+- Mochilas e compatibilidade com mods do ATM: Fase 5.
+
+### Próximo passo: Fase 3 em NeoForge
+
+Investigar antes de codar: fome real (`FoodData` e ordem de consumo), quebra de blocos pelo caminho do jogador (`ServerPlayerGameMode.destroyBlock`), capabilities de itens do NeoForge para o Baú de Expedição (`Capabilities.Item.BLOCK`?), checagem de permissão ao abrir o baú, bolsa de expedição, `minerar`/`coletar` por tag, colheita, replantio e caça. Depois, plano curto e esperar a confirmação.
+
+---
+
+## Fase 1 em NeoForge: concluída (2026-12-05)
+
+Branch `neoforge`, um commit por etapa: projeto do MDK → ficha e lista salva → jogador falso e gerente → mixins, access transformer e canal obrigatório → comandos → documentação.
+
+### Testes automáticos feitos (servidor com console por arquivo + clientes `runClientAlice`/`runClientBob`)
+
+| Critério | Resultado |
+|---|---|
+| Logout gera JNPC com estado idêntico | OK: 5 diamantes, peitoral de ferro, nível 23 e posição iguais (`/data get entity`) |
+| Login remove o JNPC e devolve o estado (posição incluída) | OK: "You logged in from another location" → "state restored from their JNPC"; inventário, XP e posição iguais |
+| Reinício normal com JNPC ativo | OK: "saved for server shutdown" → "Restoring 1 JNPC(s)" |
+| Crash (processo morto) com JNPC ativo | OK: o JNPC voltou no início seguinte |
+| `/istillhere list` e `/istillhere clear <jogador>` | OK (nome sem diferença de maiúsculas; nome inexistente avisa) |
+| Limite de jogadores | OK: com `max-players=1` e um JNPC ativo, o Bob entrou ("2 of a max of 1") |
+| Mensagens de entrada e saída do JNPC | OK: nenhuma no log (o jogador real continua anunciado) |
+| Cliente com o mod passa na negociação de rede | OK (Alice e Bob entraram) |
+
+**Fica com o usuário (manual):** skin e equipamento visíveis para outro jogador; JNPC fora do TAB; dois JNPCs ao mesmo tempo; entra e sai rápido (login no meio da criação); cliente **sem** o mod (ou vanilla) sendo recusado.
+
+### Achados técnicos da 26.1.2 / NeoForge (conferidos nos fontes)
+
+- **Ordem do logout:** `PlayerEvent.PlayerLoggedOutEvent` dispara no começo de `PlayerList.remove`, antes de gravar o `.dat` e de tirar o jogador da lista, na thread principal. Continua valendo criar o JNPC no tick seguinte (`ServerTickEvent.Post`).
+- **Conexão falsa:** o NeoForge confere todo pacote de mod em `NetworkRegistry.checkPacket`, que lê `connection.channel()`. Solução sem mixin: `new EmbeddedChannel(connection)` (como `GameTestHelper`) + `NetworkRegistry.configureMockConnection(connection)`. O `send` continua descartando tudo.
+- **Criação do JNPC:** igual ao login da 26.1.2 (`PrepareSpawnTask`), incluindo o evento `PlayerEvent.LoadFromFile` depois do `load`. `CommonListenerCookie` ganhou o campo `ConnectionType` (usado `NEOFORGE`).
+- **SavedData:** armazenamento do servidor (`server.getDataStorage()`), id é `Identifier`; arquivo `world/data/i_still_here/jnpcs.dat`. `DataFixTypes` nulo é aceito oficialmente pelo NeoForge.
+- **Mixins:** TAB, limite e mensagens continuam precisando de mixin (sem evento equivalente). O accessor do login virou **access transformer**. MixinExtras 0.5.5 vem com o NeoForge.
+- **Cliente obrigatório:** um pacote de rede não opcional (`ModNetwork`) faz a negociação recusar clientes sem o mod.
+- **stdin do servidor de teste:** o ModDevGradle não repassa o teclado ao jogo; o `build.gradle` liga `standardInput = System.in` no `runServer`.
+- **`hasClientLoaded()`:** na 26.1.2 o servidor espera o cliente avisar que carregou; no JNPC isso nunca acontece. Hoje só afeta o tratamento de pacotes e a invulnerabilidade (já sobrescrita). **Conferir na Fase 2**, quando o JNPC passar a se mexer (`doTick`).
+
+### Pendências conhecidas (herdadas da versão Fabric, a reconferir)
+
+- `/list` do vanilla e o sono contam o JNPC (Fase 5).
+- `PlayerList.removeAll()` percorre a lista por índice e pode pular um JNPC no desligamento com jogador real online (sem perda: o `saveAll()` já gravou).
+- O JNPC mantém chunks carregados em volta dele (distância 2) até a simulação preguiçosa (Fase 4).
+
+---
+
+## Reconstruir o mod em NeoForge 26.1.2 (plano geral)
+
+### Por que recomeçar
+
+- Fabric e NeoForge são loaders diferentes: um mod de um não roda no outro. O Sinytra Connector (ponte Fabric → NeoForge) existe, mas não é recomendado para este mod, que mexe a fundo no jogador, na conexão e no salvamento.
+- A versão do jogo também muda (1.21.11 → 26.1.2), e a Mojang mudou coisas por dentro, principalmente no jogador e na rede.
+
+### Como fazer
+
+1. **Branch novo `neoforge`**, criado a partir do `master`. O código Fabric fica preservado na tag `v0.3.0-mc1.21.11` e no `master`. Quando o NeoForge alcançar a Fase 3, o `neoforge` vira o branch principal.
+2. **Projeto novo a partir do MDK oficial** (https://github.com/NeoForgeMDKs/MDK-26.1.2-ModDevGradle; conferido em 2026-12-04: `minecraft_version=26.1.2`, `neo_version=26.1.2.130`). Mod id `i_still_here`, pacote `dev.istillhere`, cliente e servidor obrigatórios. No branch `neoforge`, o código e o build da Fabric são substituídos; os documentos (`*.md`) continuam.
+3. **Refazer as fases na ordem 1, 2, 3**, com os mesmos critérios de aceite (registrados neste arquivo, mais abaixo) e um plano curto aprovado pelo usuário antes de cada fase.
+4. Para cada parte: ler a versão Fabric (tag) como referência de lógica, conferir as classes nos fontes da 26.1.2 e na documentação do NeoForge e reescrever. **Não copiar chamadas de API sem conferir.**
+5. Ao fim de cada fase: atualizar `GUIA_DO_CODIGO.md`, `README.md` (hoje ainda descreve Fabric 1.21.11) e este arquivo.
+
+### O que se aproveita
+
+- Todo o design e as decisões (`DESIGN.md`, decisões das Fases 1 a 3 neste arquivo).
+- A lógica de jogo: jogador falso com conexão falsa; estado viajando pelo `playerdata/<uuid>.dat`; remoção pelo caminho vanilla do "logado de outro lugar"; livro e parser de tarefas; cérebro, mob fantasma para o caminho, patrulha, seguir, viagem para casa; fome; bolsa e entrega no login; quebra de blocos pelo caminho normal; árvores naturais; Baú de Expedição.
+- Os arquivos de dados (receita, tags, traduções, apelidos `jnpc_targets`), conferindo o formato na 26.1.2.
+- As lições técnicas (seção no fim deste arquivo), que precisam ser **conferidas de novo** no NeoForge (ex.: a ordem do logout e o problema do TAB podem ser diferentes).
+
+### O que muda (conferir cada item na documentação)
+
+| Fabric (código antigo) | NeoForge |
+|---|---|
+| `fabric.mod.json`, Loom | `neoforge.mods.toml`, ModDevGradle |
+| `ModInitializer` | Classe com `@Mod` |
+| `ServerLifecycleEvents`, `ServerTickEvents`, `ServerPlayConnectionEvents`, `ServerEntityWorldChangeEvents` | Eventos do servidor, do tick e do jogador no `NeoForge.EVENT_BUS` |
+| `UseBlockCallback` com fase "late", `PlayerBlockBreakEvents` | Eventos de interação e de quebra de bloco do NeoForge, com prioridade |
+| `CommandRegistrationCallback`, `ResourceLoader` | Eventos de registro de comandos e de recarga de dados |
+| Data Attachments (livro entregue, bolsa, avisos) | Data attachments do NeoForge |
+| Transfer API (`ItemStorage.SIDED`, `Transaction`) | Capabilities de itens |
+| `SavedDataType` com `DataFixTypes` nulo (tratado pela Fabric) | Conferir como o NeoForge trata |
+| Tags de convenção `c:` da Fabric | Tags `c:` também existem no NeoForge; conferir os nomes |
+| Mixins (TAB, login, mensagens, livro, drops, pegar itens, conquistas) | Primeiro procurar evento do NeoForge (ex.: pegar itens, drops); mixin só se não houver |
+
+### Primeira conversa da reconstrução (Fase 1 em NeoForge, já feita)
+
+Investigar antes de codar e responder ao usuário: o MDK (Java, Gradle, tarefas de execução, onde ficam os fontes), os eventos de logout, login e tick do NeoForge e em que ordem disparam, se o jogador falso da Fase 1 ainda funciona igual na 26.1.2 (`ServerPlayer`, `Connection`, `PlayerList.placeNewPlayer`, leitura do `.dat`) e quais mixins ainda são necessários. Depois, plano curto e esperar a confirmação.
+
+---
+
+## Estado da versão Fabric 1.21.11 (referência, tag `v0.3.0-mc1.21.11`)
+
+**Fase 1 (MVP) concluída e testada.**
 
 | Item | Como foi verificado |
 |---|---|
@@ -17,21 +157,7 @@ Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas na Minecraft 1.2
 | `/istillhere list` e `/istillhere clear <jogador>` | Teste automatizado |
 | Visual (skin, equipamento, fora do TAB), dois JNPCs e entra-e-sai rápido | Testes manuais do usuário |
 
----
-
-## Próximo passo: port para a Minecraft 26.1.2 (antes da Fase 4)
-
-O usuário descobriu que o mod deve ser para a **Minecraft 26.1.2**, não para a 1.21.11. A Fase 3 foi terminada na 1.21.11 de propósito; o port é feito numa conversa separada, **antes da Fase 4**.
-
-- A versão 1.21.11 fica preservada na tag `v0.3.0-mc1.21.11` e no branch `master`. O port é feito num **branch novo**.
-- Referência: template oficial da 26.1.2 (https://github.com/FabricMC/fabric-example-mod, branch `26.1.2`). Não assumir nada de memória.
-- Informações já verificadas pelo usuário:
-  - 26.1.2 é uma versão estável suportada pela Fabric (26.2 e 26.3 também existem).
-  - Template da 26.1.2: `minecraft_version=26.1.2`, `loader_version=0.20.1`, `loom_version=1.19-SNAPSHOT`, `fabric_api_version=0.155.3+26.1.2`.
-  - `build.gradle`: plugin `net.fabricmc.fabric-loom` (não mais `fabric-loom-remap`); sem a linha de mappings (o jogo vem sem nomes embaralhados); dependências com `implementation` em vez de `modImplementation`; Java 25 (`options.release = 25`, `VERSION_25`).
-  - O código já usa os nomes oficiais da Mojang (os nomes do jogo na 26.1). O trabalho deve se concentrar no que a Mojang mudou por dentro do jogo, principalmente nos **mixins** e no **jogador falso**.
-  - Java 25 instalado em `C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot`.
-- Ordem combinada: investigar primeiro (gerar os fontes da 26.1.2, compilar e listar o que quebrou) e explicar ao usuário o tamanho do trabalho; só depois corrigir, validar mixins com servidor + cliente e refazer os testes das Fases 1, 2 e 3; atualizar `CLAUDE.md`, `DESIGN.md`, `GUIA_DO_CODIGO.md` e `README.md` para a 26.1.2, com commits pequenos.
+Os mesmos testes valem como critérios de aceite da Fase 1 em NeoForge.
 
 ---
 

@@ -1,20 +1,18 @@
 /*
- * ARQUIVO: PlayerAdvancementsMixin.java
- * PAPEL NO MOD: impede o JNPC de ganhar conquistas (advancements) em nome do dono.
+ * PlayerAdvancementsMixin.java: o JNPC não ganha conquistas (advancements) em nome do dono.
  *
- * POR QUE (decidido na Fase 2): as conquistas são do jogador, não do personagem que age sozinho.
- * Sem este bloqueio, o JNPC que seguisse alguém pelo portal ganharia "We Need to Go Deeper" e o
- * chat anunciaria "Alice has made the advancement..." com a Alice offline.
+ * Regra do DESIGN.md ("Conquistas"): o progresso que o dono já tinha fica intacto, mas nada novo é
+ * ganho enquanto ele está offline, e nenhum anúncio aparece no chat (ex.: "Alice has made the
+ * advancement [We Need to Go Deeper]" ao seguir alguém pelo portal).
  *
- * COMO O JOGO FAZ: cada jogador tem um objeto PlayerAdvancements. Quando um critério é cumprido
- * (entrar no Nether, craftar algo...), o jogo chama award(conquista, critério), que marca o
- * progresso, salva em world/advancements/<uuid>.json e anuncia no chat quando a conquista completa.
- * Cancelamos award logo no começo quando o dono do objeto é um JNPC: nada é marcado nem anunciado.
- * O progresso que o dono já tinha continua intacto (o JNPC só deixa de somar).
+ * CONQUISTA: cada conquista tem "critérios" (ex.: "entrar no Nether"). O jogo chama
+ * PlayerAdvancements.award(conquista, critério) quando um critério é cumprido; é ali que ele grava o
+ * progresso e, se a conquista ficou completa, anuncia no chat e dá a recompensa.
  *
- * POR QUE MIXIN: a Fabric API não tem evento para cancelar uma conquista.
+ * POR QUE MIXIN: o NeoForge 26.1.2 tem AdvancementEvent.AdvancementEarnEvent e AdvancementProgressEvent,
+ * mas eles só AVISAM depois que o progresso foi gravado; não dá para cancelar por eles.
  *
- * CONEXÕES: usa JnpcPlayer só para o "instanceof".
+ * CONEXÕES: listado em i_still_here.mixins.json; usa JnpcPlayer para reconhecer o JNPC.
  */
 package dev.istillhere.mixin;
 
@@ -34,21 +32,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(PlayerAdvancements.class)
 public abstract class PlayerAdvancementsMixin {
 
-	/** O jogador dono deste progresso (campo do jogo, acessado com @Shadow). */
+	/**
+	 * O jogador dono deste progresso. {@code @Shadow} = "este campo já existe na classe do jogo; só
+	 * quero lê-lo daqui".
+	 */
 	@Shadow
 	private ServerPlayer player;
 
 	/**
-	 * Roda no começo (HEAD) de award. "cancellable = true" deixa o mixin encerrar o método antes
-	 * do código do jogo; setReturnValue(false) = "nenhum critério foi concedido".
+	 * Roda no começo de {@code award}. Para o JNPC, devolve {@code false} ("nada mudou") e o método
+	 * do jogo para ali: nada é gravado, nada é anunciado.
 	 *
-	 * @param advancement a conquista
-	 * @param criterion   o nome do critério cumprido
-	 * @param cir         controle da injeção (usado para cancelar e devolver false)
+	 * <p>Observação: {@code /advancement grant} num JNPC ainda responde "Granted", porque o comando
+	 * conta antes de o jogo aplicar; mesmo assim nada é gravado.
+	 *
+	 * @param holder    a conquista
+	 * @param criterion o critério cumprido
+	 * @param cir       permite trocar o valor devolvido e encerrar o método
 	 */
 	@Inject(method = "award", at = @At("HEAD"), cancellable = true)
-	private void istillhere$noAdvancementsForJnpc(AdvancementHolder advancement, String criterion,
-			CallbackInfoReturnable<Boolean> cir) {
+	private void istillhere$noAdvancementsForJnpc(AdvancementHolder holder, String criterion, CallbackInfoReturnable<Boolean> cir) {
 		if (this.player instanceof JnpcPlayer) {
 			cir.setReturnValue(false);
 		}

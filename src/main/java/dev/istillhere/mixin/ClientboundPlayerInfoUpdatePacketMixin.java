@@ -1,17 +1,13 @@
 /*
- * ARQUIVO: ClientboundPlayerInfoUpdatePacketMixin.java
- * PAPEL NO MOD: esconde os JNPCs da lista de jogadores (a tela do TAB), mas mantém a skin visível.
+ * ClientboundPlayerInfoUpdatePacketMixin.java: esconde os JNPCs da lista do TAB, mantendo a skin.
  *
- * COMO O JOGO FAZ: para desenhar um jogador, o cliente precisa das "informações de jogador" dele
- * (perfil e skin). O servidor manda isso num pacote, ClientboundPlayerInfoUpdatePacket. Cada entrada
- * do pacote tem um campo "listed" (listado): true = aparece no TAB, false = existe, mas não aparece.
- * Na 1.21.11 o jogo sempre manda listed = true. Aqui trocamos para false quando o jogador é um JNPC.
+ * O pacote ClientboundPlayerInfoUpdatePacket diz aos clientes quem são os jogadores (nome, skin,
+ * modo de jogo, ping) e se cada um aparece no TAB (campo "listed"). O cliente PRECISA receber o
+ * jogador nesse pacote para desenhar a skin dele; o que o mod muda é só o "listed".
  *
- * POR QUE NÃO SÓ "allowsListing()": na 1.21.11 esse método só afeta a amostra de nomes na lista de
- * servidores, não o TAB (conferido nos fontes do jogo).
- *
- * POR QUE MIXIN: a Fabric API não tem evento para alterar este pacote. Este mixin só mexe em pacotes
- * criados no servidor a partir de jogadores (os dois construtores abaixo), nunca nos lidos pelo cliente.
+ * Por que mixin: na 26.1.2 o jogo sempre manda "listed = true" (conferido em
+ * ClientboundPlayerInfoUpdatePacket.Entry); o evento TabListNameFormat do NeoForge só troca o nome
+ * exibido, não esconde ninguém. (Explicação de mixin em PlayerListMixin.)
  */
 package dev.istillhere.mixin;
 
@@ -31,14 +27,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Mixin na classe {@link ClientboundPlayerInfoUpdatePacket}.
+ * Mixin no pacote de informações de jogadores: entradas de JNPC saem com {@code listed = false}.
+ *
+ * <p>O pacote é montado pelos dois construtores abaixo (um para vários jogadores, um para um só).
+ * O mixin roda no fim de cada construtor ({@code @At("RETURN")}) e troca as entradas dos JNPCs.
  */
 @Mixin(ClientboundPlayerInfoUpdatePacket.class)
 public abstract class ClientboundPlayerInfoUpdatePacketMixin {
 
 	/**
-	 * As entradas do pacote (uma por jogador). O campo original é "final" (não pode ser trocado);
-	 * @Mutable libera a troca só para este mixin.
+	 * A lista de entradas do pacote. {@code @Final @Mutable}: o campo é final no jogo; o mixin
+	 * permite trocá-lo, só dentro do construtor.
 	 */
 	@Shadow
 	@Final
@@ -46,12 +45,11 @@ public abstract class ClientboundPlayerInfoUpdatePacketMixin {
 	private List<ClientboundPlayerInfoUpdatePacket.Entry> entries;
 
 	/**
-	 * Roda no fim (RETURN) do construtor que recebe vários jogadores (usado quando alguém entra e
-	 * precisa conhecer todos os jogadores, inclusive os JNPCs).
+	 * Fim do construtor de vários jogadores.
 	 *
-	 * @param actions as ações do pacote (adicionar jogador, atualizar "listado", etc.)
+	 * @param actions o que o pacote atualiza (adicionar, listar, ping...)
 	 * @param players os jogadores, na mesma ordem das entradas
-	 * @param ci      controle da injeção (não usado)
+	 * @param ci      controle do mixin (não usado)
 	 */
 	@Inject(method = "<init>(Ljava/util/EnumSet;Ljava/util/Collection;)V", at = @At("RETURN"))
 	private void istillhere$unlistJnpcs(EnumSet<ClientboundPlayerInfoUpdatePacket.Action> actions,
@@ -60,11 +58,11 @@ public abstract class ClientboundPlayerInfoUpdatePacketMixin {
 	}
 
 	/**
-	 * Roda no fim do construtor que recebe um único jogador.
+	 * Fim do construtor de um jogador só.
 	 *
-	 * @param action a ação do pacote
+	 * @param action o que o pacote atualiza
 	 * @param player o jogador
-	 * @param ci     controle da injeção (não usado)
+	 * @param ci     controle do mixin (não usado)
 	 */
 	@Inject(method = "<init>(Lnet/minecraft/network/protocol/game/ClientboundPlayerInfoUpdatePacket$Action;Lnet/minecraft/server/level/ServerPlayer;)V",
 			at = @At("RETURN"))
@@ -73,10 +71,12 @@ public abstract class ClientboundPlayerInfoUpdatePacketMixin {
 	}
 
 	/**
-	 * Troca "listed" para false nas entradas que são de JNPCs. O jogo monta as entradas na mesma
-	 * ordem da lista de jogadores, então a posição i da lista corresponde à entrada i.
+	 * Troca, nas entradas dos JNPCs, {@code listed} para {@code false}. As outras entradas ficam iguais.
 	 *
-	 * @param players os jogadores usados para montar o pacote
+	 * <p>Armadilha: a correspondência jogador ↔ entrada é pela posição na lista. Se os tamanhos não
+	 * baterem (outro mod mudou o pacote), o método não mexe em nada, por segurança.
+	 *
+	 * @param players jogadores do pacote, na ordem das entradas
 	 */
 	private void istillhere$unlist(List<ServerPlayer> players) {
 		if (players.size() != this.entries.size() || players.stream().noneMatch(p -> p instanceof JnpcPlayer)) {
@@ -86,7 +86,6 @@ public abstract class ClientboundPlayerInfoUpdatePacketMixin {
 		for (int i = 0; i < this.entries.size(); i++) {
 			ClientboundPlayerInfoUpdatePacket.Entry entry = this.entries.get(i);
 			if (players.get(i) instanceof JnpcPlayer) {
-				// Mesma entrada, só com listed = false (3º campo).
 				entry = new ClientboundPlayerInfoUpdatePacket.Entry(entry.profileId(), entry.profile(), false,
 						entry.latency(), entry.gameMode(), entry.displayName(), entry.showHat(), entry.listOrder(),
 						entry.chatSession());

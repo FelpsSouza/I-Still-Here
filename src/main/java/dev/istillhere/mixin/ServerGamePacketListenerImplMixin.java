@@ -1,18 +1,14 @@
 /*
- * ARQUIVO: ServerGamePacketListenerImplMixin.java
- * PAPEL NO MOD: quando um JNPC sai do mundo (porque o dono voltou, por /istillhere clear ou no
- * desligamento), não mostra no chat "<nome> saiu do jogo". Para quem está jogando, o dono nunca
- * "saiu" de novo: ele só voltou a controlar o personagem.
+ * ServerGamePacketListenerImplMixin.java: esconde a mensagem "saiu do jogo" quando quem sai é um JNPC.
  *
- * ServerGamePacketListenerImpl é a classe que trata os pacotes de um jogador durante o jogo; o
- * método removePlayerFromWorld é a rotina de saída, que manda a mensagem e tira o jogador do mundo.
- *
- * POR QUE MIXIN: não há evento da Fabric API para cancelar a mensagem de saída.
- * Ver também PlayerListMixin (mensagem de entrada).
+ * ServerGamePacketListenerImpl é a classe do jogo que cuida da conexão de um jogador já dentro do
+ * mundo. Quando a conexão cai, o método removePlayerFromWorld anuncia a saída no chat e tira o
+ * jogador do mundo. Não há evento do NeoForge para impedir o anúncio, por isso o mixin
+ * (ver a explicação de mixin em PlayerListMixin).
  */
 package dev.istillhere.mixin;
 
-import com.llamalad7.mixinextras.injector.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import dev.istillhere.jnpc.JnpcPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,25 +19,23 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Mixin na classe {@link ServerGamePacketListenerImpl}.
+ * Mixin no {@link ServerGamePacketListenerImpl}: JNPCs saem sem aviso no chat (regra do DESIGN.md).
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
 
-	/**
-	 * @Shadow: "este campo já existe na classe original; deixe-me usá-lo daqui". É o jogador dono
-	 * desta conexão.
-	 */
+	/** {@code @Shadow}: dá acesso ao campo {@code player} da classe original (o jogador desta conexão). */
 	@Shadow
 	public ServerPlayer player;
 
 	/**
-	 * Só deixa a mensagem de saída ir para o chat se quem está saindo NÃO for um JNPC.
+	 * Pula o anúncio "saiu do jogo" quando o jogador desta conexão é um JNPC.
+	 * O resto da saída (gravar o .dat, tirar do mundo) continua normal.
 	 *
-	 * @param playerList a PlayerList (onde a mensagem seria enviada)
-	 * @param message    a mensagem "<nome> saiu do jogo"
+	 * @param playerList a lista de jogadores
+	 * @param message    a mensagem de saída
 	 * @param overlay    se iria para a barra de ação
-	 * @return {@code true} para mandar, {@code false} para cancelar
+	 * @return {@code true} = manda a mensagem; {@code false} = não manda
 	 */
 	@WrapWithCondition(method = "removePlayerFromWorld", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Z)V"))

@@ -1,123 +1,133 @@
 /*
- * ARQUIVO: JnpcBrain.java
- * PAPEL NO MOD: o "cérebro" do JNPC. Guarda a lista de tarefas lida do livro, escolhe qual
- * executar pela prioridade e cuida das trocas: tarefa que não pode começar, desistência,
- * volta para casa.
+ * JnpcBrain.java: o "cérebro" do JNPC. Guarda as tarefas lidas do livro, escolhe qual fazer e roda o
+ * comportamento da tarefa atual a cada tick.
  *
- * REGRAS DE PRIORIDADE (decididas na Fase 2):
- *  - A primeira linha do livro é a mais importante. O cérebro tenta a tarefa da posição atual;
- *    se ela não pode começar (ex.: "seguir Bob" com o Bob offline, longe ou em outra dimensão),
- *    passa para a próxima linha.
- *  - Tarefa abandonada (o JNPC desistiu de seguir) não é tentada de novo até o dono relogar:
- *    depois de voltar para casa, o JNPC continua da linha SEGUINTE.
- *  - Sem tarefa sobrando, o JNPC fica parado.
- *  - "Patrulhar" nunca termina sozinha, então as linhas abaixo dela só valem se ela não puder
- *    rodar (o que não acontece na Fase 2) — por isso o comum é patrulhar ficar por último.
- *  - "Minerar" e "coletar" (Fase 3) terminam sozinhas: sem nada mais ao alcance, com a bolsa
- *    cheia ou sem ferramenta, o JNPC passa para a linha seguinte.
+ * REGRAS DE ESCOLHA (DESIGN.md, "Prioridade entre tarefas"):
+ *  - a ordem das linhas do livro é a prioridade;
+ *  - tarefa que não pode começar agora passa para a próxima linha;
+ *  - tarefa abandonada não é tentada de novo até o dono relogar (o índice só anda para a frente);
+ *  - sem tarefa sobrando, o JNPC fica parado (congelado, como na Fase 1).
  *
- * O ÍNDICE DA TAREFA É SALVO: a posição na lista vai para a ficha do JNPC (JnpcRecord.taskIndex)
- * sempre que muda, para que um reinício do servidor ou a viagem para casa continuem do mesmo ponto.
+ * O número da linha atual é gravado na ficha do JNPC (JnpcRecord.taskIndex), para um reinício do
+ * servidor retomar a mesma tarefa.
  *
- * FOME (Fase 3): o cérebro tem um JnpcHunger, que roda antes do comportamento a cada tick. Quando a
- * comida acaba, o JnpcHunger chama onStarving() e o cérebro troca tudo pelo StarvingBehavior, que
- * nunca mais é trocado por uma tarefa do livro (o JNPC não acha comida nesta fase).
- *
- * TROCA DE COMPORTAMENTO E QUEBRA: sempre que o comportamento muda (próxima tarefa, volta para
- * casa, sem comida), uma quebra de bloco em andamento é cancelada (breaker.cancel()). Senão o
- * JNPC continuaria batendo num bloco que a tarefa nova não pediu.
- *
- * CONEXÕES: criado e chamado por JnpcPlayer (tick); cria PatrolBehavior, FollowBehavior,
- * GatherBehavior, DepositBehavior, ReturnHomeBehavior e StarvingBehavior; tem o JnpcHunger; avisa o JnpcManager (índice salvo,
- * viagem para casa e saída por fome).
+ * CONEXÕES: criado pelo JnpcManager quando o JNPC nasce; o JnpcPlayer chama tick(); os
+ * comportamentos (pacote ai) usam os métodos de acesso e pedem trocas de tarefa.
  */
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
-import dev.istillhere.bag.ExpeditionBag;
-import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import java.util.List;
-import java.util.Optional;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Escolhe e executa as tarefas do JNPC.
+ * Cérebro do JNPC: tarefas, comportamento atual e base.
  */
 public class JnpcBrain {
 
-	/** O JNPC dono deste cérebro. */
+	/** O JNPC que este cérebro controla. */
 	private final JnpcPlayer jnpc;
 
-	/** As tarefas do livro, na ordem de prioridade. */
+	/** As tarefas do livro, na ordem (cópia que não muda). */
 	private final List<JnpcTask> tasks;
 
-	/** As "pernas" do JNPC. */
-	private final JnpcNavigator navigator;
-
-	/** Posição atual na lista de tarefas (a tarefa que está rodando, ou a próxima a tentar). */
+	/** Número (a partir de 0) da tarefa atual; igual a tasks.size() quando não sobrou nenhuma. */
 	private int taskIndex;
 
-	/** O comportamento ativo, ou {@code null} se o JNPC está parado. */
+	/** Comportamento em execução, ou {@code null} se o JNPC está parado. */
 	private @Nullable JnpcBehavior behavior;
 
-	/** A base, calculada sob demanda e guardada (ver HomePoint sobre o custo do cálculo). */
+	/** O combate: roda antes do comportamento e o pausa enquanto há um inimigo. */
+	private final JnpcCombat combat;
+
+	/** O apoio com poções ao jogador seguido: roda antes do combate. */
+	private final PotionSupport potions;
+
+	/** Fuga de pillagers e desvio de vilas com Mau Presságio: roda antes de tudo. */
+	private final RaiderAvoidance raiders;
+
+	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
 
-	/** A fome do JNPC: custo das tarefas, comer e "sem comida" (Fase 3). */
-	private final JnpcHunger hunger;
-
-	/** As "mãos": quebram blocos pelo caminho normal do jogador (Fase 3). */
-	private final BlockBreaker breaker;
-
 	/**
-	 * {@code true} enquanto o JNPC quebra um bloco pedido pelo comando de teste
-	 * (/istillhere debug break). Nesse tempo a tarefa do livro fica pausada e ele não anda.
-	 */
-	private boolean debugBreaking;
-
-	/**
-	 * {@code true} para o próximo depósito falhar de propósito (comando de teste
-	 * /istillhere debug depositfail). Vale uma vez só.
-	 */
-	private boolean forceDepositFailure;
-
-	/**
+	 * Cria o cérebro. Não começa nenhuma tarefa: o JnpcManager chama {@link #resumeAt} logo depois.
+	 *
 	 * @param jnpc  o JNPC
 	 * @param tasks as tarefas lidas do livro
 	 */
 	public JnpcBrain(JnpcPlayer jnpc, List<JnpcTask> tasks) {
 		this.jnpc = jnpc;
 		this.tasks = List.copyOf(tasks);
-		this.navigator = new JnpcNavigator(jnpc);
-		this.hunger = new JnpcHunger(jnpc);
-		this.breaker = new BlockBreaker(jnpc);
+		this.combat = new JnpcCombat(this);
+		this.potions = new PotionSupport(this);
+		this.raiders = new RaiderAvoidance(this);
+	}
+
+	/**
+	 * A fuga de pillagers (o combate pergunta se o JNPC está encurralado; a patrulha, que áreas evitar).
+	 *
+	 * @return a fuga
+	 */
+	public RaiderAvoidance raiders() {
+		return this.raiders;
+	}
+
+	/**
+	 * Avisado (por CombatEvents) quando o JNPC leva dano de alguém. Pillager: o JNPC foge (ou se
+	 * defende, se encurralado); outro mob hostil: autodefesa.
+	 *
+	 * @param attacker quem causou o dano
+	 */
+	public void onHurtBy(LivingEntity attacker) {
+		this.raiders.onHurtBy(attacker);
+		this.combat.onHurtBy(attacker);
+	}
+
+	/**
+	 * O combate do JNPC (CombatEvents avisa por aqui quem machucou o JNPC).
+	 *
+	 * @return o combate
+	 */
+	public JnpcCombat combat() {
+		return this.combat;
 	}
 
 	// ------------------------------------------------------------------------------------------
 	// Acesso para os comportamentos
 	// ------------------------------------------------------------------------------------------
 
-	/** @return o JNPC */
+	/**
+	 * O JNPC controlado.
+	 *
+	 * @return o JNPC
+	 */
 	public JnpcPlayer jnpc() {
 		return this.jnpc;
 	}
 
-	/** @return o navegador (as "pernas") */
+	/**
+	 * As "pernas" do JNPC.
+	 *
+	 * @return o navegador
+	 */
 	public JnpcNavigator navigator() {
-		return this.navigator;
+		return this.jnpc.navigator();
 	}
 
-	/** @return a base do JNPC (calculada na primeira chamada) */
+	/**
+	 * A base do JNPC (calculada na primeira chamada depois de cada troca de tarefa).
+	 *
+	 * @return a base
+	 */
 	public HomePoint home() {
 		if (this.home == null) {
 			this.home = HomePoint.of(this.jnpc);
@@ -125,47 +135,27 @@ public class JnpcBrain {
 		return this.home;
 	}
 
-	/** @return a fome do JNPC */
-	public JnpcHunger hunger() {
-		return this.hunger;
-	}
-
-	/** @return as "mãos" do JNPC */
-	public BlockBreaker breaker() {
-		return this.breaker;
-	}
-
-	/** @return a configuração do servidor */
-	public IStillHereConfig config() {
-		return IStillHereConfig.get();
-	}
-
 	/**
-	 * Diz se há algum jogador REAL (não JNPC) por perto, na mesma dimensão.
-	 * "Por perto" = até {@code nearbyPlayerDistance} blocos (config, padrão 48).
+	 * Número da tarefa atual.
 	 *
-	 * @return o jogador real mais próximo dentro da distância, ou {@code null}
+	 * @return índice a partir de 0
 	 */
-	public @Nullable ServerPlayer nearestRealPlayer() {
-		double maxDistanceSqr = this.config().nearbyPlayerDistance * this.config().nearbyPlayerDistance;
-		ServerPlayer nearest = null;
-		double nearestSqr = Double.MAX_VALUE;
-		for (ServerPlayer player : this.jnpc.level().players()) {
-			if (player instanceof JnpcPlayer || player.isSpectator()) {
-				continue;
-			}
-			double distanceSqr = player.distanceToSqr(this.jnpc);
-			if (distanceSqr <= maxDistanceSqr && distanceSqr < nearestSqr) {
-				nearest = player;
-				nearestSqr = distanceSqr;
-			}
-		}
-		return nearest;
+	public int taskIndex() {
+		return this.taskIndex;
 	}
 
 	/**
-	 * Manda uma "fala" do JNPC para um jogador, no formato do chat: "&lt;Alice&gt; texto".
-	 * Só o jogador indicado vê a mensagem.
+	 * O comportamento atual (para quem precisa saber o que o JNPC está fazendo, como o combate).
+	 *
+	 * @return o comportamento, ou {@code null} se parado
+	 */
+	public @Nullable JnpcBehavior behavior() {
+		return this.behavior;
+	}
+
+	/**
+	 * O JNPC "fala" com um jogador, no formato de chat normal: {@code <Alice> texto}.
+	 * Só aquele jogador vê a mensagem.
 	 *
 	 * @param player quem recebe
 	 * @param text   o texto
@@ -179,20 +169,14 @@ public class JnpcBrain {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Começa (ou retoma) a lista de tarefas a partir de uma posição. Tenta cada tarefa, na ordem,
-	 * até achar uma que possa começar agora. Se nenhuma puder, o JNPC fica parado.
+	 * Começa (ou retoma) a partir de uma linha do livro: usa a primeira tarefa, a partir dela, que
+	 * puder começar agora. Sem nenhuma, o JNPC fica parado.
 	 *
-	 * @param index a posição na lista (0 = primeira linha do livro)
+	 * @param index número da linha onde começar a procurar
 	 */
 	public void resumeAt(int index) {
-		this.navigator.stop();
-		this.breaker.cancel();
+		this.navigator().stop();
 		this.home = null; // recalcula a base: o jogador pode ter mudado a cama de lugar
-		if (this.hunger.isStarving()) {
-			// Sem comida, as tarefas do livro não voltam (ex.: chegou em casa depois de patrulhar longe).
-			this.behavior = new StarvingBehavior(this.config().defaultPatrolRadius);
-			return;
-		}
 		for (int i = Math.max(0, index); i < this.tasks.size(); i++) {
 			JnpcBehavior candidate = this.createBehavior(this.tasks.get(i));
 			if (candidate != null) {
@@ -209,132 +193,92 @@ public class JnpcBrain {
 	}
 
 	/**
-	 * A tarefa atual foi abandonada (ex.: o JNPC desistiu de seguir). O JNPC volta para casa e,
-	 * chegando lá, continua da próxima linha do livro.
+	 * Volta para a base e, ao chegar, retoma o livro a partir de uma linha (veja ReturnHomeBehavior:
+	 * a pé se a base estiver perto; senão some longe dos jogadores e "viaja").
+	 *
+	 * @param resumeIndex linha do livro a retomar ao chegar
+	 */
+	public void goHome(int resumeIndex) {
+		this.navigator().stop();
+		this.home = null;
+		this.setTaskIndex(resumeIndex);
+		this.behavior = new ReturnHomeBehavior(resumeIndex);
+	}
+
+	/**
+	 * Abandona a tarefa atual: volta para casa e, ao chegar, segue para a PRÓXIMA linha do livro.
+	 * A tarefa abandonada só volta quando o dono relogar (o índice só anda para a frente).
 	 */
 	public void abandonTask() {
+		IStillHere.LOGGER.info("JNPC of {} abandoned task {}", this.jnpc.getPlainTextName(), this.taskIndex);
 		this.goHome(this.taskIndex + 1);
 	}
 
 	/**
-	 * Troca o comportamento por "voltar para casa".
+	 * Some do mundo e "viaja" até a base pela simulação preguiçosa (quem faz é o JnpcManager, no fim
+	 * do tick do servidor, porque remover um jogador no meio do tick dele é arriscado).
 	 *
-	 * @param resumeIndex a posição da lista por onde continuar depois de chegar
-	 */
-	public void goHome(int resumeIndex) {
-		this.navigator.stop();
-		this.breaker.cancel();
-		this.home = null;
-		this.setTaskIndex(resumeIndex);
-		this.behavior = new ReturnHomeBehavior(resumeIndex);
-		IStillHere.LOGGER.info("JNPC of {} is going home", this.jnpc.getPlainTextName());
-	}
-
-	/**
-	 * Pede ao JnpcManager a "viagem para casa": o JNPC sai do mundo e reaparece na base mais tarde.
-	 * A saída acontece no fim do tick do servidor (nunca no meio do tick do próprio JNPC).
-	 *
-	 * @param resumeIndex a posição da lista por onde continuar quando ele reaparecer
+	 * @param resumeIndex linha do livro a retomar ao chegar
 	 */
 	public void travelHome(int resumeIndex) {
-		this.navigator.stop();
-		this.breaker.cancel();
+		this.combat.clear();
+		this.navigator().stop();
 		this.setTaskIndex(resumeIndex);
 		this.behavior = null;
-		JnpcManager.requestTravelHome(this.jnpc, resumeIndex);
+		JnpcManager.requestTravelHome(this.jnpc);
 	}
 
 	/**
-	 * A comida acabou (chamado pelo JnpcHunger). Troca a tarefa atual pelo StarvingBehavior:
-	 * patrulha em volta da base, depois fica parado e por fim sai do servidor.
-	 *
-	 * <p>A linha do livro NÃO muda na ficha: se o servidor reiniciar, o JNPC volta, percebe de novo
-	 * que não tem comida e recomeça o "sem comida" (o relógio não é salvo).
+	 * Um golpe ia matar o JNPC (CombatEvents já anulou o dano). Até a Fase 4 não há morte: o JNPC
+	 * "viaja" para casa e, ao chegar, retoma a mesma linha do livro.
+	 * TODO(fase4): morte de verdade, com o cálculo dos gastos (DESIGN.md, "Morte do JNPC").
 	 */
-	void onStarving() {
-		this.navigator.stop();
-		this.breaker.cancel();
-		this.home = null;
-		this.behavior = new StarvingBehavior(this.config().defaultPatrolRadius);
+	public void onLethalHit() {
+		IStillHere.LOGGER.info("JNPC of {} took a lethal hit; the hit was cancelled and it is traveling home", this.jnpc.getPlainTextName());
+		this.travelHome(this.taskIndex);
 	}
 
 	/**
-	 * Fim do "sem comida": pede ao JnpcManager que tire o JNPC do servidor de vez. A saída
-	 * acontece no fim do tick do servidor (nunca no meio do tick do próprio JNPC).
-	 */
-	void leaveForStarvation() {
-		this.navigator.stop();
-		this.breaker.cancel();
-		this.behavior = null;
-		JnpcManager.requestStarvationLeave(this.jnpc);
-	}
-
-	/**
-	 * Leva a bolsa ao Baú de Expedição e depois continua a lista de tarefas (Fase 3).
+	 * O jogador real (não JNPC, não espectador) mais perto, na mesma dimensão e dentro de
+	 * patrol.nearby_player_distance. Usado para decidir se o JNPC pode sumir sem ninguém ver.
 	 *
-	 * <p>Sem Baú de Expedição escolhido no livro, ou com a bolsa sem itens, não há o que levar: o
-	 * JNPC vai direto para a linha certa (a de falha, se a bolsa tem itens; a de sucesso, se não).
-	 *
-	 * @param successIndex linha por onde continuar se guardar tudo
-	 * @param failIndex    linha por onde continuar se não conseguir guardar
+	 * @return o jogador, ou {@code null} se não há ninguém por perto
 	 */
-	public void depositThen(int successIndex, int failIndex) {
-		boolean hasItems = !ExpeditionBag.of(this.jnpc).items().isEmpty();
-		// O baú é lido do livro na hora: o livro está no inventário do JNPC desde o logout.
-		Optional<GlobalPos> chest = ToDoListBook.findExpeditionChest(this.jnpc);
-		if (!hasItems || chest.isEmpty()) {
-			this.resumeAt(hasItems ? failIndex : successIndex);
-			return;
+	public @Nullable ServerPlayer nearestRealPlayer() {
+		double limit = IStillHereConfig.PATROL_NEARBY_PLAYER_DISTANCE.get();
+		ServerPlayer nearest = null;
+		double best = limit * limit;
+		for (ServerPlayer player : this.jnpc.level().players()) {
+			if (player instanceof JnpcPlayer || player.isSpectator()) {
+				continue;
+			}
+			double distance = player.distanceToSqr(this.jnpc);
+			if (distance <= best) {
+				best = distance;
+				nearest = player;
+			}
 		}
-		this.navigator.stop();
-		this.breaker.cancel();
-		this.behavior = new DepositBehavior(chest.get(), successIndex, failIndex);
-		IStillHere.LOGGER.info("JNPC of {} is taking the expedition bag to the chest at {}", this.jnpc.getPlainTextName(),
-				chest.get().pos().toShortString());
-	}
-
-	/** Comando de teste: o próximo depósito vai falhar de propósito (uma vez). */
-	public void debugFailNextDeposit() {
-		this.forceDepositFailure = true;
+		return nearest;
 	}
 
 	/**
-	 * Usado pelo DepositBehavior: diz se este depósito deve falhar de propósito e desliga a marca.
-	 *
-	 * @return {@code true} se o comando de teste pediu uma falha
-	 */
-	boolean consumeForcedDepositFailure() {
-		boolean forced = this.forceDepositFailure;
-		this.forceDepositFailure = false;
-		return forced;
-	}
-
-	/**
-	 * @return o peso do comportamento atual, para o custo de fome (parado = sem custo)
-	 */
-	Workload workload() {
-		return this.behavior != null ? this.behavior.workload() : Workload.NONE;
-	}
-
-	/**
-	 * Cria o comportamento de uma tarefa, se ela puder começar agora.
+	 * Monta o comportamento de uma tarefa, ou devolve {@code null} se ela não pode começar agora.
 	 *
 	 * @param task a tarefa
-	 * @return o comportamento, ou {@code null} se a tarefa não pode começar
+	 * @return o comportamento, ou {@code null}
 	 */
 	private @Nullable JnpcBehavior createBehavior(JnpcTask task) {
 		// "switch" com "pattern matching": cada "case" já dá a tarefa com o tipo certo.
 		return switch (task) {
-			case JnpcTask.Patrol patrol -> new PatrolBehavior(patrol.radius());
+			case JnpcTask.Patrol patrol -> new PatrolBehavior(patrol);
 			case JnpcTask.Follow follow -> FollowBehavior.tryStart(this, follow.targetName());
-			case JnpcTask.Gather gather -> GatherBehavior.tryStart(this, gather);
 		};
 	}
 
 	/**
-	 * Muda a posição na lista e a grava na ficha do JNPC (para reinícios e viagem).
+	 * Troca a tarefa atual e grava o número na ficha (para reinícios).
 	 *
-	 * @param index a nova posição
+	 * @param index número da linha
 	 */
 	private void setTaskIndex(int index) {
 		if (this.taskIndex != index) {
@@ -348,59 +292,35 @@ public class JnpcBrain {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Roda a cada tick, antes da física: a fome cobra o custo e o JNPC come; o comportamento decide
-	 * o destino e o navegador aperta as "teclas".
+	 * Diz se o cérebro tem algo a fazer (e o JNPC precisa rodar a física).
+	 *
+	 * @return {@code true} se há um comportamento em execução ou uma luta
+	 */
+	public boolean isActive() {
+		return this.behavior != null || this.combat.isActive() || this.raiders.isFleeing();
+	}
+
+	/**
+	 * Roda o comportamento atual. Chamado pelo JnpcPlayer a cada tick, antes do navegador e da física.
 	 */
 	public void tick() {
-		// A fome vem primeiro: se a comida acabar neste tick, o comportamento já é o de "sem comida".
-		this.hunger.tick(this);
-		if (this.debugBreaking) {
-			this.tickDebugBreak();
-			return;
-		}
-		if (this.behavior != null) {
+		// Ordem: fuga de pillagers e saída de vila (vêm antes de tudo); poções (um arremesso ocupa o
+		// tick inteiro); combate (com um inimigo, ele controla o JNPC); por fim a tarefa. O primeiro
+		// que "assume" o tick encerra a lista ("||" do Java para no primeiro verdadeiro).
+		boolean handled = this.raiders.tick() || this.potions.tick() || this.combat.tick();
+		if (!handled && this.behavior != null) {
 			this.behavior.tick(this);
 		}
-		this.navigator.tick();
-		this.breaker.tick();
+		// Por último, com o caminho do tick já decidido: com Mau Presságio, não entra em vila.
+		this.raiders.guardVillageBorder();
 	}
 
 	/**
-	 * Comando de teste: o JNPC para onde está e quebra um bloco ao alcance. A tarefa do livro
-	 * fica pausada até a quebra terminar (o resultado vai para o log).
+	 * Repassa ao comportamento o aviso "um jogador real trocou de dimensão".
 	 *
-	 * @param pos o bloco
-	 * @return {@code true} se começou; {@code false} se não dá (motivo em breaker().problem())
-	 */
-	public boolean debugBreak(BlockPos pos) {
-		this.navigator.stop();
-		if (!this.breaker.start(pos)) {
-			return false;
-		}
-		this.debugBreaking = true;
-		this.tickDebugBreak();
-		return true;
-	}
-
-	/** Um tick da quebra de teste; ao terminar, escreve o resultado no log e volta à tarefa. */
-	private void tickDebugBreak() {
-		this.breaker.tick();
-		this.navigator.tick();
-		if (this.breaker.isBusy()) {
-			return;
-		}
-		this.debugBreaking = false;
-		IStillHere.LOGGER.info("JNPC of {} debug break at {}: {}{}", this.jnpc.getPlainTextName(),
-				this.breaker.target() != null ? this.breaker.target().toShortString() : "?",
-				this.breaker.outcome(), this.breaker.problem().isEmpty() ? "" : " (" + this.breaker.problem() + ")");
-	}
-
-	/**
-	 * Repassa ao comportamento ativo a troca de dimensão de um jogador real.
-	 *
-	 * @param player      o jogador
-	 * @param origin      de onde saiu
-	 * @param destination para onde foi
+	 * @param player      quem trocou
+	 * @param origin      dimensão de origem
+	 * @param destination dimensão de destino
 	 */
 	public void onPlayerChangedDimension(ServerPlayer player, ResourceKey<Level> origin, ResourceKey<Level> destination) {
 		if (this.behavior != null) {
@@ -408,30 +328,32 @@ public class JnpcBrain {
 		}
 	}
 
-	/** O próprio JNPC atravessou um portal. */
+	/**
+	 * O próprio JNPC trocou de dimensão: o caminho e a base antigos não valem mais.
+	 */
 	public void onSelfChangedDimension() {
-		this.navigator.stop();
-		this.breaker.cancel();
+		this.navigator().stop();
 		this.home = null;
 		if (this.behavior != null) {
 			this.behavior.onSelfChangedDimension(this);
 		}
 	}
 
-	/** @return o estado em palavras, para o /istillhere list */
+	/**
+	 * Texto para o /istillhere list.
+	 *
+	 * @return o que o JNPC está fazendo
+	 */
 	public String describe() {
-		return this.behavior != null ? this.behavior.describe() : "parado";
-	}
-
-	/** @return a posição atual na lista de tarefas */
-	public int taskIndex() {
-		return this.taskIndex;
+		String task = this.behavior != null ? this.behavior.describe() : "parado";
+		String fight = this.raiders.describe() != null ? this.raiders.describe() : this.combat.describe();
+		return fight != null ? fight + " (" + task + ")" : task;
 	}
 
 	/**
-	 * Define a posição inicial sem gravar (usado logo ao criar, com o valor que veio da ficha).
+	 * Define a tarefa atual sem gravar (usado ao criar o JNPC, com o valor que já veio da ficha).
 	 *
-	 * @param index a posição lida da ficha
+	 * @param index número da linha
 	 */
 	public void initTaskIndex(int index) {
 		this.taskIndex = index;

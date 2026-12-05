@@ -1,24 +1,19 @@
 /*
- * ARQUIVO: JnpcConnection.java
- * PAPEL NO MOD: a "conexão de mentira" do JNPC.
+ * JnpcConnection.java: a "conexão de mentira" do JNPC.
  *
- * Todo jogador no servidor tem uma Connection (a "linha telefônica" com o computador dele). O jogo
- * manda por ela tudo o que o jogador precisa ver: chunks, entidades, chat... O JNPC não tem
- * computador do outro lado, então esta conexão:
- *  - aceita qualquer pacote e joga fora (não guarda nada, para não encher a memória);
- *  - avisa o jogo quando o JNPC deve sair, pelo mesmo caminho de um jogador comum.
+ * Todo jogador no servidor está ligado a uma Connection (a conexão de rede com o computador dele).
+ * O jogo manda pacotes por ela o tempo todo (movimento de mobs, chat, chunks...). O JNPC não tem
+ * computador do outro lado, então esta classe finge ser uma conexão: aceita os pacotes e os joga fora.
  *
- * POR QUE A SAÍDA PRECISA DE CUIDADO: no jogo normal, quem expulsa um jogador manda um pacote de
- * "desconectar" e, quando a rede confirma o envio, a conexão é fechada e o jogo faz a limpeza
- * (salva o arquivo do jogador, tira ele do mundo). Aqui não existe rede, então nada seria
- * confirmado e o JNPC nunca sairia. Por isso sobrescrevemos handleDisconnection() para fazer a
- * limpeza direto.
- *
- * CONEXÕES: criada pelo JnpcManager.spawn; ao sair, chama JnpcManager.onJnpcRemoved.
+ * CONEXÕES:
+ *  - JnpcManager cria uma JnpcConnection para cada JNPC e a entrega a PlayerList.placeNewPlayer.
+ *  - Quando o JNPC sai do mundo (dono entrou, /istillhere clear, desligamento), o jogo chama
+ *    handleDisconnection, que avisa o JnpcManager.onJnpcRemoved.
  */
 package dev.istillhere.jnpc;
 
 import io.netty.channel.ChannelFutureListener;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.PacketListener;
@@ -28,44 +23,66 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Conexão sem rede usada pelo JNPC.
+ * Conexão falsa ligada a um JNPC.
+ *
+ * <p><b>Por que existe um "canal" aqui (diferença do NeoForge para a Fabric):</b> no NeoForge, todo
+ * pacote de mod enviado a um jogador passa por uma checagem ({@code NetworkRegistry.checkPacket}) que
+ * lê o canal de rede da conexão ({@link #channel()}) para saber quais pacotes o cliente aceita.
+ * Uma conexão sem canal faria essa checagem falhar com erro, e os mods do All The Mods mandam pacotes
+ * aos jogadores o tempo todo (por exemplo, logo que alguém entra). A solução é a mesma que o próprio
+ * jogo usa nos testes automáticos ({@code GameTestHelper.makeMockServerPlayerInLevel}):
+ * <ol>
+ *   <li>um {@link EmbeddedChannel}: um canal de rede "de mentira" da biblioteca Netty, feito para
+ *       testes, que existe só na memória e não abre porta nenhuma;</li>
+ *   <li>{@link NetworkRegistry#configureMockConnection}: função pública do NeoForge que faz a conexão
+ *       se comportar como um cliente NeoForge com todos os mods (aceita todos os pacotes de mod).</li>
+ * </ol>
+ * Mesmo com o canal, {@link #send} continua descartando tudo: nada é escrito no canal, para não
+ * acumular pacotes na memória.
+ *
+ * <p><b>Por que a desconexão é tratada aqui:</b> numa conexão real, quem termina a saída do jogador é o
+ * laço de rede do servidor ({@code ServerConnectionListener}), que só cuida das conexões que ele mesmo
+ * abriu. Esta conexão não está nesse laço; então {@link #handleDisconnection()} faz a limpeza direto.
  */
 public class JnpcConnection extends Connection {
 
-	/**
-	 * Quem "escuta" esta conexão. Para um jogador, é o ServerGamePacketListenerImpl, a classe que
-	 * trata os pacotes e que contém a rotina de saída do jogador (onDisconnect).
-	 * A classe Connection original guarda isso num campo privado, que não conseguimos ler; por isso
-	 * guardamos a nossa própria cópia.
-	 */
+	/** Quem recebe os pacotes "vindos do cliente": o ServerGamePacketListenerImpl criado pelo jogo. */
 	private @Nullable PacketListener listener;
 
-	/** Motivo da saída, capturado do pacote de "desconectar" (ex.: "logado de outro lugar"). */
+	/** Protocolo de entrada atual, guardado só para responder {@link #getInboundProtocol()}. */
+	private @Nullable ProtocolInfo<?> inboundProtocol;
+
+	/** Motivo da saída, capturado do pacote de desconexão que o jogo "manda" ao JNPC. */
 	private @Nullable Component disconnectReason;
 
-	/** Evita fazer a limpeza de saída duas vezes (o que salvaria/removeria o JNPC em dobro). */
+	/** Evita fazer a limpeza de saída duas vezes. */
 	private boolean disconnectionHandled;
 
 	/**
-	 * Cria a conexão. SERVERBOUND = "os pacotes que chegam vão para o servidor", que é o sentido
-	 * de toda conexão de jogador vista pelo servidor.
+	 * Cria a conexão falsa, já com o canal embutido e configurada como um cliente NeoForge completo.
+	 *
+	 * <p>Ordem importante: {@code new EmbeddedChannel(this)} registra esta conexão no canal e dispara
+	 * {@code channelActive}, que é quando a Connection guarda o canal. Só depois disso o
+	 * {@code configureMockConnection} pode gravar as informações de rede no canal.
 	 */
 	public JnpcConnection() {
+		// SERVERBOUND = esta conexão "recebe" pacotes que iriam do cliente para o servidor (o lado do servidor).
 		super(PacketFlow.SERVERBOUND);
+		new EmbeddedChannel(this);
+		NetworkRegistry.configureMockConnection(this);
 	}
 
 	/**
-	 * Chamado pelo jogo para enviar um pacote ao "cliente". Descartamos todos.
-	 *
-	 * <p>Exceção: se for o pacote de "desconectar", guardamos o motivo para o log. Não precisamos
-	 * avisar ninguém aqui: logo depois o jogo chama {@link #handleDisconnection()}.
+	 * Chamado pelo jogo para enviar um pacote ao "cliente". O JNPC não tem cliente: o pacote é
+	 * descartado. Só o pacote de desconexão é olhado, para guardar o motivo da saída.
 	 *
 	 * @param packet   o pacote
-	 * @param listener ação a rodar após o envio (nunca roda, porque não enviamos nada)
-	 * @param flush    se o pacote deveria ser enviado imediatamente
+	 * @param listener ação a executar depois do envio (ignorada: o envio nunca acontece)
+	 * @param flush    se o envio seria imediato (ignorado)
 	 */
 	@Override
 	public void send(Packet<?> packet, @Nullable ChannelFutureListener listener, boolean flush) {
@@ -75,56 +92,58 @@ public class JnpcConnection extends Connection {
 	}
 
 	/**
-	 * Chamado quando o jogo conecta o "ouvinte" de pacotes (dentro de placeNewPlayer).
-	 * O original mexe no canal de rede (que não existe aqui e daria erro); nós só guardamos o ouvinte.
+	 * Chamado por {@code placeNewPlayer} para dizer quem processa os pacotes recebidos.
+	 * Só guardamos o ouvinte; a versão original mexeria no canal de rede, que aqui não transmite nada.
 	 *
-	 * @param protocolInfo descrição do protocolo (ignorada)
-	 * @param packetListener o ouvinte de pacotes do JNPC
-	 * @param <T> tipo do ouvinte
+	 * @param protocolInfo   protocolo (fase da conexão: login, configuração, jogo)
+	 * @param packetListener ouvinte do protocolo (no jogo, o ServerGamePacketListenerImpl do JNPC)
 	 */
 	@Override
 	public <T extends PacketListener> void setupInboundProtocol(ProtocolInfo<T> protocolInfo, T packetListener) {
+		this.inboundProtocol = protocolInfo;
 		this.listener = packetListener;
 	}
 
 	/**
-	 * Equivalente de saída do método acima. Não há canal de rede para configurar, então não faz nada.
+	 * Troca do protocolo de saída: nada a fazer, nenhum pacote sai daqui.
 	 *
-	 * @param protocolInfo descrição do protocolo (ignorada)
+	 * @param protocolInfo protocolo novo (ignorado)
 	 */
 	@Override
 	public void setupOutboundProtocol(ProtocolInfo<?> protocolInfo) {
 	}
 
-	/**
-	 * Pede para "esvaziar o cano" de pacotes. Sem rede, não há nada a fazer. Sem esta
-	 * sobrescrita, a Connection original guardaria um pedido pendente para sempre.
-	 */
+	/** Esvaziar o canal: nada a fazer, nenhum pacote é escrito nele. */
 	@Override
 	public void flushChannel() {
 	}
 
-	/** @return o ouvinte guardado por setupInboundProtocol (o original devolveria nulo). */
+	/** @return o ouvinte guardado em {@link #setupInboundProtocol} (a versão original lê um campo privado que nunca é preenchido aqui) */
 	@Override
 	public @Nullable PacketListener getPacketListener() {
 		return this.listener;
 	}
 
+	/** @return o protocolo guardado em {@link #setupInboundProtocol} (mesmo motivo do método acima) */
+	@Override
+	public ProtocolInfo<?> getInboundProtocol() {
+		if (this.inboundProtocol == null) {
+			throw new IllegalStateException("JNPC connection has no inbound protocol yet");
+		}
+		return this.inboundProtocol;
+	}
+
 	/**
-	 * Faz a limpeza de saída do JNPC. O jogo chama isto logo depois de mandar o pacote de
-	 * "desconectar" (por exemplo, quando o dono entra de novo, ou no /istillhere clear, ou no
-	 * desligamento do servidor).
+	 * Termina a saída do JNPC do mundo.
 	 *
-	 * <p>Ordem (importante):
-	 * <ol>
-	 *   <li>{@code listener.onDisconnect(...)}: a rotina normal de saída do jogo. Ela SALVA o arquivo
-	 *       do jogador (playerdata/&lt;uuid&gt;.dat) com o estado do JNPC e o tira do mundo.</li>
-	 *   <li>Só depois avisamos o JnpcManager, que atualiza a lista e escreve no log.</li>
-	 * </ol>
-	 * Se a ordem fosse invertida, o dono poderia carregar um arquivo antigo.
+	 * <p>Quando o jogo quer tirar um jogador (ex.: "logado de outro lugar", servidor desligando,
+	 * {@code /istillhere clear}), ele chama {@code connection.disconnect(...)} no ouvinte, que agenda
+	 * esta função na thread principal do servidor. Aqui chamamos {@code onDisconnect} do ouvinte, que
+	 * é o caminho normal do jogo: grava o .dat do jogador, tira o JNPC do mundo e da lista. Depois
+	 * avisamos o JnpcManager e fechamos o canal embutido.
 	 *
-	 * <p>Observação: o evento DISCONNECT da Fabric API não é disparado para o JNPC, porque a Fabric
-	 * o dispara de dentro da versão original deste método, que substituímos.
+	 * <p>Pode ser chamada mais de uma vez pelo jogo; a variável {@code disconnectionHandled} garante
+	 * que a limpeza roda uma vez só.
 	 */
 	@Override
 	public void handleDisconnection() {
@@ -144,5 +163,7 @@ public class JnpcConnection extends Connection {
 				JnpcManager.onJnpcRemoved(jnpc, reason);
 			}
 		}
+		// Fecha o canal de teste (libera a memória dele). Depois disso a conexão conta como desconectada.
+		this.channel().close();
 	}
 }
