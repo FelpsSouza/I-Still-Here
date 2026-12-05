@@ -1,10 +1,11 @@
 # Guia do Código — I Still Here (NeoForge 26.1.2)
 
-Atualizado na **Fase 1 em NeoForge** (2026-12-05): o JNPC aparece no logout e some no login.
+Atualizado na **Fase 2 em NeoForge** (2026-12-05): livro To Do List, patrulhar, seguir (com portais), viagem para casa,
+combate, poções, fuga de pillagers, Mau Presságio e a configuração do host.
 
 O mod está sendo **reconstruído em NeoForge 26.1.2**, fase por fase. A versão anterior (Fabric 1.21.11, Fases 1 a 3)
 e o guia dela continuam na tag `v0.3.0-mc1.21.11`: `git show v0.3.0-mc1.21.11:GUIA_DO_CODIGO.md`.
-As Fases 2 e 3 serão descritas aqui à medida que forem refeitas.
+A Fase 3 será descrita aqui quando for refeita.
 
 Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 
@@ -39,22 +40,49 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `templates/META-INF/neoforge.mods.toml` | "RG" do mod para o NeoForge (substitui o `fabric.mod.json`). É um modelo: os valores vêm do `gradle.properties` no build. Declara os mixins. **Armadilha:** não escreva cifrão + chaves nos comentários dele (o build tenta substituir e falha). |
 | `resources/META-INF/accesstransformer.cfg` | **Access transformer**: torna público um campo privado do jogo (`authenticatedProfile`, do login). O NeoForge o acha sozinho nesse caminho. |
 | `resources/i_still_here.mixins.json` | Lista os mixins do mod. **Todo mixin novo precisa entrar aqui**, senão é ignorado. `defaultRequire: 1` = se um mixin não encaixar no jogo, o jogo para com erro (melhor que falhar em silêncio). |
+| `resources/data/i_still_here/recipe/to_do_list.json` | Receita do livro To Do List: livro + pena + carne (tag `animal_meat`), sem forma, cabe na grade 2x2. |
+| `resources/data/i_still_here/tags/item/animal_meat.json` | Tag "carne de animal": junta as tags `c:foods/raw_meat` e `c:foods/cooked_meat` (carnes de outros mods entram sozinhas). |
+| `resources/data/i_still_here/tags/entity_type/jnpc_flee_from.json` | Tag dos mobs dos quais o JNPC foge: `#minecraft:illager` + ravager (a bruxa fica fora). O host muda por datapack. |
+| `resources/data/i_still_here/tags/potion/jnpc_blocked.json` | Tag das poções que o JNPC nunca joga (vazia por padrão). O host acrescenta por datapack. |
 
 ### `src/main/java/dev/istillhere`
 
 | Arquivo | Papel |
 |---|---|
-| `IStillHere.java` | **Classe `@Mod` (entrada do mod).** Liga os eventos ao `JnpcManager`, o comando e o canal de rede. Comece a leitura por aqui. |
-| `jnpc/JnpcManager.java` | **O gerente.** Decide quando criar e remover JNPCs e mantém a lista salva em dia. |
-| `jnpc/JnpcPlayer.java` | O JNPC em si: um `ServerPlayer` (jogador falso), invulnerável e parado nesta fase. |
+| `IStillHere.java` | **Classe `@Mod` (entrada do mod).** Registra a config e os attachments e liga todos os eventos. Comece a leitura por aqui. |
+| `config/IStillHereConfig.java` | **A configuração do host** (`config/i_still_here-server.toml`): todas as chaves das áreas `follow`, `potions`, `patrol` e `raids`, com valor padrão, faixa e comentário. |
+| `jnpc/JnpcManager.java` | **O gerente.** Cria e remove JNPCs, mantém a lista salva em dia, faz a **viagem para casa** (sumir, esperar, reaparecer na base) e repassa as trocas de dimensão. |
+| `jnpc/JnpcPlayer.java` | O JNPC em si: um `ServerPlayer` (jogador falso). Roda a física só quando está "acordado" (com tarefa, luta ou fuga) e grava a base como posição durante a viagem. |
+| `jnpc/JnpcFoodData.java` | Fome congelada (o JNPC anda sem gastar comida e sem regenerar vida pela fome). A fome real entra na Fase 3. |
 | `jnpc/JnpcConnection.java` | A "conexão de mentira" do JNPC: canal embutido de teste, configurado como cliente NeoForge completo; descarta pacotes e faz a limpeza de saída. |
-| `data/JnpcRecord.java` | A "ficha" de um JNPC: perfil (UUID, nome, skin), aparência e hora de criação. |
+| `data/JnpcRecord.java` | A "ficha" de um JNPC: perfil (UUID, nome, skin), aparência, hora de criação, **linha atual do livro** e **hora de chegada da viagem** (0 = no mundo). |
 | `data/JnpcSavedData.java` | A lista de fichas, salva em `world/data/i_still_here/jnpcs.dat`. |
-| `command/IStillHereCommand.java` | Comandos `/istillhere list` e `/istillhere clear <jogador>` (só OP). |
+| `data/ModAttachments.java` | Attachment "livro já entregue", gravado no `.dat` do jogador (sobrevive à morte). |
+| `book/ToDoListBook.java` | O livro To Do List: entrega no primeiro login, dono gravado no item, leitura das tarefas e avisos ao fechar o livro. |
+| `task/JnpcTask.java` | As tarefas que o livro pode ter (`Patrol`, `Follow`), como dados. |
+| `task/TaskParser.java` | Lê o texto do livro, linha por linha, e devolve as tarefas e os problemas (sem acento e sem diferença de maiúsculas; português ou inglês). |
+| `ai/JnpcBrain.java` | **O cérebro.** Escolhe a tarefa pela ordem do livro e, a cada tick, roda na ordem: fuga de pillagers → poções → combate → tarefa → guarda de vila. |
+| `ai/JnpcBehavior.java` | O "contrato" de um comportamento (patrulhar, seguir, voltar para casa). |
+| `ai/PatrolBehavior.java` | Patrulha: pontos aleatórios dentro do raio em volta da base; evita áreas com pillager e vilas (com Mau Presságio). |
+| `ai/FollowBehavior.java` | Seguir: anda atrás do alvo, atravessa o mesmo portal e desiste com aviso (End, `/tp`, logout, longe demais). |
+| `ai/ReturnHomeBehavior.java` | Volta para casa: a pé se a base está perto; senão some longe dos jogadores e pede a viagem ao gerente. |
+| `ai/HomePoint.java` | A base: ponto de respawn (cama, âncora) ou spawn do mundo. |
+| `ai/JnpcNavigator.java` | As "pernas": caminho calculado por um zumbi fantasma (nunca colocado no mundo) e as "teclas" de andar, pular e correr. |
+| `ai/JnpcCombat.java` | **O combate**: autodefesa, defesa do alvo, ajuda no ataque, invasores da patrulha ativa, creepers, escudo e retirada com vida baixa. |
+| `ai/CombatTargets.java` | Quem pode ser atacado (só hostis; nunca jogadores, pets, aldeões e golems) e quem pode ser atacado por iniciativa. |
+| `ai/CombatEquipment.java` | Escolhe a melhor arma pelos atributos do item, arco/besta com munição e escudo na mão secundária. |
+| `ai/CombatEvents.java` | Eventos de dano: o golpe que mataria vira viagem para casa; quem bate vira alvo; e a rede de segurança contra raid. |
+| `ai/PotionSupport.java` | Poções de arremesso no alvo seguido (cura, fogo, ar, buffs), com mira por simulação do voo. |
+| `ai/RaiderAvoidance.java` | Fuga de pillagers (áreas evitadas, encurralado) e Mau Presságio (não entra em vila). |
+| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear`, `debug walk` e `debug restart` (só OP). |
+| `command/ConfigCommand.java` | `/istillhere <área> [chave] [valor]`: mostra e muda a configuração, validando e gravando no arquivo. |
 | `network/ModNetwork.java` | Canal de rede obrigatório: é o que impede um cliente sem o mod de entrar. |
 | `mixin/PlayerListMixin.java` | JNPCs fora do limite de jogadores e sem a mensagem "entrou no jogo". |
 | `mixin/ServerGamePacketListenerImplMixin.java` | Sem a mensagem "saiu do jogo" quando o JNPC sai. |
 | `mixin/ClientboundPlayerInfoUpdatePacketMixin.java` | Esconde os JNPCs do TAB, mantendo a skin. |
+| `mixin/BookEditMixin.java` | Avisa o `ToDoListBook` quando um livro é editado ou assinado (não há evento do NeoForge para isso). |
+| `mixin/PlayerTouchMixin.java` | O JNPC não pega itens, XP, flechas nem tridentes do chão. |
+| `mixin/PlayerAdvancementsMixin.java` | O JNPC não ganha conquistas em nome do dono. |
 
 ---
 
@@ -139,6 +167,69 @@ Jogador A conecta de novo
 
 Usa o mesmo caminho de saída: `disconnect` → `handleDisconnection` → grava o `.dat` → tira da lista. O dono recebe o estado no próximo login.
 
+### O livro To Do List
+
+- **Primeiro login** (`ToDoListBook.onPlayerLoggedIn`): se o attachment "livro já entregue" está falso, entrega um Livro e Pena com nome próprio e o dono já gravado no item (componente `custom_data`), e marca o attachment.
+- **Ao editar ou assinar** (`BookEditMixin` → `ToDoListBook.onBookEdited`): confere o dono, lê o texto com o `TaskParser` e manda no chat os problemas (em vermelho) e um resumo das tarefas.
+- **No logout:** o JNPC nasce com o inventário do dono; o `JnpcManager.spawn` lê as tarefas do livro do dono (`ToDoListBook.readTasks`) e cria o cérebro.
+
+### O tick do JNPC
+
+```
+JnpcPlayer.tick()  (o mundo chama 20 vezes por segundo)
+  ├─ super.tick(): manutenção normal do ServerPlayer
+  ├─ dormindo? (sem tarefa, sem luta, sem fuga, parado) → para aqui (congelado, como na Fase 1)
+  ├─ a cada 10 ticks: atualiza os chunks e quem vê o JNPC
+  ├─ JnpcBrain.tick()
+  │     1. RaiderAvoidance.tick  → foge de pillager / sai da vila (com Mau Presságio)
+  │     2. PotionSupport.tick    → joga uma poção no alvo seguido (um arremesso ocupa o tick)
+  │     3. JnpcCombat.tick       → luta (a tarefa espera)
+  │     4. comportamento da tarefa (patrulhar, seguir, voltar para casa)
+  │     5. RaiderAvoidance.guardVillageBorder → com Mau Presságio, não dá o passo para dentro de vila
+  │     (o primeiro de 1 a 3 que "assume" o tick pula os seguintes, menos o 5)
+  ├─ JnpcNavigator.tick(): escolhe as "teclas" deste tick pelo caminho
+  └─ doTick(): física, efeitos e fome, como um jogador com cliente
+```
+
+**Armadilha:** nunca chamar o `tick()` da conexão para rodar a física. Ele devolve o jogador à última posição confirmada pelo cliente (que o JNPC nunca manda).
+
+### Escolha de tarefa (`JnpcBrain.resumeAt`)
+
+A ordem das linhas do livro é a prioridade. Uma tarefa que não pode começar agora (ex.: "seguir" com o alvo offline ou a mais de 48 blocos) passa para a próxima linha.
+Tarefa abandonada (ex.: o alvo foi para o End) não volta até o dono relogar: o JNPC volta para casa e segue para a linha de baixo.
+O número da linha atual fica na ficha (`JnpcRecord.taskIndex`), então um reinício retoma a mesma tarefa.
+
+### Seguir e portais
+
+1. O alvo atravessa um portal: o NeoForge dispara `PlayerChangedDimensionEvent` → `JnpcManager.onPlayerChangedDimension` avisa o cérebro de cada JNPC.
+2. O `FollowBehavior` confere: dimensão na lista `follow.dimensions`? O alvo passou mesmo por um portal (o jogo liga a "espera de portal" só na travessia, não num `/tp`)?
+3. O JNPC anda até o bloco de portal por onde o alvo entrou (`portalProcess.getEntryPosition()`), fica parado dentro e o **jogo** faz a travessia, com o atraso normal.
+4. Ao chegar, o evento dispara de novo, agora para o JNPC: `hasChangedDimension()` (o aviso que um cliente real daria) e o "seguir" continua.
+
+### Viagem para casa (o primeiro pedaço da simulação preguiçosa)
+
+```
+ReturnHomeBehavior: base longe (> patrol.home_walk_distance) ou em outra dimensão
+  ├─ anda para longe de quem está vendo; some quando não há jogador real a até 48 blocos (ou após 60 s)
+  └─ JnpcBrain.travelHome → JnpcManager.requestTravelHome  (fila; processada no fim do tick)
+        1. calcula a base e o tempo: distância ÷ patrol.travel_speed (entre dimensões, com a escala do Nether)
+        2. grava na ficha a hora da chegada (antes de sair: um crash logo depois não perde nada)
+        3. desce da montaria; marca o destino no JnpcPlayer
+        4. disconnect → o jogo grava o .dat; JnpcPlayer.saveWithoutId troca a posição pela da base
+        5. onJnpcRemoved: viajando → a ficha FICA na lista
+JnpcManager.checkArrivals (a cada 1 s): hora chegou e o dono não está online → spawn (lê o .dat: nasce na base)
+Dono entra durante a viagem → aparece na base (o .dat já diz isso) e a ficha é apagada
+Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (relógio do computador)
+```
+
+### Combate e dano
+
+- **Dano no JNPC:** normal (mobs, queda, lava). `CombatEvents.onLivingDamagePre` pega o golpe que mataria (dano ≥ vida + absorção), zera o dano e manda o JNPC viajar para casa. Um totem nunca é gasto.
+- **Quem o JNPC ataca:** quem o machucou (`CombatEvents.onLivingDamagePost` → `JnpcBrain.onHurtBy`), quem machucou o alvo seguido ou foi atacado por ele (anotações do próprio jogo: `getLastHurtByMob`, `getLastHurtMob`) e os invasores da patrulha ativa.
+- **Como:** melhor arma pela "nota" dano × velocidade; golpe só com a barra cheia (`Player.attack`, o mesmo do clique de um jogador); escudo levantado enquanto a barra enche; creeper só de longe (arco/besta) ou fugindo; vida abaixo de 30% → retirada.
+- **Pillagers:** `RaiderAvoidance` os vê a até 24 blocos e foge (para o alvo seguido ou a base); a área fica evitada por 5 min; perto por 2 s seguidos mesmo fugindo = encurralado → luta por 10 s.
+- **Mau Presságio:** continua no JNPC; o JNPC não entra em vila (`ServerLevel.isVillage`); se a base fica numa vila, espera fora (a viagem também para fora da vila). Rede de segurança: `CombatEvents.onEffectApplicable` recusa o Presságio de Raid.
+
 ---
 
 ## 3. Onde mudar cada coisa
@@ -152,9 +243,18 @@ Usa o mesmo caminho de saída: `disconnect` → `handleDisconnection` → grava 
 | Nomes e pastas dos clientes de teste | bloco `runs` do `build.gradle` |
 | Quantos chunks o JNPC mantém carregados | `JnpcRecord.JNPC_VIEW_DISTANCE` (mínimo 2) |
 | Quanto esperar o jogador real sair antes de desistir | `JnpcManager.MAX_WAIT_TICKS_FOR_LOGOUT` |
-| Invulnerabilidade do JNPC | `JnpcPlayer.isInvulnerableTo` e `JnpcPlayer.hurtServer` |
+| **Qualquer número das regras** (alcances, vida, cooldown, raio, velocidade da viagem, fuga) | `config/i_still_here-server.toml` (comentado), ou no jogo: `/istillhere <área> <chave> <valor>`. Os padrões e faixas ficam em `IStillHereConfig` |
+| Golpe que mataria (hoje: viagem para casa) | `CombatEvents.onLivingDamagePre` |
+| Quem o JNPC pode atacar | `CombatTargets` |
+| De quem o JNPC foge | datapack: `data/i_still_here/tags/entity_type/jnpc_flee_from.json` |
+| Poções que o JNPC nunca joga | datapack: `data/i_still_here/tags/potion/jnpc_blocked.json` |
+| Ingredientes do livro To Do List | `data/i_still_here/recipe/to_do_list.json` e a tag `item/animal_meat.json` |
+| Palavras do livro (patrulhar, seguir...) | `TaskParser` |
+| Falas do JNPC ao desistir do "seguir" | `FollowBehavior.CANNOT_GO_MESSAGE` e `GOING_HOME_MESSAGE` |
+| Ordem do que o JNPC faz a cada tick | `JnpcBrain.tick` |
+| Tempos fixos menores (pausa da patrulha, distância do creeper, mira) | constantes no topo de cada classe de `ai/`, cada uma com comentário |
 | Permissão dos comandos | `Commands.LEVEL_GAMEMASTERS` em `IStillHereCommand.register` |
-| Textos dos comandos | `IStillHereCommand` |
+| Textos dos comandos | `IStillHereCommand` e `ConfigCommand` |
 | JNPC no TAB, no limite ou nas mensagens de entrada e saída | apagar o mixin correspondente do `i_still_here.mixins.json` |
 | Exigir ou não o mod no cliente | `ModNetwork` (um pacote `optional()` deixaria entrar sem o mod) |
 | Versão do protocolo de rede do mod | `ModNetwork.PROTOCOL_VERSION` |
@@ -176,6 +276,22 @@ O servidor lê comandos de um arquivo, e derrubar o processo do cliente simula o
 tail -f run/console-in.txt | ./gradlew runServer      # num terminal (Git Bash)
 echo "istillhere list" >> run/console-in.txt           # manda um comando ao servidor
 ```
+
+Comandos de teste do mod: `/istillhere debug walk <jogador> <x y z>` (anda até um bloco) e `/istillhere debug restart <jogador>` (relê o livro e recomeça da primeira linha, sem relogar o dono).
+
+### Roteiro da Fase 2 (critérios de aceite)
+
+1. **Livro:** Bob entra pela primeira vez → recebe o To Do List (uma vez só, mesmo morrendo). Escreve `patrulhar 8 ativo` e `seguir Alice` → o chat mostra o resumo; uma linha errada aparece em vermelho.
+2. **Patrulha:** com o livro do Bob, Bob sai → o JNPC anda dentro do raio em volta da cama; `/istillhere list` mostra "patrulhando (raio 8, ativo)".
+3. **Seguir:** livro com `seguir Alice`, Alice online e perto → o JNPC anda atrás dela; ela entra num portal do Nether → ele atravessa o mesmo portal.
+4. **Desistência:** Alice vai para o End → "Não posso ir para lá."; Alice usa `/tp` longe → "Estou voltando para casa."; o JNPC volta a pé (perto) ou some e reaparece na base (longe).
+5. **Viagem:** `/istillhere list` mostra "viajando para casa (chega em N s)"; reinício no meio da viagem → chega no horário; o dono entra durante a viagem → aparece na base.
+6. **Chão e conquistas:** itens, XP e flechas jogados no pé do JNPC ficam no chão; uma conquista dada ao JNPC não é gravada.
+7. **Combate:** zumbi dentro do raio da patrulha ativa → o JNPC pega a melhor espada e o mata; `damage <jnpc> 100` → o golpe é anulado e ele viaja para casa; vida abaixo de 30% → "recuando de ..."; creeper → flechas de longe (com arco) ou fuga.
+8. **Poções:** alvo seguido com pouca vida, pegando fogo ou no começo de uma luta → poção certa jogada nele; poção de veneno nunca é jogada.
+9. **Pillagers:** pillager à vista → "fugindo de Pillager"; preso numa caixa com ele → "cornered" no log e luta.
+10. **Mau Presságio:** JNPC com o efeito anda até uma vila → para na borda, mantém o efeito e não começa raid.
+11. **Config:** `/istillhere follow defend_range 20` muda e grava o arquivo; valor fora da faixa é recusado.
 
 ### Roteiro da Fase 1 (critérios de aceite)
 
@@ -219,4 +335,15 @@ echo "istillhere list" >> run/console-in.txt           # manda um comando ao ser
 | **Codec** | "Receita" que converte um objeto Java em NBT (ou JSON) e de volta. |
 | **Brigadier** | Biblioteca de comandos do Minecraft (árvore de `literal` e `argument`). |
 | **OP / nível de permissão** | Operador do servidor. Os comandos do mod exigem o nível padrão de OP. |
+| **Config do NeoForge (`ModConfigSpec`)** | Arquivo `.toml` comentado que o NeoForge cria e relê sozinho quando é editado. "SERVER" = vale para o servidor; uma cópia em `world/serverconfig/` vale só para aquele mundo. |
+| **Attachment** | Dado extra que um mod "pendura" numa entidade (aqui, no jogador) e que é salvo junto com ela. |
+| **Tag** | Lista com nome, definida em arquivos de dados (datapack): `#minecraft:illager` junta todos os illagers. Usar tags em vez de IDs fixos deixa o host e outros mods mudarem as listas. |
+| **Datapack** | Pasta de arquivos de dados (receitas, tags, loot tables) que o host pode trocar sem mexer no código. |
+| **Componente de dados** | Informação guardada num item (nome, dono, efeitos de poção...). Ex.: `custom_data`, `potion_contents`, `blocks_attacks` (escudo). |
+| **Atributo** | Número de uma entidade (dano, velocidade de ataque, vida máxima). Itens trazem modificadores que mudam esses números na mão. |
+| **Pathfinding (caminho)** | Cálculo da rota de um ponto a outro. O JNPC usa o de um zumbi "fantasma", que nunca entra no mundo. |
+| **Simulação preguiçosa** | Em vez de rodar o JNPC longe dos jogadores, o mod calcula o resultado pelo tempo passado. Na Fase 2 só existe a viagem para casa. |
+| **Mau Presságio / Presságio de Raid** | Efeitos do jogo: com Mau Presságio, entrar numa vila troca o efeito pelo Presságio de Raid, que começa uma raid. |
+| **Vila (para o jogo)** | Área perto de pontos ocupados por aldeões (camas, sinos, locais de trabalho). Teste: `ServerLevel.isVillage`. |
+| **Heightmap** | Para cada coluna do mundo, a altura do bloco mais alto de cada tipo (usado para achar o chão). |
 | **`TODO(faseN)`** | Marcação no código de algo que será feito na fase N. |

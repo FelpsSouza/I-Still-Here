@@ -42,6 +42,7 @@ public final class CombatEquipment {
 	/** Valor de "não achou" nas buscas por posição do inventário. */
 	public static final int NOT_FOUND = -1;
 
+	/** Classe só de métodos estáticos: ninguém cria um objeto dela. */
 	private CombatEquipment() {
 	}
 

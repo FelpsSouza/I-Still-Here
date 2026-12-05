@@ -27,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class CombatTargets {
 
+	/** Classe só de métodos estáticos: ninguém cria um objeto dela. */
 	private CombatTargets() {
 	}
 

@@ -32,6 +32,7 @@ import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
  */
 public final class CombatEvents {
 
+	/** Classe só de métodos estáticos: ninguém cria um objeto dela. */
 	private CombatEvents() {
 	}
 

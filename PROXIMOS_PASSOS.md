@@ -1,6 +1,65 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e agora são **refeitas em NeoForge**, fase por fase. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-05. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e agora são **refeitas em NeoForge**, fase por fase. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
+
+---
+
+## Fase 2 em NeoForge: concluída (2026-12-05)
+
+Branch `neoforge-fase2`, um commit por etapa: config e comando → física e caminho → livro → tarefas e patrulha → seguir e viagem para casa → regras do jogador falso → combate → poções → pillagers e Mau Presságio → documentação.
+
+### Testes automáticos feitos (servidor com console por arquivo + clientes `runClientAlice`/`runClientBob`)
+
+| Critério | Resultado |
+|---|---|
+| Livro entregue uma vez no primeiro login; dono gravado no item | OK |
+| Texto do livro lido no logout; linhas inválidas ignoradas | OK (`/istillhere list` mostra a tarefa) |
+| Patrulha pacífica e ativa dentro do raio, em volta da cama | OK |
+| Seguir o Bob a pé; tarefa pulada com o Bob offline ou longe | OK |
+| Seguir através de portal do Nether | OK (o JNPC atravessou o mesmo portal atrás do Bob) |
+| End / `/tp` → aviso no chat e volta para casa (a pé ou por viagem) | OK |
+| Viagem para casa: chegada no horário, dono entra no meio da viagem | OK |
+| Itens, XP e flechas no pé do JNPC continuam no chão | OK |
+| Combate: zumbi na patrulha ativa, autodefesa, melhor arma, escudo, arco | OK |
+| Golpe letal (`/damage`) anulado → viagem para casa; retirada com vida baixa | OK |
+| Poções de cura, resistência ao fogo e buffs no Bob; veneno nunca | OK |
+| Fuga de pillager; encurralado numa caixa → luta | OK |
+| Mau Presságio: para na borda da vila, efeito mantido, sem raid | OK (vila de teste com aldeões, depois removida) |
+| `/istillhere <área> <chave> <valor>` valida e grava o arquivo | OK |
+
+**Fica com o usuário (manual):** a tela de edição do livro (escrever e assinar à mão); "ajudar no ataque" (o Bob bate num mob e o JNPC entra na luta: `/damage ... by Bob` não marca o alvo do Bob, então não deu para automatizar); escudo e poções vistos por outro jogador; skin e TAB com o JNPC andando; **reiniciar o servidor no meio de uma viagem** (o JNPC deve chegar no horário: a lógica existe, mas não foi conferida num reinício real).
+
+### Achados técnicos da 26.1.2 / NeoForge (conferidos nos fontes)
+
+- **Física do jogador falso:** chamar `doTick()` no `tick()` do JNPC; o `tick()` da conexão não serve (devolve o jogador à última posição confirmada pelo cliente). `isClientAuthoritative()` = false e `markClientLoaded` resolvem o `hasClientLoaded` da Fase 1.
+- **Edição do livro:** não há evento no NeoForge; continua mixin (`BookEditMixin`).
+- **Pegar do chão e conquistas:** um mixin só (`PlayerTouchMixin`) cobre itens, XP e flechas; conquistas, `PlayerAdvancementsMixin`.
+- **Portais:** o campo `Entity.portalProcess` diz por qual bloco o alvo entrou. Só a travessia por portal liga a "espera de portal" (`isOnPortalCooldown`), e é assim que um `/tp` é distinguido.
+- **Troca de dimensão do JNPC:** o jogo espera o cliente confirmar; no JNPC, `hasChangedDimension()` é chamado no `PlayerChangedDimensionEvent`.
+- **Dano:** `LivingDamageEvent.Pre` ainda permite zerar o dano antes da absorção e da vida; um totem nunca é gasto.
+- **Vila:** `ServerLevel.isVillage` só conta pontos **ocupados** por aldeões (um sino sozinho não é vila). O Mau Presságio vira Presságio de Raid em `BadOmenMobEffect.applyEffectTick`; `MobEffectEvent.Applicable` com `DO_NOT_APPLY` é a rede de segurança.
+
+### Decisões novas (para o usuário levar ao `DESIGN.md`)
+
+- `debug` também é palavra reservada do comando (`debug walk`, `debug restart`).
+- Armas com 10 ou menos de durabilidade restante não são usadas (para não quebrarem).
+- Encurralado = pillager a até 6 blocos por 2 s seguidos durante a fuga → 10 s de luta.
+- As áreas evitadas por causa de pillagers ficam só na memória (somem num reinício).
+- Caso raro: se o JNPC for empurrado para dentro de uma vila com Mau Presságio, a rede de segurança recusa o Presságio de Raid e o jogo também tira o Mau Presságio.
+- As chaves da viagem para casa (`home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`) ficaram na área `patrol`.
+- Fome congelada até a Fase 3: o JNPC não gasta comida, mas também não regenera vida pela fome.
+- As estatísticas do jogo (blocos andados, mobs mortos) contam para o dono.
+
+### Pendências conhecidas
+
+- As da Fase 1 continuam (`/list` e sono contam o JNPC; chunks carregados em volta dele).
+- Fome real, colheita, replantio e caça da patrulha ativa: Fase 3 (`TODO(fase3)`).
+- Risco, morte de verdade e simulação longe completa: Fase 4 (`TODO(fase4)`).
+- Mochilas e compatibilidade com mods do ATM: Fase 5.
+
+### Próximo passo: Fase 3 em NeoForge
+
+Investigar antes de codar: fome real (`FoodData` e ordem de consumo), quebra de blocos pelo caminho do jogador (`ServerPlayerGameMode.destroyBlock`), capabilities de itens do NeoForge para o Baú de Expedição (`Capabilities.Item.BLOCK`?), checagem de permissão ao abrir o baú, bolsa de expedição, `minerar`/`coletar` por tag, colheita, replantio e caça. Depois, plano curto e esperar a confirmação.
 
 ---
 
@@ -39,10 +98,6 @@ Branch `neoforge`, um commit por etapa: projeto do MDK → ficha e lista salva �
 - `/list` do vanilla e o sono contam o JNPC (Fase 5).
 - `PlayerList.removeAll()` percorre a lista por índice e pode pular um JNPC no desligamento com jogador real online (sem perda: o `saveAll()` já gravou).
 - O JNPC mantém chunks carregados em volta dele (distância 2) até a simulação preguiçosa (Fase 4).
-
-### Próximo passo: Fase 2 em NeoForge
-
-Investigar antes de codar (mesmo método da Fase 1): física e `doTick` (e o `hasClientLoaded`), `FoodData`, edição do livro (há evento no NeoForge ou continua mixin?), data attachments do NeoForge para "livro já entregue", pegar itens do chão (`ItemEntityPickupEvent`), conquistas (`AdvancementEvent`?), troca de dimensão (`PlayerChangedDimensionEvent`), config do host (config do NeoForge ou o JSON comentado da versão Fabric). Depois, plano curto e esperar a confirmação.
 
 ---
 
