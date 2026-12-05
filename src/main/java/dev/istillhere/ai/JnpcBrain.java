@@ -17,8 +17,13 @@
  * O ÍNDICE DA TAREFA É SALVO: a posição na lista vai para a ficha do JNPC (JnpcRecord.taskIndex)
  * sempre que muda, para que um reinício do servidor ou a viagem para casa continuem do mesmo ponto.
  *
- * CONEXÕES: criado e chamado por JnpcPlayer (tick); cria PatrolBehavior, FollowBehavior e
- * ReturnHomeBehavior; avisa o JnpcManager (índice salvo e viagem para casa).
+ * FOME (Fase 3): o cérebro tem um JnpcHunger, que roda antes do comportamento a cada tick. Quando a
+ * comida acaba, o JnpcHunger chama onStarving() e o cérebro troca tudo pelo StarvingBehavior, que
+ * nunca mais é trocado por uma tarefa do livro (o JNPC não acha comida nesta fase).
+ *
+ * CONEXÕES: criado e chamado por JnpcPlayer (tick); cria PatrolBehavior, FollowBehavior,
+ * ReturnHomeBehavior e StarvingBehavior; tem o JnpcHunger; avisa o JnpcManager (índice salvo,
+ * viagem para casa e saída por fome).
  */
 package dev.istillhere.ai;
 
@@ -57,6 +62,9 @@ public class JnpcBrain {
 	/** A base, calculada sob demanda e guardada (ver HomePoint sobre o custo do cálculo). */
 	private @Nullable HomePoint home;
 
+	/** A fome do JNPC: custo das tarefas, comer e "sem comida" (Fase 3). */
+	private final JnpcHunger hunger;
+
 	/**
 	 * @param jnpc  o JNPC
 	 * @param tasks as tarefas lidas do livro
@@ -65,6 +73,7 @@ public class JnpcBrain {
 		this.jnpc = jnpc;
 		this.tasks = List.copyOf(tasks);
 		this.navigator = new JnpcNavigator(jnpc);
+		this.hunger = new JnpcHunger(jnpc);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -87,6 +96,11 @@ public class JnpcBrain {
 			this.home = HomePoint.of(this.jnpc);
 		}
 		return this.home;
+	}
+
+	/** @return a fome do JNPC */
+	public JnpcHunger hunger() {
+		return this.hunger;
 	}
 
 	/** @return a configuração do servidor */
@@ -141,6 +155,11 @@ public class JnpcBrain {
 	public void resumeAt(int index) {
 		this.navigator.stop();
 		this.home = null; // recalcula a base: o jogador pode ter mudado a cama de lugar
+		if (this.hunger.isStarving()) {
+			// Sem comida, as tarefas do livro não voltam (ex.: chegou em casa depois de patrulhar longe).
+			this.behavior = new StarvingBehavior(this.config().defaultPatrolRadius);
+			return;
+		}
 		for (int i = Math.max(0, index); i < this.tasks.size(); i++) {
 			JnpcBehavior candidate = this.createBehavior(this.tasks.get(i));
 			if (candidate != null) {
@@ -191,6 +210,36 @@ public class JnpcBrain {
 	}
 
 	/**
+	 * A comida acabou (chamado pelo JnpcHunger). Troca a tarefa atual pelo StarvingBehavior:
+	 * patrulha em volta da base, depois fica parado e por fim sai do servidor.
+	 *
+	 * <p>A linha do livro NÃO muda na ficha: se o servidor reiniciar, o JNPC volta, percebe de novo
+	 * que não tem comida e recomeça o "sem comida" (o relógio não é salvo).
+	 */
+	void onStarving() {
+		this.navigator.stop();
+		this.home = null;
+		this.behavior = new StarvingBehavior(this.config().defaultPatrolRadius);
+	}
+
+	/**
+	 * Fim do "sem comida": pede ao JnpcManager que tire o JNPC do servidor de vez. A saída
+	 * acontece no fim do tick do servidor (nunca no meio do tick do próprio JNPC).
+	 */
+	void leaveForStarvation() {
+		this.navigator.stop();
+		this.behavior = null;
+		JnpcManager.requestStarvationLeave(this.jnpc);
+	}
+
+	/**
+	 * @return o peso do comportamento atual, para o custo de fome (parado = sem custo)
+	 */
+	Workload workload() {
+		return this.behavior != null ? this.behavior.workload() : Workload.NONE;
+	}
+
+	/**
 	 * Cria o comportamento de uma tarefa, se ela puder começar agora.
 	 *
 	 * @param task a tarefa
@@ -221,10 +270,12 @@ public class JnpcBrain {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Roda a cada tick, antes da física: o comportamento decide o destino e o navegador aperta as
-	 * "teclas".
+	 * Roda a cada tick, antes da física: a fome cobra o custo e o JNPC come; o comportamento decide
+	 * o destino e o navegador aperta as "teclas".
 	 */
 	public void tick() {
+		// A fome vem primeiro: se a comida acabar neste tick, o comportamento já é o de "sem comida".
+		this.hunger.tick(this);
 		if (this.behavior != null) {
 			this.behavior.tick(this);
 		}

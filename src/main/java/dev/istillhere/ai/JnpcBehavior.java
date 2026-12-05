@@ -31,6 +31,17 @@ public interface JnpcBehavior {
 	String describe();
 
 	/**
+	 * Quanto este comportamento cansa o JNPC (custo-base de fome por minuto, ver JnpcHunger).
+	 * O padrão é leve, que vale para patrulhar, seguir e voltar para casa; tarefas pesadas
+	 * (minerar, coletar) sobrescrevem e devolvem {@link Workload#WORK}.
+	 *
+	 * @return o peso do comportamento
+	 */
+	default Workload workload() {
+		return Workload.LIGHT;
+	}
+
+	/**
 	 * Algum jogador real trocou de dimensão. Só o FollowBehavior se interessa.
 	 *
 	 * @param brain       o cérebro

@@ -1,3 +1,4 @@
 {
-  "tag.item.i_still_here.animal_meat": "Carne de animal"
+  "tag.item.i_still_here.animal_meat": "Carne de animal",
+  "tag.item.i_still_here.jnpc_inedible": "Comidas que o JNPC nunca come"
 }

@@ -7,17 +7,24 @@
  * servidor) e é lido uma vez, quando o mod carrega (load()). Para mudar um valor: pare o servidor,
  * edite o arquivo e ligue de novo. Se o arquivo não existir, ele é criado com os padrões.
  *
- * JSON: formato de texto com chaves e valores, ex.: { "maxPatrolRadius": 64 }. Não aceita
- * comentários; a explicação de cada chave está aqui e no GUIA_DO_CODIGO.md.
+ * JSON: formato de texto com chaves e valores, ex.: { "maxPatrolRadius": 64 }. O JSON puro não
+ * aceita comentários, mas o leitor do mod é "tolerante" (lenient) e aceita linhas começando com
+ * "//". Desde a Fase 3 o mod grava o arquivo com um comentário em português acima de cada chave
+ * (textos em COMMENTS), para o host entender o que muda sem abrir o código. Cuidado: comentários
+ * escritos à mão pelo host são substituídos pelos do mod quando o arquivo é regravado.
  *
- * CONEXÕES: lido por TaskParser (raio), pelos comportamentos do JNPC (seguir, viagem) e pelo
- * JnpcManager (viagem para casa).
+ * CONEXÕES: lido por TaskParser (raio), pelos comportamentos do JNPC (seguir, viagem, sem comida),
+ * pelo JnpcHunger e pela JnpcFoodData (fome) e pelo JnpcManager (viagem para casa, saída por fome).
  */
 package dev.istillhere.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
 import dev.istillhere.IStillHere;
 import java.io.IOException;
 import java.io.Reader;
@@ -25,7 +32,9 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
@@ -82,6 +91,62 @@ public class IStillHereConfig {
 	 */
 	public double travelSpeedBlocksPerSecond = 4.317;
 
+	// ------------------------------------------------------------------------------------------
+	// Fase 3: fome
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Tarefas pesadas (minerar, coletar): quantos minutos para gastar 1 ponto de fome (ou de
+	 * saturação, que acaba antes). Padrão 1,5: um bife dura cerca de 30 min. Decidido na Fase 3.
+	 */
+	public double workMinutesPerHungerPoint = 1.5;
+
+	/**
+	 * Tarefas leves (patrulhar, seguir, voltar para casa): minutos por ponto de fome.
+	 * Padrão 4: um bife dura cerca de 1h20. Decidido na Fase 3.
+	 */
+	public double lightMinutesPerHungerPoint = 4.0;
+
+	/**
+	 * Fome (0 a 20) em que o JNPC sem comida no inventário entra no "sem comida". Também é o piso:
+	 * a fome do JNPC nunca desce abaixo disto. Padrão 6 (abaixo disso um jogador não corre).
+	 */
+	public int starvingFoodLevel = 6;
+
+	/** Sem comida: minutos patrulhando em volta da base antes de parar. Padrão 10. */
+	public double starvingPatrolMinutes = 10.0;
+
+	/** Sem comida: minutos parado depois da patrulha, antes de sair do servidor de vez. Padrão 2. */
+	public double starvingIdleMinutes = 2.0;
+
+	/**
+	 * Mensagens que o JNPC fala no chat ao sair do servidor por fome (uma sorteada). Lista vazia =
+	 * sai em silêncio.
+	 */
+	public List<String> starvationMessages = defaultStarvationMessages();
+
+	/**
+	 * Comentário gravado acima de cada chave no arquivo da config. A chave do mapa é o nome do
+	 * campo. Campo novo sem comentário aqui é gravado sem comentário (não quebra nada).
+	 */
+	private static final Map<String, String> COMMENTS = Map.ofEntries(
+			Map.entry("followDimensions", "Dimensões para onde o JNPC segue alguém pelo portal. Outras (End, mods) = \"Não posso ir para lá.\""),
+			Map.entry("defaultPatrolRadius", "Raio (blocos) de \"patrulhar\" sem número no livro. Também é o raio da patrulha sem comida."),
+			Map.entry("maxPatrolRadius", "Maior raio de patrulha aceito no livro (blocos)."),
+			Map.entry("followStartDistance", "\"seguir\" só começa com o alvo a até esta distância (blocos)."),
+			Map.entry("followLoseDistance", "Seguindo, se o alvo ficar mais longe que isto (blocos), o JNPC desiste."),
+			Map.entry("portalTimeoutSeconds", "Prazo (segundos) para chegar ao portal por onde o alvo passou."),
+			Map.entry("homeWalkDistance", "Base até esta distância (blocos): o JNPC vai a pé. Mais longe ou outra dimensão: viagem para casa."),
+			Map.entry("nearbyPlayerDistance", "Jogador real a até esta distância (blocos) conta como \"por perto\" na hora de sumir."),
+			Map.entry("vanishTimeoutSeconds", "Se ainda houver alguém por perto depois deste tempo (segundos), o JNPC some assim mesmo."),
+			Map.entry("travelSpeedBlocksPerSecond", "Velocidade da viagem para casa (blocos por segundo). 4.317 = jogador andando."),
+			Map.entry("workMinutesPerHungerPoint", "Minerar e coletar: minutos para gastar 1 ponto de fome. 1.5 = um bife dura uns 30 min."),
+			Map.entry("lightMinutesPerHungerPoint", "Patrulhar, seguir e voltar para casa: minutos por ponto de fome. 4 = um bife dura uns 80 min."),
+			Map.entry("starvingFoodLevel", "Fome (0 a 20) em que o JNPC sem comida entra no \"sem comida\". A fome nunca desce abaixo disto."),
+			Map.entry("starvingPatrolMinutes", "Sem comida: minutos patrulhando em volta da base."),
+			Map.entry("starvingIdleMinutes", "Sem comida: minutos parado depois da patrulha, antes de sair do servidor de vez."),
+			Map.entry("starvationMessages", "Frases que o JNPC fala no chat ao sair por fome (uma sorteada). Lista vazia = sai calado."));
+
 	/** Nome do arquivo dentro da pasta config/. */
 	private static final String FILE_NAME = IStillHere.MOD_ID + ".json";
 
@@ -114,7 +179,10 @@ public class IStillHereConfig {
 		IStillHereConfig loaded = new IStillHereConfig();
 		if (Files.exists(path)) {
 			try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-				IStillHereConfig fromFile = GSON.fromJson(reader, IStillHereConfig.class);
+				// Leitor "tolerante": aceita os comentários "//" que o próprio mod grava.
+				JsonReader jsonReader = new JsonReader(reader);
+				jsonReader.setStrictness(Strictness.LENIENT);
+				IStillHereConfig fromFile = GSON.fromJson(jsonReader, IStillHereConfig.class);
 				if (fromFile != null) {
 					loaded = fromFile;
 				}
@@ -129,12 +197,59 @@ public class IStillHereConfig {
 		try {
 			Files.createDirectories(path.getParent());
 			try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
-				GSON.toJson(loaded, writer);
+				writer.write(toCommentedJson(loaded));
 			}
 		} catch (IOException e) {
 			IStillHere.LOGGER.warn("Could not write {}", path, e);
 		}
 		IStillHere.LOGGER.info("Settings loaded from {}", path);
+	}
+
+	/**
+	 * Monta o texto do arquivo: o JSON normal, com um comentário "//" acima de cada chave.
+	 *
+	 * <p>Como funciona: o Gson transforma a config num objeto JSON (chave -> valor, na ordem dos
+	 * campos desta classe). Depois cada par é escrito à mão, com o comentário de COMMENTS antes.
+	 * Valores de várias linhas (listas) ganham dois espaços a mais de recuo, para ficar alinhado.
+	 *
+	 * @param config a config a gravar
+	 * @return o texto completo do arquivo
+	 */
+	private static String toCommentedJson(IStillHereConfig config) {
+		JsonObject json = GSON.toJsonTree(config).getAsJsonObject();
+		StringBuilder text = new StringBuilder("{\n");
+		text.append("  // Configuração do mod I Still Here. Pare o servidor, edite e ligue de novo.\n");
+		text.append("  // Valores inválidos são corrigidos para o padrão, com aviso no log.\n\n");
+		Iterator<Map.Entry<String, JsonElement>> entries = json.entrySet().iterator();
+		while (entries.hasNext()) {
+			Map.Entry<String, JsonElement> entry = entries.next();
+			String comment = COMMENTS.get(entry.getKey());
+			if (comment != null) {
+				text.append("  // ").append(comment).append('\n');
+			}
+			String value = GSON.toJson(entry.getValue()).replace("\n", "\n  ");
+			text.append("  ").append(GSON.toJson(entry.getKey())).append(": ").append(value);
+			text.append(entries.hasNext() ? ",\n\n" : "\n");
+		}
+		return text.append("}\n").toString();
+	}
+
+	/**
+	 * Frases padrão da saída por fome (decididas na Fase 3: "mensagens dramáticas").
+	 * Um método, e não uma constante, para cada config ganhar a sua própria lista.
+	 *
+	 * @return a lista padrão
+	 */
+	private static List<String> defaultStarvationMessages() {
+		return List.of(
+				"Minha barriga ronca mais alto que um Ghast. Vou embora procurar comida de verdade...",
+				"Não aguento mais. Sem comida, sem forças. Adeus, mundo cruel.",
+				"Patrulhei a base inteira e não achei nem uma migalha de pão. Estou indo.",
+				"Se alguém me encontrar desmaiado, digam que a culpa foi da falta de bife.",
+				"Eu comeria até carne podre agora... mas nem isso me deixaram. Até a próxima.",
+				"A fome venceu esta batalha. Volto quando meu dono lembrar de mim.",
+				"Meu estômago desistiu antes de mim. Fui.",
+				"Trabalhei até a última caloria. Agora preciso descansar... bem longe daqui.");
 	}
 
 	/**
@@ -166,6 +281,23 @@ public class IStillHereConfig {
 		if (this.vanishTimeoutSeconds < 0) {
 			IStillHere.LOGGER.warn("vanishTimeoutSeconds cannot be negative; using 60");
 			this.vanishTimeoutSeconds = 60;
+		}
+		this.workMinutesPerHungerPoint = positive("workMinutesPerHungerPoint", this.workMinutesPerHungerPoint, 1.5);
+		this.lightMinutesPerHungerPoint = positive("lightMinutesPerHungerPoint", this.lightMinutesPerHungerPoint, 4.0);
+		if (this.starvingFoodLevel < 0 || this.starvingFoodLevel > 20) {
+			IStillHere.LOGGER.warn("starvingFoodLevel must be between 0 and 20; using 6");
+			this.starvingFoodLevel = 6;
+		}
+		if (this.starvingPatrolMinutes < 0.0) {
+			IStillHere.LOGGER.warn("starvingPatrolMinutes cannot be negative; using 10");
+			this.starvingPatrolMinutes = 10.0;
+		}
+		if (this.starvingIdleMinutes < 0.0) {
+			IStillHere.LOGGER.warn("starvingIdleMinutes cannot be negative; using 2");
+			this.starvingIdleMinutes = 2.0;
+		}
+		if (this.starvationMessages == null) {
+			this.starvationMessages = defaultStarvationMessages();
 		}
 	}
 

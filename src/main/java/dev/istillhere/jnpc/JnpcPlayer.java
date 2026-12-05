@@ -38,9 +38,10 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li><b>Sem tarefas</b> (sem livro To Do List válido): não chama. O JNPC fica congelado, com o
  *       estado idêntico, exatamente como na Fase 1.</li>
- *   <li><b>Com tarefas</b>: chama a cada tick. A fome continua congelada ({@link FrozenFoodData}),
- *       a regeneração de vida também ({@link #tickRegeneration()}) e ele não pega itens do chão
- *       (mixin PlayerMixin). Assim o dono volta com inventário, XP e fome idênticos.</li>
+	 *   <li><b>Com tarefas</b>: chama a cada tick. A partir da Fase 3 a fome é real
+	 *       ({@link JnpcFoodData}, com piso) e o JNPC come a comida do inventário (JnpcHunger).
+	 *       A regeneração "de graça" do modo Pacífico fica desligada ({@link #tickRegeneration()})
+	 *       e ele não pega itens do chão (mixin PlayerMixin).</li>
  * </ul>
  * O {@code tick()} normal do ServerPlayer (de manutenção) roda sempre, chamado pelo próprio mundo.
  */
@@ -74,9 +75,10 @@ public class JnpcPlayer extends ServerPlayer {
 	 */
 	public JnpcPlayer(MinecraftServer server, ServerLevel level, GameProfile profile, ClientInformation clientInformation) {
 		super(server, level, profile, clientInformation);
-		// Troca a barra de fome pela congelada. ORDEM IMPORTA: isto precisa acontecer antes do
-		// load() feito pelo JnpcManager, para que a fome salva no .dat seja lida para dentro dela.
-		this.foodData = new FrozenFoodData();
+		// Troca a barra de fome pela do JNPC (fome real com piso). ORDEM IMPORTA: isto precisa
+		// acontecer antes do load() feito pelo JnpcManager, para que a fome salva no .dat seja lida
+		// para dentro dela.
+		this.foodData = new JnpcFoodData();
 	}
 
 	/**
@@ -163,8 +165,10 @@ public class JnpcPlayer extends ServerPlayer {
 	}
 
 	/**
-	 * No jogo normal, regenera vida e fome na dificuldade Pacífico. Fica vazio para que o dono
-	 * volte com vida e fome idênticas. TODO(fase3): rever junto com o consumo de comida.
+	 * No jogo normal, regenera vida e ENCHE A FOME de graça na dificuldade Pacífico. Fica vazio
+	 * para o JNPC não ganhar comida do nada: a duração dele é limitada pela comida do inventário
+	 * (regra do DESIGN.md). A vida continua regenerando pela barra de fome (JnpcFoodData), como no
+	 * jogo normal. Revisto na Fase 3.
 	 */
 	@Override
 	protected void tickRegeneration() {
