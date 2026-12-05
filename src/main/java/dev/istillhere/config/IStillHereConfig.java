@@ -24,7 +24,8 @@
  *
  * ÁREAS: cada seção do arquivo é uma "área" do comando /istillhere <área> <chave> [valor]
  * (ver IStillHereCommand). As áreas follow, potions, patrol, raids e hunger vêm do DESIGN.md
- * ("Configuração pelo usuário"). A área hunger entrou na Fase 3, junto com a fome real.
+ * ("Configuração pelo usuário"). As áreas hunger (fome real) e gather (minerar, coletar e bolsa de
+ * expedição) entraram na Fase 3; gather foi decidida pelo usuário no início da Fase 3 em NeoForge.
  *
  * CONEXÕES: registrada em IStillHere (registerConfig). Lida por todo o código que precisa de um
  * número ajustável, sempre com .get() (ex.: IStillHereConfig.FOLLOW_DEFEND_RANGE.get()).
@@ -151,7 +152,17 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.ConfigValue<List<? extends String>> HUNGER_STARVATION_MESSAGES;
 
-	// TODO(fase3): área "gather" (etapa 2 e 4) e, em "patrol", min_adults e pen_radius (etapa 7).
+	// ---------------------------------------------------------------------------------------------
+	// gather: minerar, coletar e a bolsa de expedição (Fase 3)
+	// ---------------------------------------------------------------------------------------------
+
+	/** Espaços (pilhas) da bolsa de expedição. */
+	public static final ModConfigSpec.IntValue GATHER_BAG_SLOTS;
+	/** Raio (blocos) em volta do dono onde o baú de sobra pode aparecer no login. */
+	public static final ModConfigSpec.IntValue GATHER_OVERFLOW_CHEST_RADIUS;
+
+	// TODO(fase3): em "gather", os raios de minerar/coletar e a durabilidade mínima (etapas 3 e 4);
+	// em "patrol", min_adults e pen_radius (etapa 7).
 
 	/**
 	 * Frases padrão da saída por fome (DESIGN.md: "uma frase dramática sobre a fome, sorteada de uma
@@ -265,6 +276,15 @@ public final class IStillHereConfig {
 				.comment("Frases que o JNPC fala no chat ao sair por fome (uma sorteada). Lista vazia = sai calado.")
 				.defineListAllowEmpty("starvation_messages", DEFAULT_STARVATION_MESSAGES, () -> "...",
 						value -> value instanceof String);
+		builder.pop();
+
+		builder.comment("Minerar, coletar e a bolsa de expedição (o que o JNPC junta fica separado do inventário do dono).").push("gather");
+		GATHER_BAG_SLOTS = register(builder
+				.comment("Espaços (pilhas) da bolsa de expedição. Bolsa cheia: o JNPC leva tudo ao Baú de Expedição.")
+				.defineInRange("bag_slots", 27, 1, 1000));
+		GATHER_OVERFLOW_CHEST_RADIUS = register(builder
+				.comment("No login, o que não cabe no inventário do dono vai para um baú de sobra a até esta distância (blocos) dele. Sem lugar, cai aos pés dele.")
+				.defineInRange("overflow_chest_radius", 5, 1, 16));
 		builder.pop();
 
 		SPEC = builder.build();

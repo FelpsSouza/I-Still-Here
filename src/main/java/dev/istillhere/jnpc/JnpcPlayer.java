@@ -43,6 +43,11 @@ import org.jetbrains.annotations.Nullable;
  * ({@link #isAwake()}): andando ou terminando de cair. Fora disso fica congelado, como na Fase 1,
  * e o dono volta com o estado idêntico.
  *
+ * <p><b>Phantoms.</b> Enquanto acordado, o {@code doTick()} soma o "tempo sem dormir" (estatística
+ * TIME_SINCE_REST) como num jogador real; depois de 3 dias sem dormir, Phantoms podem aparecer para o
+ * JNPC. Mantido por enquanto (pedido do usuário na Fase 3). TODO(fase5): rever a regra; o evento
+ * PlayerSpawnPhantomsEvent do NeoForge permite mudar isso sem mixin.
+ *
  * <p><b>Dano.</b> O JNPC leva dano normal (mobs, queda, lava...). O golpe que o mataria é anulado
  * em CombatEvents e vira uma viagem para casa (até a Fase 4 não há morte).
  */

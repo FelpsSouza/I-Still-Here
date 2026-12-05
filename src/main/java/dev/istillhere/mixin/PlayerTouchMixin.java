@@ -14,7 +14,7 @@
  *
  * CONEXÕES: listado em i_still_here.mixins.json; usa JnpcPlayer para reconhecer o JNPC. O JnpcXpOrbs
  * completa a regra: as orbes nem voam até o JNPC.
- * TODO(fase3): o que o JNPC quebra vai direto para a bolsa de expedição, sem passar pelo chão.
+ * O que o JNPC quebra não passa pelo chão: vai direto para a bolsa de expedição (ExpeditionBag.onBlockDrops).
  */
 package dev.istillhere.mixin;
 

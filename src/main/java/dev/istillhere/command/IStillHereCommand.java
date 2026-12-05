@@ -8,6 +8,9 @@
  *   /istillhere debug hunger <jogador> <0-20> -> muda a fome do JNPC (testar comer e "sem comida")
  *   /istillhere debug speed <jogador> <fator> -> acelera o gasto de fome e o relógio do "sem comida"
  *   /istillhere debug starve <jogador>  -> o JNPC entra no "sem comida" agora
+ *   /istillhere debug bag <jogador>     -> mostra a bolsa de expedição do JNPC
+ *   /istillhere debug fillbag <jogador> -> enche a bolsa do JNPC com pedregulho e 50 de XP (teste)
+ *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
  * "literal" é uma palavra fixa (list, clear), "argument" é um valor digitado (o nome do jogador),
@@ -27,23 +30,30 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.istillhere.ai.JnpcBrain;
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.food.FoodConstants;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 /**
@@ -60,6 +70,12 @@ public final class IStillHereCommand {
 	/** Menor e maior multiplicador aceitos pelo /istillhere debug speed (1 = normal). */
 	private static final double MIN_DEBUG_SPEED = 0.01;
 	private static final double MAX_DEBUG_SPEED = 10_000.0;
+
+	/** XP somado pelo /istillhere debug fillbag. */
+	private static final int DEBUG_FILL_XP = 50;
+
+	/** Pilhas criadas pelo /istillhere debug overflow (27 = um baú simples cheio). */
+	private static final int DEBUG_OVERFLOW_STACKS = 27;
 
 	/** Nome do argumento de posição dos comandos de teste. */
 	private static final String POSITION_ARGUMENT = "posicao";
@@ -115,7 +131,16 @@ public final class IStillHereCommand {
 										.executes(IStillHereCommand::debugSpeed))))
 				.then(Commands.literal("starve")
 						.then(jnpcArgument()
-								.executes(IStillHereCommand::debugStarve))));
+								.executes(IStillHereCommand::debugStarve)))
+				.then(Commands.literal("bag")
+						.then(jnpcArgument()
+								.executes(IStillHereCommand::debugBag)))
+				.then(Commands.literal("fillbag")
+						.then(jnpcArgument()
+								.executes(IStillHereCommand::debugFillBag)))
+				.then(Commands.literal("overflow")
+						.then(Commands.argument(PLAYER_ARGUMENT, EntityArgument.player())
+								.executes(IStillHereCommand::debugOverflow))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
@@ -236,6 +261,72 @@ public final class IStillHereCommand {
 	}
 
 	/**
+	 * Executa /istillhere debug bag &lt;jogador&gt;: mostra o que está na bolsa de expedição do JNPC.
+	 *
+	 * @param context contexto do comando
+	 * @return quantas pilhas há na bolsa
+	 */
+	private static int debugBag(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty()) {
+			return 0;
+		}
+		ExpeditionBag bag = ExpeditionBag.of(found.get());
+		source.sendSuccess(() -> Component.literal("Bolsa de " + found.get().getPlainTextName() + ": " + bag.items().size() + "/"
+				+ IStillHereConfig.GATHER_BAG_SLOTS.get() + " espaços, " + bag.totalItems() + " itens, " + bag.xp() + " de XP"), false);
+		for (ItemStack stack : bag.items()) {
+			source.sendSuccess(() -> Component.literal("- " + stack.getCount() + "x " + stack.getHoverName().getString()), false);
+		}
+		return bag.items().size();
+	}
+
+	/**
+	 * Executa /istillhere debug fillbag &lt;jogador&gt;: enche a bolsa do JNPC com pilhas de
+	 * pedregulho e soma 50 de XP. Só para testar bolsa cheia, gravação e entrega (como um /give).
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se o JNPC existe, 0 se não
+	 */
+	private static int debugFillBag(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty()) {
+			return 0;
+		}
+		JnpcPlayer jnpc = found.get();
+		for (int i = 0; i < IStillHereConfig.GATHER_BAG_SLOTS.get(); i++) {
+			ExpeditionBag.insert(jnpc, new ItemStack(Items.COBBLESTONE, Items.COBBLESTONE.getDefaultMaxStackSize()));
+		}
+		ExpeditionBag.addXp(jnpc, DEBUG_FILL_XP);
+		ExpeditionBag bag = ExpeditionBag.of(jnpc);
+		source.sendSuccess(() -> Component.literal("Bolsa cheia: " + bag.totalItems() + " itens, " + bag.xp() + " de XP."), true);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug overflow &lt;jogador&gt;: cria um baú de sobra perto de um jogador
+	 * real, com pilhas de pedregulho, para testar as regras do baú (só o dono abre primeiro, ninguém
+	 * quebra, some quando esvazia).
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se criou ao menos um baú
+	 * @throws CommandSyntaxException se o jogador não estiver online
+	 */
+	private static int debugOverflow(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		ServerPlayer player = EntityArgument.getPlayer(context, PLAYER_ARGUMENT);
+		List<ItemStack> stacks = new ArrayList<>();
+		for (int i = 0; i < DEBUG_OVERFLOW_STACKS; i++) {
+			stacks.add(new ItemStack(Items.COBBLESTONE, Items.COBBLESTONE.getDefaultMaxStackSize()));
+		}
+		List<BlockPos> chests = OverflowChests.place(player, stacks);
+		context.getSource().sendSuccess(() -> Component.literal(chests.isEmpty()
+				? "Sem lugar livre: as pilhas caíram aos pés de " + player.getPlainTextName() + "."
+				: "Baú de sobra criado em " + chests.getFirst().toShortString() + "."), true);
+		return chests.isEmpty() ? 0 : 1;
+	}
+
+	/**
 	 * Executa /istillhere debug walk &lt;jogador&gt; &lt;x y z&gt;: calcula um caminho e faz o JNPC
 	 * andar até o bloco. Serve para testar a física e o caminho sem depender do livro.
 	 *
@@ -280,6 +371,7 @@ public final class IStillHereCommand {
 			String where = player instanceof JnpcPlayer jnpc
 					? jnpc.blockPosition().toShortString() + " em " + jnpc.level().dimension().identifier()
 							+ ", " + (jnpc.brain() != null ? jnpc.brain().describe() : "parado")
+							+ ", bolsa " + ExpeditionBag.of(jnpc).items().size() + "/" + IStillHereConfig.GATHER_BAG_SLOTS.get()
 					: record.isTraveling()
 							// Fora do mundo de propósito: reaparece na base quando a viagem acabar.
 							? "viajando para casa (chega em " + Math.max(0L, (record.arrivalAtMillis() - now) / 1000L) + " s)"

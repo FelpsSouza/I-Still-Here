@@ -20,6 +20,10 @@ Atualizado em 2026-12-05. **Mudança de rumo:** o mod é para o modpack **All Th
 **Etapa 1 concluída (fome real).** Testado com servidor + cliente Alice: comeu biscoito → pão → bife e pulou maçã dourada e carne podre; ferido, comeu antes da hora ("eaten early to heal") e a vida foi de 6,7 a 18,9 em ~20 s; fome 6 sem comida → "sem comida"; o relógio ("sem comida há 3 min") sobreviveu a um desligamento e reinício; com `debug speed 120` terminou a patrulha e a parada, falou a frase no chat e saiu; no login a Alice tinha fome 6, maçã dourada, carne podre e o livro, na posição do JNPC. A config ganhou a área `hunger` (o NeoForge corrigiu o arquivo sozinho). O ritmo natural (4 min por ponto) não foi cronometrado em tempo real.
 Decisões tomadas pelo Claude (confirmar): o "sem comida" usa o raio e o modo da patrulha em andamento (ou os padrões da config se o JNPC fazia outra coisa); lutar conta como atividade pesada e fugir de pillagers como andar; as frases da saída por fome (`hunger.starvation_messages`) ficam só no arquivo de config, fora do comando (o comando separa listas por espaço).
 
+**Etapa 2 concluída (bolsa de expedição).** Testado com servidor + cliente Alice: `debug fillbag` encheu a bolsa do JNPC (27/27 espaços, 1728 itens, 50 de XP); ela sobreviveu a um desligamento e reinício; no login, com o inventário cheio de terra, as 27 pilhas foram para um baú de sobra ao lado da Alice e o XP foi de 0 para 50 pontos (nível 4); o attachment da bolsa sumiu do jogador; ao esvaziar o baú, ele virou ar e saiu da lista. A área `gather` ganhou `bag_slots` e `overflow_chest_radius`.
+**Ainda não testado:** a captura dos drops pelo `BlockDropsEvent` (depende da quebra de blocos, etapa 3). **Teste manual do usuário:** outro jogador tentando abrir o baú de sobra antes do dono (deve ser recusado) e qualquer jogador tentando quebrá-lo (deve ser impedido).
+Limitação: blocos que caem "de tabela" quando o JNPC quebra um bloco (ex.: a tocha em cima dele) não têm "quem quebrou" no evento e caem no chão.
+
 1. Fome real · 2. Bolsa de expedição · 3. Quebrar blocos · 4. Minerar e coletar · 5. Baú de Expedição · 6. Colheita e replantio · 7. Caça · 8. Fechamento.
 
 Achados da investigação: o NeoForge tem o `BlockDropsEvent` (drops e XP com quem quebrou), que substitui o mixin `BlockMixin` da versão Fabric; a quebra pelo `ServerPlayerGameMode` dispara `LeftClickBlock` e `BreakBlockEvent` (claims e logs); baús por `Capabilities.Item.BLOCK` (`ResourceHandler<ItemResource>`) com `Transaction`.
@@ -79,6 +83,7 @@ Branch `neoforge-fase2`, um commit por etapa: config e comando → física e cam
 - Fome real, colheita, replantio e caça da patrulha ativa: Fase 3 (`TODO(fase3)`).
 - **Vida baixa depois do golpe letal (achado no teste manual):** o JNPC chega em casa com a vida que tinha (ex.: 1/3 de coração) e não se cura, porque a fome está congelada. Abaixo de `follow.retreat_health` ele só recua, então parece "passivo" e o próximo golpe o manda para casa de novo. Decidido em 2026-12-05: fica assim até a Fase 3, quando a fome real trouxer a regeneração.
 - Risco, morte de verdade e simulação longe completa: Fase 4 (`TODO(fase4)`).
+- **Phantoms (pedido do usuário em 2026-12-05):** acordado, o JNPC soma o "tempo sem dormir" do dono (estatística `TIME_SINCE_REST`, dentro do `doTick()`); depois de 3 dias sem dormir, Phantoms podem aparecer para ele. Mantido por enquanto; a regra deve mudar no futuro (proposto: Fase 5, `TODO(fase5)` em `JnpcPlayer`). O NeoForge tem o evento `PlayerSpawnPhantomsEvent`, que permite isso sem mixin.
 - Mochilas e compatibilidade com mods do ATM: Fase 5.
 
 ### Próximo passo: Fase 3 em NeoForge

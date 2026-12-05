@@ -12,12 +12,14 @@
  * pedidos e os registra na hora certa do carregamento; para isso ele é ligado ao event bus do mod
  * (ver IStillHere).
  *
- * CONEXÕES: registrado por IStillHere; BOOK_RECEIVED é usado pelo ToDoListBook.
+ * CONEXÕES: registrado por IStillHere; BOOK_RECEIVED é usado pelo ToDoListBook; EXPEDITION_BAG, pela
+ * ExpeditionBag (bolsa de expedição, Fase 3).
  */
 package dev.istillhere.data;
 
 import com.mojang.serialization.Codec;
 import dev.istillhere.IStillHere;
+import dev.istillhere.bag.ExpeditionBag;
 import java.util.function.Supplier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
@@ -49,6 +51,20 @@ public final class ModAttachments {
 			"to_do_list_received",
 			() -> AttachmentType.builder(() -> false)
 					.serialize(Codec.BOOL.fieldOf("received"))
+					.copyOnDeath()
+					.build());
+
+	/**
+	 * A bolsa de expedição (itens e XP que o JNPC coletou), gravada no .dat do jogador junto com o
+	 * inventário. O segundo argumento de {@code serialize} diz "só grave se não estiver vazia":
+	 * jogadores sem bolsa não ganham uma chave vazia no arquivo.
+	 *
+	 * <p>{@code copyOnDeath}: se o dono morrer antes de receber a bolsa, ela não some.
+	 */
+	public static final Supplier<AttachmentType<ExpeditionBag>> EXPEDITION_BAG = ATTACHMENT_TYPES.register(
+			"expedition_bag",
+			() -> AttachmentType.builder(() -> ExpeditionBag.EMPTY)
+					.serialize(ExpeditionBag.CODEC, bag -> !bag.isEmpty())
 					.copyOnDeath()
 					.build());
 

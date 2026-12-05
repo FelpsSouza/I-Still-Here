@@ -11,6 +11,9 @@ package dev.istillhere;
 
 import com.mojang.logging.LogUtils;
 import dev.istillhere.ai.CombatEvents;
+import dev.istillhere.bag.BagDelivery;
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.config.IStillHereConfig;
@@ -92,6 +95,13 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(JnpcXpOrbs::onXpOrbTargeting);
 		// Primeiro login: entrega do livro To Do List.
 		NeoForge.EVENT_BUS.addListener(ToDoListBook::onPlayerLoggedIn);
+		// Bolsa de expedição (Fase 3): o que o JNPC quebra vai para a bolsa; o dono a recebe no login;
+		// o que não couber vai para um baú de sobra, que só o dono abre primeiro e ninguém quebra.
+		NeoForge.EVENT_BUS.addListener(ExpeditionBag::onBlockDrops);
+		NeoForge.EVENT_BUS.addListener(BagDelivery::onPlayerLoggedIn);
+		NeoForge.EVENT_BUS.addListener(OverflowChests::onRightClickBlock);
+		NeoForge.EVENT_BUS.addListener(OverflowChests::onBreakBlock);
+		NeoForge.EVENT_BUS.addListener(OverflowChests::onServerTick);
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);
