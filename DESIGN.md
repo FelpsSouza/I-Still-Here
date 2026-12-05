@@ -32,7 +32,7 @@ O JNPC nasce no logout do jogador e some no login seguinte.
 
 1. Logout: o servidor salva o estado do jogador e cria o JNPC com a skin, o inventário e o equipamento dele.
 2. Offline: o JNPC executa as tarefas configuradas no livro To Do List, enquanto houver comida.
-3. Sem comida: ele patrulha os arredores da base em busca de comida (carnes e itens de colheita).
+3. Sem comida: ele patrulha os arredores da base, fica parado um pouco e depois sai do servidor de vez (decidido na Fase 3).
 4. Login: o JNPC é removido e o estado volta ao jogador.
 
 | Campo | Valor | Notas |
@@ -83,10 +83,10 @@ O livro To Do List, entregue ao jogador no início, define as tarefas que o JNPC
 Tarefas
 
 | Tarefa | Parâmetros | Status |
-| Minerar | Alvo por tag (ex.: minérios), área | Planejada |
-| Coletar madeira | Tipo de madeira por tag, área | Planejada |
-| Patrulhar | Raio ao redor da base ou cama | Planejada |
-| Seguir como companion | Jogador alvo | Planejada |
+| Minerar | Alvo por apelido ou tag (ex.: "minerar carvão 16"), raio em volta da base | Implementada (Fase 3) |
+| Coletar madeira | Alvo por apelido ou tag (ex.: "coletar madeira"), raio em volta da base | Implementada (Fase 3) |
+| Patrulhar | Raio ao redor da base ou cama | Implementada (Fase 2) |
+| Seguir como companion | Jogador alvo | Implementada (Fase 2) |
 
 Regras de patrulha e seguir (decididas no início da Fase 2)
 
@@ -98,14 +98,29 @@ Regras de patrulha e seguir (decididas no início da Fase 2)
 | Mensagem ao desistir | Do JNPC para o jogador seguido: "estou voltando para casa" (ou "não posso ir para lá") | |
 | Voltar para casa | Anda visivelmente até não haver jogador por perto, some e "viaja" pela simulação preguiçosa (tempo = distância ÷ velocidade de caminhada); reaparece na base | Primeira peça da simulação preguiçosa, antecipada da Fase 4 |
 | Dono entra durante a viagem | Aparece na base | Evita posição calculada dentro de bloco ou lava |
-| Fome na Fase 2 | Congelada: o JNPC anda sem gastar comida | Consumo de comida na Fase 3 |
+| Fome na Fase 2 | Congelada: o JNPC anda sem gastar comida | Substituída pela fome real na Fase 3 |
 | Prioridade entre tarefas | Tarefa que não pode começar passa para a próxima linha; "seguir" só começa com o alvo online, na mesma dimensão e a até 48 blocos; tarefa abandonada não é tentada de novo até o dono relogar; sem tarefa sobrando, fica parado | Decidido durante a Fase 2 |
 | Patrulha com o JNPC longe da base | Em outra dimensão ou a mais de 64 blocos da base: viagem para casa; mais perto, anda até a área | Decidido durante a Fase 2; distância configurável |
 | Sumir na viagem para casa | "Por perto" = jogador real a até 48 blocos; se depois de 60 s ainda houver alguém perto, some assim mesmo | Decidido durante a Fase 2; valores configuráveis |
 | Conquistas (advancements) | O JNPC não ganha conquistas em nome do dono nem gera anúncio no chat | Decidido no fim da Fase 2; o progresso que o dono já tinha fica intacto |
-| Itens e XP do chão | O JNPC não pega itens, XP nem flechas do chão | Fase 2, para o dono voltar com inventário e XP idênticos; coleta pela bolsa de expedição na Fase 3 |
+| Itens e XP do chão | O JNPC não pega itens, XP nem flechas do chão | Fase 2, para o dono voltar com inventário e XP idênticos; desde a Fase 3, o que ele quebra vai direto para a bolsa de expedição |
 | Caça de animais | Animais selecionados | Proposto |
 | Plantação e colheita | Raio ao redor da base | Proposto |
+
+Regras de minerar e coletar (decididas na Fase 3)
+
+| Caso | Comportamento | Notas |
+| Formato no livro | "minerar <alvo> [raio]" e "coletar <alvo> [raio]" (inglês: mine, collect); as duas palavras fazem a mesma coisa | Raio padrão 16, máximo 32 (config) |
+| Alvo | Apelido de um arquivo de dados que liga palavra a tag ("carvão" = #c:ores/coal), ou tag direta ("#c:ores/iron") | Apelidos sem acento e sem diferença de maiúsculas; o host acrescenta apelidos por datapack (data/<namespace>/jnpc_targets/) |
+| Área | Cubo com o raio da tarefa em volta da base (também para cima e para baixo) | Só chunks já carregados |
+| Sem túneis | Só blocos com uma face aberta que o JNPC consiga ver de onde está, como um jogador | Ao quebrar um bloco, os vizinhos que ficam à mostra entram na lista |
+| Árvores | Só troncos ligados a folhas naturais (persistent=false); troncos de construção ficam | Sem replantar. Caules do Nether nunca contam como árvore natural |
+| Ferramenta | A mais rápida do inventário para o bloco; sem ferramenta adequada a tarefa não começa | Troncos e terra (e variantes) podem ser quebrados com a mão |
+| Durabilidade | Ferramenta com 10 ou menos de durabilidade não é usada | Configurável |
+| Segurança | Não quebra bloco encostado em lava | |
+| Quebra | Pelo caminho normal do jogador; drops pela loot table real (Fortuna e Toque Suave) | Proteção do spawn, claims e logs funcionam; bloco recusado não é tentado de novo na mesma tarefa |
+| Fim da tarefa | Sem nada ao alcance, sem ferramenta ou com a bolsa cheia sem baú: leva a bolsa ao Baú de Expedição (se houver) e passa para a próxima linha | Bolsa cheia com baú: guarda e continua a mesma tarefa |
+| Longe da base | Em outra dimensão ou a mais de 64 blocos: viagem para casa (igual à patrulha) | |
 
 Campos de cada tarefa
 
@@ -122,11 +137,14 @@ O tempo que o JNPC trabalha é limitado pelo gasto real de comida do inventário
 
 | Campo | Valor | Notas |
 | Limite de tempo | Gasto real de comida no inventário | Usa a mecânica de fome do jogo |
-| Custo por tarefa | A definir | Minerar e lutar gastam mais exaustão que patrulhar |
+| Custo por tarefa | Além dos gastos normais do jogo: minerar e coletar, 1 ponto de fome a cada 1,5 min; patrulhar, seguir e voltar para casa, 1 ponto a cada 4 min; parado, nada | Decidido na Fase 3; configurável |
 | Ordem de consumo | Da comida que enche menos a barra de fome para a que mais enche. | Ordem fixa, sem escolha do jogador |
-| Sem comida (opção A) | Patrulha os arredores da base em busca de comida (carnes que o jogador pode assar depois, ou itens de colheita) | Teto de duração: A definir |
-| Sem comida (opção B) | Desloga de vez do servidor | Remove o JNPC e salva o estado |
-| Escolha entre A e B | Opção A (patrulhar em busca de comida) | Opção B descartada por enquanto |
+| Quando come | Assim que a comida cabe inteira na barra (sem desperdício) | Decidido na Fase 3 |
+| Comidas excluídas | Tag de datapack (jnpc_inedible): maçã dourada, maçã dourada encantada, fruta do coro, carne podre, olho de aranha, baiacu, ensopado suspeito | Decidido na Fase 3 |
+| Piso da fome | "Sem comida" = nenhuma comida no inventário e fome ≤ 6; a fome nunca desce abaixo de 6 | Decidido na Fase 3; configurável |
+| Sem comida (opção A) | Patrulha os arredores da base por 10 min | Decidido na Fase 3; configurável. Procurar comida de verdade fica para depois |
+| Sem comida (opção B) | Depois da patrulha, fica 2 min parado e desloga de vez do servidor | Remove o JNPC e salva o estado; o dono volta onde o JNPC estava |
+| Escolha entre A e B | A e depois B (decidido na Fase 3) | Ao sair, o JNPC fala no chat (só para quem estiver online) uma frase dramática sobre a fome, sorteada de uma lista configurável |
 
 Risco e combate
 
@@ -171,6 +189,20 @@ O JNPC guarda o que coleta num Baú de Expedição escolhido pelo jogador e pode
 | Baú em outra dimensão | Simular a caminhada do jogador até o baú, caso haja acesso a portais; se não houver acesso ao baú em outra dimensão, é gerado um baú capaz de armazenar os itens da expedição ao lado do jogador quando o jogador real fizer login. |
 | Permissão de acesso | Só baús que o jogador já poderia abrir normalmente; checado na seleção e a cada depósito, com aviso no chat se for recusado |
 
+Regras da bolsa e do Baú de Expedição decididas na Fase 3
+
+| Caso | Comportamento | Notas |
+| Bolsa de expedição | Guardada no arquivo do jogador, junto com o inventário; 27 espaços | Configurável |
+| XP dos blocos | Guardado na bolsa e entregue ao dono no login | Não vai para o baú |
+| Entrega no login | Itens da bolsa vão para o inventário do dono; o que não couber vai para um baú de sobra | Sem lugar livre, a sobra cai aos pés do dono |
+| Baú de sobra | Gerado no bloco livre mais próximo, num raio de 5 blocos; só o dono abre na primeira vez, depois qualquer um; some (sem dropar o bloco) quando é fechado vazio; não pode ser quebrado | Nenhum item se perde |
+| Escolha do baú | Só o dono do livro escolhe; livro sem dono passa a ser de quem escolheu; o baú fica gravado no livro | Baú trancado é sempre recusado na escolha (a mão está com o livro) |
+| Armazenamentos aceitos | Qualquer um que a API de inventário da Fabric reconhece (baú, barril, baús de outros mods) | Armazenamento de outro mod sem tela conta como recusado |
+| Quando deposita | Quando a bolsa enche (depois continua a mesma tarefa) e ao terminar cada minerar/coletar | |
+| Depósito | O JNPC anda até o baú e o abre como um jogador (tranca e claims valem) | Na Fase 3, só a pé, na mesma dimensão e a até 64 blocos |
+| Baú cheio, destruído, recusado ou inalcançável | O JNPC passa para a próxima tarefa; o que não coube fica na bolsa | O dono recebe um aviso no chat no próximo login (no máximo 10 avisos guardados) |
+| Baú duplo construído pelo JNPC | Fica para a Fase 5 | |
+
 Anti-farm
 
 A progressão offline é a recompensa do mod; os mecanismos abaixo só impedem exploração sem limites.
@@ -192,12 +224,13 @@ Compatibilidade com outros mods
 O mod é orientado a dados, sem listar blocos ou itens específicos no código, para funcionar com blocos, minérios e madeiras de outros mods.
 
 | Mecanismo | Como funciona | Status |
-| Tags em vez de IDs | Tarefas usam tags (ex.: minérios, troncos); mods que seguem a convenção entram sozinhos | Planejado |
-| Loot tables reais | Ao quebrar um bloco, usa a loot table dele com a ferramenta carregada; Fortuna e Toque Suave funcionam | Planejado |
-| Nível de ferramenta | Usa as tags de mineração e de ferramenta necessária | Planejado |
+| Tags em vez de IDs | Tarefas usam tags (ex.: minérios, troncos); mods que seguem a convenção entram sozinhos | Implementado (Fase 3) |
+| Loot tables reais | Ao quebrar um bloco, usa a loot table dele com a ferramenta carregada; Fortuna e Toque Suave funcionam | Implementado (Fase 3) |
+| Nível de ferramenta | Usa as tags de mineração e de ferramenta necessária | Implementado (Fase 3) |
 | Lista de bloqueio configurável | Datapack ou config; por padrão exclui blocos com BlockEntity e blocos especiais | Planejado |
-| Proteção de terreno | Jogador falso quebra blocos pelo caminho normal; mods de claim e log funcionam | Planejado |
-| Armazenamento | API de inventário do loader, não checagem de tipo de baú | Planejado |
+| Proteção de terreno | Jogador falso quebra blocos pelo caminho normal; mods de claim e log funcionam | Implementado (Fase 3); teste com mods de claim pendente |
+| Armazenamento | API de inventário do loader, não checagem de tipo de baú | Implementado (Fase 3) |
+| Mods que derrubam a árvore inteira (tipo Tree Capitator) | O JNPC confere o bloco de novo antes de quebrar e antes de contar como quebrado | Implementado (Fase 3); teste com esses mods pendente |
 | Mods com mineração própria | Ajuste caso a caso | A definir |
 
 Eventos aleatórios
@@ -254,7 +287,7 @@ O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só d
 | Fase | Objetivo | Entregas | Status |
 | 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída (2026-12-04) |
 | 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar e seguir | Concluída (2026-12-04) |
-| 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome | Não iniciada |
+| 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome | Concluída (2026-12-04) |
 | 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte | Não iniciada |
 | 5. Equilíbrio | Anti-farm e compatibilidade | Rendimento decrescente, desgaste, lista de bloqueio, testes com outros mods | Não iniciada |
 | 6. Eventos | Vida ao mundo | Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição | Não iniciada |

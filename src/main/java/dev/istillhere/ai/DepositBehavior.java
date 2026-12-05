@@ -67,6 +67,12 @@ public class DepositBehavior implements JnpcBehavior {
 		this.failIndex = failIndex;
 	}
 
+	/**
+	 * Um tick do depósito (chamado pelo cérebro a cada tick): confere dimensão e distância, anda até
+	 * o baú e, ao alcance do braço, guarda a bolsa.
+	 *
+	 * @param brain o cérebro
+	 */
 	@Override
 	public void tick(JnpcBrain brain) {
 		JnpcPlayer jnpc = brain.jnpc();
@@ -139,6 +145,7 @@ public class DepositBehavior implements JnpcBehavior {
 		brain.resumeAt(this.failIndex);
 	}
 
+	/** @return o estado em palavras, para o /istillhere list */
 	@Override
 	public String describe() {
 		return "levando a bolsa ao Baú de Expedição (" + this.chest.pos().toShortString() + ")";

@@ -392,7 +392,10 @@ public final class IStillHereCommand {
 				String state = brain != null
 						? brain.describe() + ", fome " + jnpc.getFoodData().getFoodLevel() + "/" + FoodConstants.MAX_FOOD
 						: "parado (sem tarefas)";
-				where = jnpc.blockPosition().toShortString() + " em " + jnpc.level().dimension().identifier() + ", " + state;
+				// Bolsa: espaços usados e total de itens (Fase 3); o detalhe item a item está em "debug bag".
+				ExpeditionBag bag = ExpeditionBag.of(jnpc);
+				String bagText = ", bolsa " + bag.items().size() + "/" + IStillHereConfig.get().bagSlots + " (" + bag.totalItems() + " itens)";
+				where = jnpc.blockPosition().toShortString() + " em " + jnpc.level().dimension().identifier() + ", " + state + bagText;
 			} else if (record.isTraveling()) {
 				long seconds = Math.max(0L, (record.arrivalAtMillis() - now) / 1000L);
 				where = "viajando para casa, chega em " + seconds + " s";

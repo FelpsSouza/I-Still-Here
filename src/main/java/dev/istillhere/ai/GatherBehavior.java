@@ -180,6 +180,12 @@ public class GatherBehavior implements JnpcBehavior {
 		return new GatherBehavior(task);
 	}
 
+	/**
+	 * Um tick da tarefa (chamado pelo cérebro a cada tick): confere a distância da base e roda a
+	 * fase atual (escolhendo, andando ou quebrando).
+	 *
+	 * @param brain o cérebro
+	 */
 	@Override
 	public void tick(JnpcBrain brain) {
 		// Longe demais ou em outra dimensão: viagem para casa, continuando esta mesma tarefa depois.
@@ -656,11 +662,13 @@ public class GatherBehavior implements JnpcBehavior {
 	// Informações
 	// ------------------------------------------------------------------------------------------
 
+	/** @return {@link Workload#WORK}: minerar e coletar gastam mais fome */
 	@Override
 	public Workload workload() {
 		return Workload.WORK; // minerar e coletar cansam mais (ver JnpcHunger)
 	}
 
+	/** @return ex.: "minerando carvão (raio 16, 5 blocos)", para o /istillhere list */
 	@Override
 	public String describe() {
 		String doing = switch (this.task.verb()) {

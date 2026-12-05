@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapas 1 a 5 (fome real, bolsa de expedição, quebrar blocos, minerar e coletar, Baú de Expedição) concluídas e testadas; próximo passo é a etapa 6 (fechamento da fase). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas. Próximo passo: **Fase 4 (Longe)**, começando pela investigação e por um plano curto, como nas fases anteriores. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -16,6 +16,31 @@ Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapas 1 a 5
 | Crash (processo morto) com JNPC ativo | Teste automatizado |
 | `/istillhere list` e `/istillhere clear <jogador>` | Teste automatizado |
 | Visual (skin, equipamento, fora do TAB), dois JNPCs e entra-e-sai rápido | Testes manuais do usuário |
+
+---
+
+## Fase 3: concluída (2026-12-04)
+
+Todas as 6 etapas feitas, uma por commit, cada uma testada com servidor + cliente (resultados abaixo, no plano). As decisões novas que surgiram durante a fase foram confirmadas pelo usuário e já estão no `DESIGN.md`. O `GUIA_DO_CODIGO.md` descreve os arquivos e os fluxos novos.
+
+### Pendências para a Fase 4 (marcadas com `TODO(fase4)` no código)
+
+- Baú de Expedição em outra dimensão ou a mais de `homeWalkDistance` blocos: hoje conta como falha de depósito. O `DESIGN.md` pede simular a caminhada, forçar o chunk e gerar um baú no login.
+- Minerar e coletar só existem "ao vivo" (perto). A simulação longe, e como aplicar no mundo os blocos minerados, continua uma questão em aberto.
+- O relógio do "sem comida" não é salvo; num reinício ele recomeça do zero.
+
+### Limitações conhecidas (aceitas na Fase 3)
+
+- Caules do Nether nunca contam como árvore natural (as "folhas" do Nether não têm a marca `persistent`).
+- Armazenamento de outro mod sem tela conta como depósito recusado.
+- Uma tarefa de minerar/coletar que recomeça depois de um depósito esquece os blocos recusados e zera o contador do `/istillhere list`.
+- Depois de cortar uma árvore alta, o JNPC pode ficar em cima das folhas.
+
+### Testes manuais que ficaram com o usuário
+
+- Shift + botão direito com o livro: baú, barril, baú trancado, livro sem dono, livro de outro jogador, bloco que não guarda itens.
+- Proteção do spawn com um jogador que não é OP; mods de claim; mods tipo Tree Capitator.
+- Outro jogador tentando abrir o baú de sobra antes do dono, e tentando quebrá-lo.
 
 ---
 

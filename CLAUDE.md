@@ -41,8 +41,8 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 1. MVP: JNPC aparece no logout e some no login (**concluída**, 2026-12-04)
 2. Livro To Do List: tarefas por texto, patrulhar e seguir (**concluída**, 2026-12-04)
-3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (**fase atual**; decisões e plano aprovados em `PROXIMOS_PASSOS.md`, começar pela etapa 1)
-4. Longe: simulação preguiçosa, risco, combate esperado, morte
+3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (**concluída**, 2026-12-04)
+4. Longe: simulação preguiçosa, risco, combate esperado, morte (**próxima fase**; pendências em `PROXIMOS_PASSOS.md`)
 5. Equilíbrio: anti-farm e compatibilidade com outros mods
 6. Eventos: Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição
 7. Cliente: GUIs e materiais personalizados
