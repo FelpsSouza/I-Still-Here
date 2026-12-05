@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapas 1 a 4 (fome real, bolsa de expedição, quebrar blocos, minerar e coletar) concluídas e testadas; próximo passo é a etapa 5 (Baú de Expedição). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapas 1 a 5 (fome real, bolsa de expedição, quebrar blocos, minerar e coletar, Baú de Expedição) concluídas e testadas; próximo passo é a etapa 6 (fechamento da fase). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -119,6 +119,21 @@ Decisões tomadas pelo Claude nesta etapa (confirmar com o usuário):
 - Troncos do Nether (caules) nunca contam como árvore natural: as "folhas" do Nether (blocos de verruga) não têm a marca `persistent`.
 
 **Teste manual do usuário:** mods tipo Tree Capitator e mods de claim com `coletar madeira`; o JNPC às vezes fica em cima das folhas de uma árvore alta depois de cortar o tronco (anda por cima delas como um jogador).
+
+**Etapa 5 concluída (commit 69ff1eb).** Testado com servidor + cliente, com `bagSlots` reduzido a 2 só no teste (o baú gravado no livro por comando, porque o clique com Shift precisa de alguém jogando):
+- `minerar minerios 8` com 5 minérios diferentes e um barril como Baú de Expedição: a bolsa encheu duas vezes no meio; nas duas o JNPC guardou tudo no barril e voltou à mesma tarefa; no fim guardou o resto. O barril ficou com os 5 tipos de item; o XP continuou na bolsa.
+- Falhas, cada uma com o aviso certo no log: `debug depositfail` (falha forçada), baú trancado (componente `lock`), baú destruído e baú cheio (128 itens ficaram na bolsa). Em todas a bolsa ficou intacta.
+- No login seguinte, a Alice recebeu no chat os 4 avisos ("Seu personagem não conseguiu guardar a bolsa no Baú de Expedição...") e a bolsa (128 itens e 53 de XP).
+
+Decisões tomadas pelo Claude nesta etapa (confirmar com o usuário):
+- O JNPC leva a bolsa ao baú quando ela **enche** (depois volta à mesma tarefa) e **ao terminar** cada minerar/coletar (depois, a linha seguinte).
+- Nesta fase ele só vai a pé até um baú na mesma dimensão e a até `homeWalkDistance` blocos; mais longe ou em outra dimensão conta como falha (TODO fase 4).
+- Avisos no login valem para todas as falhas (cheio, destruído, recusado, inalcançável), não só para a recusa. Guardados no `.dat` do jogador (no máximo 10).
+- O XP não vai para o baú: fica na bolsa até o login.
+- Armazenamento de outro mod **sem tela** conta como recusado (a tela aberta é a prova de permissão).
+- Na escolha, um baú trancado é sempre recusado, mesmo que o jogador tenha a chave (a mão está com o livro; o JNPC também não teria a chave).
+
+**Teste manual do usuário:** Shift + botão direito com o livro num baú, num barril e num baú trancado; livro sem dono (passa a ser de quem escolheu); livro de outro jogador (recusado); clique com o livro num bloco que não guarda itens (só uma dica na barra); mods de claim.
 
 1. **Fome real:** `FoodData` normal, custo por tarefa, ordem de consumo, tag de exclusão, piso de 6, patrulha sem comida (10 min) → parado 2 min → sai de vez com mensagem dramática; config comentada.
 2. **Bolsa de expedição:** attachment no `.dat`, mixins de captura de drops e XP, entrega no login com baú de sobra.
