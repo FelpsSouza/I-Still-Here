@@ -46,22 +46,28 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 ## Regras de design já decididas (resumo; detalhes no DESIGN.md)
 
-- **Duração:** limitada pela comida do inventário (consumo da que enche menos para a que mais enche). Sem comida: patrulha os arredores da base em busca de comida.
+- **Duração:** limitada pela comida do inventário (consumo da que enche menos para a que mais enche). Sem comida: patrulha os arredores da base por 10 min, fica 2 min parado e desloga de vez. Na patrulha ativa o JNPC já busca comida para o dono, mas isso não prolonga o tempo offline.
 - **Risco:** armadura + DPS do jogador contra o perigo da área. Punição de 60% a 80% da bolsa (30% a 80% com keepInventory; 100% e gera lápide se houver mod de lápide). Prioridade: mod de lápide > keepInventory > valor padrão.
 - **Morte do JNPC:** primeiro calcula os gastos; ao jogador entrar no servidor, é eliminado seguindo as regras padrão do jogo, sem soltar de novo o que o JNPC já perdeu.
 - **Baús:** 1 Baú de Expedição + 1 baú duplo que o JNPC pode construir.
 - **Anti-farm:** -15% de desempenho a cada 3 h, eficiência de 70% + qualidade dos itens, desgaste 15% maior, 24 h ou mais de inatividade encerra as tarefas, limite de JNPCs definido pelo host.
 - **Eventos:** raros, com cooldown. O primeiro é o Pedido de Socorro (só ao vivo, onde o JNPC já estaria).
+- **Seguir:** `seguir <jogador>`. O JNPC defende o alvo (ataca mobs hostis que o machucam, sem copiar a IA do lobo), joga poções de arremesso benéficas e se afasta com vida baixa. Sem modo pacífico por enquanto.
+- **Patrulha:** `patrulhar [raio] [pacifico ou ativo]`; sem a palavra de modo, vale o padrão da config (inicial: pacífico). Pacífica só ataca em autodefesa e pode colher e replantar. Ativa também caça animais fora de cercados e combate invasores, com ordem de prioridade (mais urgência para comida quando faminto).
+- **Pillagers:** o JNPC foge deles (bruxa fora da lista) e só se defende se encurralado. Mau Presságio que o dono já tinha continua correndo no JNPC até acabar; enquanto durar, o JNPC evita áreas de vila (sem raid offline).
+- **Dano até a Fase 4:** o JNPC leva dano normal; um golpe que o mataria é anulado e ele faz a viagem para casa.
+- **Configuração:** os valores dessas regras ficam no arquivo de config e podem ser ajustados por operadores com `/istillhere <área> <chave> [valor]` (áreas: `follow`, `potions`, `patrol`, `raids`, `hunger`). `list` e `clear` são palavras reservadas do comando.
+- **Mochilas de outros mods:** fora do escopo por enquanto (Fase 5).
 
 ## Fases
 
 As Fases 1 a 3 foram concluídas em Fabric 1.21.11 (2026-12-04, tag `v0.3.0-mc1.21.11`) e estão sendo **refeitas em NeoForge 26.1.2**, com os mesmos critérios de aceite (registrados em `PROXIMOS_PASSOS.md`).
 
 1. MVP: JNPC aparece no logout e some no login (**concluída em NeoForge em 2026-12-05**, branch `neoforge`)
-2. Livro To Do List: tarefas por texto, patrulhar e seguir (**próxima fase, a refazer em NeoForge**)
-3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (a refazer em NeoForge)
-4. Longe: simulação preguiçosa, risco, combate esperado, morte (pendências em `PROXIMOS_PASSOS.md`)
-5. Equilíbrio: anti-farm e compatibilidade com outros mods (com foco nos mods do All The Mods)
+2. Livro To Do List: tarefas por texto, patrulhar (modos pacífico e ativo) e seguir (defesa do alvo e poções), fuga de pillagers (**próxima fase, a refazer em NeoForge**)
+3. Coleta: minerar e coletar por tag, Baú de Expedição, fome, colheita, replantio e caça na patrulha ativa (a refazer em NeoForge)
+4. Longe: simulação preguiçosa, risco, combate esperado, morte, defesa e invasores por valor esperado (pendências em `PROXIMOS_PASSOS.md`)
+5. Equilíbrio: anti-farm, configuração completa por área e compatibilidade com outros mods, inclusive mochilas (com foco nos mods do All The Mods)
 6. Eventos: Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição
 7. Cliente: GUIs e materiais personalizados
 
@@ -102,3 +108,5 @@ O usuário vai estudar o código e alterá-lo sem depender de IA. Por isso, **to
 - Como aplicar no mundo os blocos minerados durante a simulação longe.
 - Tabela de mobs prováveis por bioma e teto de sucesso do Pedido de Socorro.
 - Vários JNPCs ao mesmo tempo: impacto no servidor.
+- Mochilas de outros mods: como tratar (adiado para a Fase 5).
+- Revisar o modo pacífico do seguir (removido por enquanto).
