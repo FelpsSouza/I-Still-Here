@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapas 1 (fome real), 2 (bolsa de expedição) e 3 (quebrar blocos) concluídas e testadas; próximo passo é a etapa 4 (tarefas minerar e coletar). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapas 1 a 4 (fome real, bolsa de expedição, quebrar blocos, minerar e coletar) concluídas e testadas; próximo passo é a etapa 5 (Baú de Expedição). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -103,6 +103,22 @@ Observação: o relógio do "sem comida" não é salvo; num reinício ele recome
 
 **Etapa 3 concluída (commit c14e7f0).** Testado com `debug break` num JNPC: minério de carvão com picareta Fortuna III deu 2 carvões e 2 de XP direto na bolsa (confirma a captura do mixin da etapa 2); tronco de carvalho e terra quebrados com a mão (sem machado); pedra deu pedregulho; com machado de ferro no inventário, o JNPC escolheu o machado para o tronco (quebra mais rápida, durabilidade gasta 1). Picareta com 10 de durabilidade restante foi recusada; com 11, quebrou e parou em 10. Em modo aventura a quebra foi recusada e o bloco ficou intacto (mesmo caminho que bloqueia claims e proteção de spawn).
 **Teste manual do usuário:** proteção de spawn com um jogador que não é op (ops ignoram a proteção).
+
+**Etapa 4 concluída (commit 50dda34).** Testado com servidor + cliente num campo de teste (base da Alice movida para 180 63 -120):
+- `minerar carvao 16`: quebrou os 2 carvões expostos (2 carvões na bolsa); o carvão enterrado e o carvão encostado em lava ficaram intactos; sem mais nada ao alcance, passou para a linha seguinte.
+- `coletar madeira 16`: cortou a árvore natural (carvalho de `place feature`) e um pinheiro natural do mundo (27 troncos, todos na bolsa); a "árvore" de troncos com folhas `persistent=true` ficou de pé. Machado e picareta gastaram durabilidade de verdade.
+- Livro com `minerar xyz`, `minerar #c:ore/iron` (tag inexistente), `minerar pedra 99` e `coletar terra 2`: as duas primeiras foram descartadas, o raio 99 virou 32; sem picareta, `minerar pedra` não começou e o JNPC passou para `coletar terra`.
+- Em modo aventura, `coletar terra 2` não quebrou nada e terminou sozinha.
+- Em sobrevivência, `coletar terra 2` quebrou com a mão; servidor desligado no meio (24 terras) e religado: a tarefa continuou e terminou com exatamente 25 terras na bolsa para os 25 blocos do campo (nada duplicado nem perdido).
+
+Decisões tomadas pelo Claude nesta etapa (confirmar com o usuário):
+- Minerar e coletar **terminam sozinhas** quando não há mais nada ao alcance, quando a bolsa enche (até a etapa 5) ou quando acabam as ferramentas; o JNPC passa para a linha seguinte.
+- A área é um **cubo** com o raio da tarefa em volta da base (também para cima e para baixo). Config nova: `defaultGatherRadius` 16 e `maxGatherRadius` 32.
+- Bloco "alcançável" = tem uma face aberta (sem colisão e sem líquido) e o JNPC o vê dali (raycast), como um jogador. Blocos encostados em lava são ignorados.
+- Apelidos sem acento e sem diferença de maiúsculas (`carvao` = `Carvão`); arquivo em `data/<namespace>/jnpc_targets/*.json` (o host acrescenta apelidos por datapack).
+- Troncos do Nether (caules) nunca contam como árvore natural: as "folhas" do Nether (blocos de verruga) não têm a marca `persistent`.
+
+**Teste manual do usuário:** mods tipo Tree Capitator e mods de claim com `coletar madeira`; o JNPC às vezes fica em cima das folhas de uma árvore alta depois de cortar o tronco (anda por cima delas como um jogador).
 
 1. **Fome real:** `FoodData` normal, custo por tarefa, ordem de consumo, tag de exclusão, piso de 6, patrulha sem comida (10 min) → parado 2 min → sai de vez com mensagem dramática; config comentada.
 2. **Bolsa de expedição:** attachment no `.dat`, mixins de captura de drops e XP, entrega no login com baú de sobra.
