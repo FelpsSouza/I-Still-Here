@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapa 1 (fome real) concluída e testada; próximo passo é a etapa 2 (bolsa de expedição). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fases 1 e 2 concluídas. Fase 3 (coleta): etapas 1 (fome real) e 2 (bolsa de expedição) concluídas e testadas; próximo passo é a etapa 3 (quebrar blocos). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -97,6 +97,9 @@ Decisões respondidas pelo usuário no formulário `Fase3_Questoes.docx` e confi
 
 **Etapa 1 concluída (commit 5cdc04c).** Testado com servidor + cliente: come o pão antes do bife e pula maçã dourada e carne podre; fome 6 sem comida → "sem comida"; com `debug speed 120` patrulhou 5 s, parou 1 s, falou no chat e saiu; no login a Alice tinha fome 6, maçã dourada e carne podre; com o efeito Fome no máximo, a saturação foi a 0 e a fome ficou em 6 (piso). Config regravada com comentários e lida de novo sem erro. O ritmo natural (4 min por ponto) não foi cronometrado em tempo real.
 Observação: o relógio do "sem comida" não é salvo; num reinício ele recomeça do zero.
+
+**Etapa 2 concluída (commit f7bd56c).** Testado com servidor + cliente: `debug overflow` num jogador real criou o baú de sobra com 27 pilhas; ao esvaziar, o baú sumiu sozinho (virou ar) e saiu da lista. Bolsa do JNPC cheia (27 pilhas, 1728 itens, 50 de XP) sobreviveu a um desligamento e reinício; no login, com o inventário cheio, as 27 pilhas foram para um baú de sobra e o XP subiu de nível 8 para 10.
+**Ainda não testado:** a captura dos drops pelo mixin (depende da quebra de blocos, etapa 3). **Teste manual do usuário:** outro jogador tentando abrir o baú de sobra antes do dono (deve ser recusado) e qualquer jogador tentando quebrá-lo (deve ser impedido).
 
 1. **Fome real:** `FoodData` normal, custo por tarefa, ordem de consumo, tag de exclusão, piso de 6, patrulha sem comida (10 min) → parado 2 min → sai de vez com mensagem dramática; config comentada.
 2. **Bolsa de expedição:** attachment no `.dat`, mixins de captura de drops e XP, entrega no login com baú de sobra.
