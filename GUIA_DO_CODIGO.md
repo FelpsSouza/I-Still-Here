@@ -44,6 +44,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/tags/item/animal_meat.json` | Tag "carne de animal": junta as tags `c:foods/raw_meat` e `c:foods/cooked_meat` (carnes de outros mods entram sozinhas). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_flee_from.json` | Tag dos mobs dos quais o JNPC foge: `#minecraft:illager` + ravager (a bruxa fica fora). O host muda por datapack. |
 | `resources/data/i_still_here/tags/potion/jnpc_blocked.json` | Tag das poções que o JNPC nunca joga (vazia por padrão). O host acrescenta por datapack. |
+| `resources/data/i_still_here/tags/block/jnpc_chest_refused.json` | Tag dos blocos com inventário que **não** servem de Baú de Expedição (fornalhas, funil, suporte de poções, ejetor, compostor, estantes...). O host muda por datapack. |
 
 ### `src/main/java/dev/istillhere`
 
@@ -84,6 +85,9 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `mixin/PlayerTouchMixin.java` | O JNPC não pega itens, XP, flechas nem tridentes do chão. |
 | `jnpc/JnpcXpOrbs.java` | As orbes de XP ignoram o JNPC e vão para um jogador real próximo (senão ficariam girando em volta dele). |
 | `mixin/PlayerAdvancementsMixin.java` | O JNPC não ganha conquistas em nome do dono. |
+| `bag/ExpeditionChest.java` | **Baú de Expedição** (Fase 3): escolha com Shift + botão direito segurando o livro e o depósito da bolsa pelo JNPC (abre o baú como um jogador e passa os itens numa transação). |
+| `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia (ou passa para a próxima linha, se falhar). |
+| `bag/OwnerNotices.java` | Avisos que o JNPC deixa para o dono ler no próximo login (no máximo 10), guardados num attachment do `.dat`. |
 
 ---
 
@@ -200,6 +204,28 @@ A ordem das linhas do livro é a prioridade. Uma tarefa que não pode começar a
 Tarefa abandonada (ex.: o alvo foi para o End) não volta até o dono relogar: o JNPC volta para casa e segue para a linha de baixo.
 O número da linha atual fica na ficha (`JnpcRecord.taskIndex`), então um reinício retoma a mesma tarefa.
 
+### Baú de Expedição (Fase 3)
+
+```
+Escolha: jogador real, Shift + botão direito num bloco segurando o To Do List
+  ExpeditionChest.onRightClickBlock  (prioridade BAIXA: os claims cancelam antes, e evento cancelado não chega aqui)
+    ├─ cliente: só cancela o clique (a tela do livro não abre); quem decide é o servidor
+    ├─ storageProblem: tem a capability de itens? não está na tag jnpc_chest_refused? não é baú de sobra?
+    ├─ dono do livro (livro sem dono passa a ser de quem clicou)
+    ├─ accessProblem: área protegida (mayInteract) e tranca (canOpen)
+    └─ grava dimensão e posição no custom_data do livro (mesmo baú de novo = desmarca)
+
+Depósito: GatherBehavior com a bolsa cheia (ou ao terminar) → JnpcBrain.depositThen
+    ├─ bolsa sem itens → segue direto; sem baú no livro → próxima linha (bolsa cheia: aviso ao dono)
+    └─ DepositBehavior: mesma dimensão? até gather.chest_max_distance? anda até o alcance do braço
+          ExpeditionChest.deposit: abre o baú com gameMode.useItemOn (claims, tranca)
+            → tela abriu? → Transaction: insertStacking de cada pilha → commit → troca a bolsa → fecha o baú
+          deu certo → volta ao MESMO comportamento (continua de onde parou) ou à linha seguinte
+          falhou (cheio, destruído, recusado, longe) → OwnerNotices.add + próxima linha
+Login do dono: BagDelivery mostra os avisos (amarelo) e depois entrega a bolsa
+Reinício no meio do caminho: resumeAt vê "minerar/coletar com a bolsa cheia" e deposita antes de começar
+```
+
 ### Seguir e portais
 
 1. O alvo atravessa um portal: o NeoForge dispara `PlayerChangedDimensionEvent` → `JnpcManager.onPlayerChangedDimension` avisa o cérebro de cada JNPC.
@@ -249,6 +275,9 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Quem o JNPC pode atacar | `CombatTargets` |
 | De quem o JNPC foge | datapack: `data/i_still_here/tags/entity_type/jnpc_flee_from.json` |
 | Poções que o JNPC nunca joga | datapack: `data/i_still_here/tags/potion/jnpc_blocked.json` |
+| Blocos recusados como Baú de Expedição | datapack: `data/i_still_here/tags/block/jnpc_chest_refused.json` |
+| Distância máxima até o Baú de Expedição | config `gather.chest_max_distance` (padrão 64) |
+| Quantos avisos guardar para o dono | `OwnerNotices.MAX_NOTICES` (10, decidido no `DESIGN.md`) |
 | Ingredientes do livro To Do List | `data/i_still_here/recipe/to_do_list.json` e a tag `item/animal_meat.json` |
 | Palavras do livro (patrulhar, seguir...) | `TaskParser` |
 | Falas do JNPC ao desistir do "seguir" | `FollowBehavior.CANNOT_GO_MESSAGE` e `GOING_HOME_MESSAGE` |
@@ -338,6 +367,8 @@ Comandos de teste do mod: `/istillhere debug walk <jogador> <x y z>` (anda até 
 | **OP / nível de permissão** | Operador do servidor. Os comandos do mod exigem o nível padrão de OP. |
 | **Config do NeoForge (`ModConfigSpec`)** | Arquivo `.toml` comentado que o NeoForge cria e relê sozinho quando é editado. "SERVER" = vale para o servidor; uma cópia em `world/serverconfig/` vale só para aquele mundo. |
 | **Attachment** | Dado extra que um mod "pendura" numa entidade (aqui, no jogador) e que é salvo junto com ela. |
+| **Capability** | "Serviço" que um bloco, entidade ou item oferece a outros mods por um nome comum. `Capabilities.Item.BLOCK` é o inventário de itens de um bloco: baús de qualquer mod respondem do mesmo jeito. |
+| **Transação** | Grupo de mudanças num inventário que só valem no `commit()`; sem ele, tudo é desfeito (tudo ou nada). Evita duplicar ou perder itens. |
 | **Tag** | Lista com nome, definida em arquivos de dados (datapack): `#minecraft:illager` junta todos os illagers. Usar tags em vez de IDs fixos deixa o host e outros mods mudarem as listas. |
 | **Datapack** | Pasta de arquivos de dados (receitas, tags, loot tables) que o host pode trocar sem mexer no código. |
 | **Componente de dados** | Informação guardada num item (nome, dono, efeitos de poção...). Ex.: `custom_data`, `potion_contents`, `blocks_attacks` (escudo). |

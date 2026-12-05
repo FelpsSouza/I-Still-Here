@@ -5,8 +5,9 @@
  *  - os itens da bolsa vão para o inventário do dono;
  *  - o que não couber vai para o baú de sobra (OverflowChests), perto dele;
  *  - o XP guardado é somado ao XP do dono;
- *  - a bolsa fica vazia (o attachment é apagado).
- *  TODO(fase3): na etapa 5, os avisos que o JNPC deixou (ex.: depósito recusado) aparecem aqui.
+ *  - a bolsa fica vazia (o attachment é apagado);
+ *  - antes da bolsa, os avisos que o JNPC deixou (OwnerNotices: baú cheio, recusado, sem baú...)
+ *    aparecem no chat e são apagados, mesmo que a bolsa esteja vazia.
  *
  * POR QUE NO LOGIN E NÃO NA SAÍDA DO JNPC: quando o JNPC sai, o .dat é gravado com a bolsa dentro.
  * O jogador real lê esse mesmo .dat ao entrar, então a bolsa chega até ele sem cópia nenhuma. Só aí
@@ -16,7 +17,7 @@
  * são gravados juntos na gravação automática do servidor, então não forçamos gravação aqui.
  *
  * CONEXÕES: ligado ao PlayerLoggedInEvent em IStillHere (só age em jogadores reais); usa
- * ExpeditionBag e OverflowChests.
+ * OwnerNotices, ExpeditionBag e OverflowChests.
  */
 package dev.istillhere.bag;
 
@@ -35,6 +36,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
  */
 public final class BagDelivery {
 
+	/** Cor amarela (formato 0xRRGGBB) dos avisos do JNPC no chat, para não se perderem entre as mensagens. */
+	private static final int NOTICE_COLOR = 0xFFFF55;
+
 	/** Construtor privado: a classe só tem métodos estáticos. */
 	private BagDelivery() {
 	}
@@ -47,7 +51,19 @@ public final class BagDelivery {
 	 */
 	public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
 		if (event.getEntity() instanceof ServerPlayer player && !(player instanceof JnpcPlayer)) {
+			showNotices(player);
 			deliver(player);
+		}
+	}
+
+	/**
+	 * Mostra no chat os avisos que o JNPC deixou e os apaga.
+	 *
+	 * @param player o jogador real que entrou
+	 */
+	public static void showNotices(ServerPlayer player) {
+		for (String notice : OwnerNotices.takeAll(player)) {
+			player.sendSystemMessage(Component.literal(notice).withStyle(style -> style.withColor(NOTICE_COLOR)));
 		}
 	}
 

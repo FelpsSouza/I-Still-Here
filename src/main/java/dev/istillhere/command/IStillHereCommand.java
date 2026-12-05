@@ -8,7 +8,8 @@
  *   /istillhere debug hunger <jogador> <0-20> -> muda a fome do JNPC (testar comer e "sem comida")
  *   /istillhere debug speed <jogador> <fator> -> acelera o gasto de fome e o relógio do "sem comida"
  *   /istillhere debug starve <jogador>  -> o JNPC entra no "sem comida" agora
- *   /istillhere debug bag <jogador>     -> mostra a bolsa de expedição do JNPC
+ *   /istillhere debug bag <jogador>     -> mostra a bolsa de expedição, o Baú de Expedição e os avisos do JNPC
+ *   /istillhere debug depositfail <jogador> -> o próximo depósito do JNPC no baú falha de propósito
  *   /istillhere debug fillbag <jogador> -> enche a bolsa do JNPC com pedregulho e 50 de XP (teste)
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
@@ -35,6 +36,7 @@ import dev.istillhere.ai.JnpcBrain;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.bag.ExpeditionChest;
 import dev.istillhere.bag.OverflowChests;
+import dev.istillhere.data.ModAttachments;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.JnpcRecord;
@@ -140,6 +142,9 @@ public final class IStillHereCommand {
 				.then(Commands.literal("bag")
 						.then(jnpcArgument()
 								.executes(IStillHereCommand::debugBag)))
+				.then(Commands.literal("depositfail")
+						.then(jnpcArgument()
+								.executes(IStillHereCommand::debugDepositFail)))
 				.then(Commands.literal("fillbag")
 						.then(jnpcArgument()
 								.executes(IStillHereCommand::debugFillBag)))
@@ -291,7 +296,35 @@ public final class IStillHereCommand {
 		for (ItemStack stack : bag.items()) {
 			source.sendSuccess(() -> Component.literal("- " + stack.getCount() + "x " + stack.getHoverName().getString()), false);
 		}
+		String chest = ToDoListBook.findExpeditionChest(found.get())
+				.map(pos -> pos.pos().toShortString() + " (" + pos.dimension().identifier() + ")")
+				.orElse("nenhum");
+		source.sendSuccess(() -> Component.literal("Baú de Expedição: " + chest), false);
+		List<String> notices = found.get().getData(ModAttachments.OWNER_NOTICES.get());
+		source.sendSuccess(() -> Component.literal("Avisos guardados para o dono: " + notices.size()), false);
+		for (String notice : notices) {
+			source.sendSuccess(() -> Component.literal("- " + notice), false);
+		}
 		return bag.items().size();
+	}
+
+	/**
+	 * Executa /istillhere debug depositfail &lt;jogador&gt;: o próximo depósito do JNPC no Baú de
+	 * Expedição falha de propósito (uma vez), para testar o aviso ao dono e a troca de tarefa sem
+	 * precisar trancar ou quebrar o baú.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se o JNPC existe, 0 se não
+	 */
+	private static int debugDepositFail(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty() || found.get().brain() == null) {
+			return 0;
+		}
+		found.get().brain().debugFailNextDeposit();
+		source.sendSuccess(() -> Component.literal("O próximo depósito do JNPC de " + found.get().getPlainTextName() + " vai falhar."), true);
+		return 1;
 	}
 
 	/**

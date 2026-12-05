@@ -20,18 +20,27 @@
  * pouco a cada tick, depois do comportamento. Quando o combate, a fuga ou uma troca de tarefa
  * assumem, a quebra em andamento é cancelada (como um jogador que solta o botão do mouse).
  *
+ * BAÚ DE EXPEDIÇÃO (Fase 3): com a bolsa cheia ou ao terminar um minerar/coletar, o comportamento
+ * pede depositThen; o cérebro troca para o DepositBehavior, que leva a bolsa ao baú e depois devolve
+ * o controle (ao mesmo comportamento, que continua de onde parou, ou a uma linha do livro).
+ *
  * CONEXÕES: criado pelo JnpcManager quando o JNPC nasce; o JnpcPlayer chama tick(); os
  * comportamentos (pacote ai) usam os métodos de acesso e pedem trocas de tarefa.
  */
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.bag.OwnerNotices;
+import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -76,6 +85,9 @@ public class JnpcBrain {
 	 * lugar da tarefa, para o comportamento não mandar o JNPC andar no meio da quebra.
 	 */
 	private boolean debugBreaking;
+
+	/** {@code true} depois do /istillhere debug depositfail: o próximo depósito falha de propósito (uma vez). */
+	private boolean forceDepositFailure;
 
 	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
@@ -228,6 +240,18 @@ public class JnpcBrain {
 			return;
 		}
 		for (int i = Math.max(0, index); i < this.tasks.size(); i++) {
+			// Bolsa cheia diante de um minerar/coletar: a tarefa não começaria (GatherBehavior.tryStart
+			// recusa). Acontece num reinício no meio do caminho até o baú. Com baú, primeiro esvazia a
+			// bolsa nele e volta a esta linha; se não der, segue para a próxima (sem laço: a linha
+			// avança). Sem baú, avisa o dono e a tarefa é pulada logo abaixo.
+			if (this.tasks.get(i) instanceof JnpcTask.Gather && ExpeditionBag.of(this.jnpc).isFull()) {
+				if (ToDoListBook.findExpeditionChest(this.jnpc).isPresent()) {
+					this.setTaskIndex(i);
+					this.depositThen(null, i, i + 1);
+					return;
+				}
+				this.noticeFullBagWithoutChest();
+			}
 			JnpcBehavior candidate = this.createBehavior(this.tasks.get(i));
 			if (candidate != null) {
 				this.setTaskIndex(i);
@@ -281,17 +305,85 @@ public class JnpcBrain {
 	}
 
 	/**
-	 * Leva a bolsa de expedição ao Baú de Expedição e depois retoma o livro numa linha: uma se o
-	 * depósito deu certo, outra se falhou. Usado pelo minerar/coletar com a bolsa cheia (continua a
-	 * mesma linha) e ao terminar (segue para a próxima).
-	 * TODO(fase3): o Baú de Expedição chega na etapa 5; até lá não há onde guardar, então vale
-	 * sempre a linha "se falhou".
+	 * Leva a bolsa de expedição ao Baú de Expedição e depois continua: se o depósito der certo, volta
+	 * ao comportamento {@code resumeWith} (que continua de onde parou) ou, sem ele, à linha
+	 * {@code afterDeposit}; se falhar, vai para a linha {@code ifFailed}. Usado pelo minerar/coletar
+	 * com a bolsa cheia (continua a mesma tarefa) e ao terminar (segue para a próxima linha).
 	 *
-	 * @param afterDeposit linha a retomar se o depósito der certo
+	 * <p>Sem itens na bolsa não há o que guardar: segue direto como "deu certo" (o XP não vai para o
+	 * baú). Sem baú escolhido no livro: segue como "falhou"; se a bolsa estiver cheia, o dono recebe
+	 * um aviso (decisão da etapa 5). A bolsa só parcialmente cheia, sem baú, é o caso normal: tudo
+	 * chega ao dono no login.
+	 *
+	 * <p>O baú é lido do livro na hora: o livro está no inventário do JNPC desde o logout.
+	 *
+	 * @param resumeWith   comportamento a retomar se der certo, ou {@code null}
+	 * @param afterDeposit linha a retomar se der certo e {@code resumeWith} for nulo
 	 * @param ifFailed     linha a retomar se não houver baú ou o depósito falhar
 	 */
-	public void depositThen(int afterDeposit, int ifFailed) {
-		this.resumeAt(ifFailed);
+	public void depositThen(@Nullable JnpcBehavior resumeWith, int afterDeposit, int ifFailed) {
+		ExpeditionBag bag = ExpeditionBag.of(this.jnpc);
+		if (bag.items().isEmpty()) {
+			if (resumeWith != null) {
+				this.resumeBehavior(resumeWith);
+			} else {
+				this.resumeAt(afterDeposit);
+			}
+			return;
+		}
+		Optional<GlobalPos> chest = ToDoListBook.findExpeditionChest(this.jnpc);
+		if (chest.isEmpty()) {
+			if (bag.isFull()) {
+				this.noticeFullBagWithoutChest();
+			}
+			this.resumeAt(ifFailed);
+			return;
+		}
+		this.stopBreaking();
+		this.navigator().stop();
+		this.behavior = new DepositBehavior(chest.get(), resumeWith, afterDeposit, ifFailed);
+		IStillHere.LOGGER.info("JNPC of {} is taking the expedition bag to the chest at {}", this.jnpc.getPlainTextName(),
+				chest.get().pos().toShortString());
+	}
+
+	/**
+	 * Bolsa cheia e nenhum Baú de Expedição no livro: deixa um aviso para o dono (decisão da etapa 5).
+	 * Avisos iguais seguidos não se repetem (OwnerNotices).
+	 */
+	private void noticeFullBagWithoutChest() {
+		IStillHere.LOGGER.info("JNPC of {}: expedition bag is full and there is no expedition chest", this.jnpc.getPlainTextName());
+		OwnerNotices.add(this.jnpc, "Seu personagem encheu a bolsa de expedição, mas não tem Baú de Expedição. "
+				+ "Escolha um com Shift + botão direito segurando o To Do List.");
+	}
+
+	/**
+	 * Devolve o controle a um comportamento que já existia (depois de um depósito que deu certo).
+	 * A linha do livro não muda: o comportamento continua de onde parou.
+	 *
+	 * @param resumed o comportamento a retomar
+	 */
+	void resumeBehavior(JnpcBehavior resumed) {
+		this.stopBreaking();
+		this.navigator().stop();
+		this.home = null;
+		this.behavior = resumed;
+		IStillHere.LOGGER.info("JNPC of {} resumed \"{}\"", this.jnpc.getPlainTextName(), resumed.describe());
+	}
+
+	/** Comando de teste (/istillhere debug depositfail): o próximo depósito vai falhar de propósito (uma vez). */
+	public void debugFailNextDeposit() {
+		this.forceDepositFailure = true;
+	}
+
+	/**
+	 * Usado pelo DepositBehavior: diz se este depósito deve falhar de propósito e desliga a marca.
+	 *
+	 * @return {@code true} se o comando de teste pediu uma falha
+	 */
+	boolean consumeForcedDepositFailure() {
+		boolean forced = this.forceDepositFailure;
+		this.forceDepositFailure = false;
+		return forced;
 	}
 
 	/**

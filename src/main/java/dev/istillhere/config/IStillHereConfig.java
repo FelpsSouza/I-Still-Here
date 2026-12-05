@@ -172,6 +172,12 @@ public final class IStillHereConfig {
 	 * pura.
 	 */
 	public static final ModConfigSpec.IntValue GATHER_ACCESS_BLOCKS;
+	/**
+	 * Distância máxima (blocos, em linha reta) do JNPC até o Baú de Expedição para ele ir guardar a
+	 * bolsa a pé. Mais longe (ou noutra dimensão), o depósito falha e o dono recebe um aviso.
+	 * TODO(fase4): baú longe ou noutra dimensão pela simulação da caminhada.
+	 */
+	public static final ModConfigSpec.IntValue GATHER_CHEST_MAX_DISTANCE;
 
 	// TODO(fase3): em "patrol", min_adults e pen_radius (etapa 7).
 
@@ -308,6 +314,9 @@ public final class IStillHereConfig {
 		GATHER_ACCESS_BLOCKS = register(builder
 				.comment("Blocos de acesso (tag i_still_here:jnpc_diggable ou folhas naturais) que o JNPC pode quebrar para alcançar cada bloco escondido de um veio já começado ou um tronco atrás de folhas. 0 = nunca quebra um bloco só para chegar a outro.")
 				.defineInRange("access_blocks", 2, 0, 8));
+		GATHER_CHEST_MAX_DISTANCE = register(builder
+				.comment("Distância máxima (blocos, em linha reta) do JNPC até o Baú de Expedição para ir guardar a bolsa a pé. Mais longe ou noutra dimensão, o que coletou fica na bolsa.")
+				.defineInRange("chest_max_distance", 64, 4, 256));
 		builder.pop();
 
 		SPEC = builder.build();

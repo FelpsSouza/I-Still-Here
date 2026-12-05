@@ -13,13 +13,14 @@
  * (ver IStillHere).
  *
  * CONEXÕES: registrado por IStillHere; BOOK_RECEIVED é usado pelo ToDoListBook; EXPEDITION_BAG, pela
- * ExpeditionBag (bolsa de expedição, Fase 3).
+ * ExpeditionBag (bolsa de expedição, Fase 3); OWNER_NOTICES, pela OwnerNotices (avisos do JNPC ao dono).
  */
 package dev.istillhere.data;
 
 import com.mojang.serialization.Codec;
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
+import java.util.List;
 import java.util.function.Supplier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
@@ -65,6 +66,19 @@ public final class ModAttachments {
 			"expedition_bag",
 			() -> AttachmentType.builder(() -> ExpeditionBag.EMPTY)
 					.serialize(ExpeditionBag.CODEC, bag -> !bag.isEmpty())
+					.copyOnDeath()
+					.build());
+
+	/**
+	 * Avisos que o JNPC deixa para o dono ler no próximo login (ex.: "não consegui guardar a bolsa no
+	 * Baú de Expedição: o baú está cheio"). Uma lista de textos, gravada no .dat como a bolsa: o dono
+	 * está offline quando o problema acontece, e é esse .dat que ele lê ao entrar. Lista vazia não é
+	 * gravada. Ver OwnerNotices.
+	 */
+	public static final Supplier<AttachmentType<List<String>>> OWNER_NOTICES = ATTACHMENT_TYPES.register(
+			"owner_notices",
+			() -> AttachmentType.<List<String>>builder(() -> List.of())
+					.serialize(Codec.STRING.listOf().fieldOf("notices"), notices -> !notices.isEmpty())
 					.copyOnDeath()
 					.build());
 

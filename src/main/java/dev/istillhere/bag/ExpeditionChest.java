@@ -1,8 +1,11 @@
 /*
  * ExpeditionChest.java: o Baú de Expedição, o armazenamento onde o JNPC guarda a bolsa de expedição.
  *
- * ESCOLHA (esta parte): Shift + botão direito num baú (ou outro armazenamento) segurando o To Do
- * List grava o baú no livro (onRightClickBlock).
+ * Duas partes:
+ *  1. ESCOLHA: Shift + botão direito num baú (ou outro armazenamento) segurando o To Do List grava
+ *     o baú no livro (onRightClickBlock).
+ *  2. DEPÓSITO: o JNPC abre o baú pelo caminho normal do jogador e passa a bolsa de expedição para
+ *     dentro dele (deposit). Quem anda até o baú é o DepositBehavior.
  *
  * REGRAS (DESIGN.md, "Regras da bolsa e do Baú de Expedição", e decisões da etapa 5 da Fase 3):
  *  - vale qualquer bloco com a capability de itens do NeoForge (baú, barril, caixa de shulker, baús
@@ -27,17 +30,23 @@
  * DOS DOIS LADOS: o evento roda no cliente e no servidor (o cliente prevê o clique). Só o servidor
  * decide e grava; o cliente só cancela o clique para a tela do livro não abrir por cima.
  *
+ * TRANSAÇÃO (NeoForge): as mudanças feitas num inventário dentro de uma transação só valem no
+ * commit(). Se algo der errado antes (erro, servidor caindo no meio), nada muda: tudo ou nada.
+ *
  * CONEXÕES: onRightClickBlock ligado em IStillHere; grava no livro pelo ToDoListBook; consulta o
- * OverflowChests. TODO(fase3): o depósito do JNPC (etapa 5b) também fica neste arquivo.
+ * OverflowChests; deposit é chamado pelo DepositBehavior e troca a ExpeditionBag do JNPC.
  */
 package dev.istillhere.bag;
 
 import dev.istillhere.IStillHere;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.jnpc.JnpcPlayer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -45,19 +54,27 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Escolha do Baú de Expedição com o livro.
+ * Escolha do Baú de Expedição com o livro e depósito da bolsa pelo JNPC.
  */
 public final class ExpeditionChest {
 
@@ -213,5 +230,101 @@ public final class ExpeditionChest {
 			return "o baú está trancado";
 		}
 		return null;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Depósito pelo JNPC
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Resultado de um depósito.
+	 *
+	 * @param problem   o motivo da falha (baú sumiu, recusado), ou {@code null} se o baú abriu
+	 * @param deposited quantos itens entraram no baú
+	 * @param left      quantos itens ficaram na bolsa (baú cheio)
+	 */
+	public record Result(@Nullable String problem, int deposited, int left) {
+	}
+
+	/**
+	 * O JNPC abre o baú e passa a bolsa para dentro dele. Ele precisa estar ao alcance do braço.
+	 *
+	 * <p>ORDEM:
+	 * <ol>
+	 *   <li>Confere se o bloco ainda serve (pode ter sido quebrado ou trocado por outro).</li>
+	 *   <li>Confere a proteção da área (mayInteract): no jogo, quem faz isso antes do clique é o
+	 *       código que recebe o pacote do cliente, que o JNPC não usa.</li>
+	 *   <li>Abre o baú com o clique normal do jogador (gameMode.useItemOn). Esse clique dispara o
+	 *       evento RightClickBlock (mods de claim) e passa pela tranca e pelo "gato em cima do baú".
+	 *       Se a tela do baú (containerMenu) não abriu, o depósito foi recusado.</li>
+	 *   <li>Passa os itens dentro de UMA transação e, logo depois do commit, troca a bolsa. As duas
+	 *       mudanças acontecem no mesmo tick, sem gravação do mundo no meio: um item nunca fica nos
+	 *       dois lugares nem em nenhum.</li>
+	 *   <li>Fecha o baú (a tampa desce), aconteça o que acontecer.</li>
+	 * </ol>
+	 *
+	 * <p>LIMITAÇÃO: um armazenamento de outro mod que não tem tela (não "abre") conta como recusado,
+	 * porque é a tela aberta que prova que o JNPC tinha permissão.
+	 *
+	 * <p>O XP da bolsa não vai para o baú (não é item): ele continua na bolsa até o dono entrar.
+	 *
+	 * <p>ARMADILHA da gravação: não forçamos gravar nada aqui. A bolsa (no .dat do JNPC) e o baú (no
+	 * chunk) são gravados juntos na gravação automática do servidor; num crash, os dois voltam ao
+	 * mesmo ponto.
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  o baú (na dimensão do JNPC)
+	 * @return o resultado
+	 */
+	public static Result deposit(JnpcPlayer jnpc, BlockPos pos) {
+		ServerLevel level = jnpc.level();
+		String problem = storageProblem(level, pos);
+		if (problem != null) {
+			return new Result("o Baú de Expedição não existe mais (" + problem + ")", 0, 0);
+		}
+		if (!jnpc.mayInteract(level, pos)) {
+			return new Result("o baú está numa área protegida", 0, 0);
+		}
+
+		// A face do baú virada para o JNPC (como se ele clicasse no lado que está vendo).
+		Vec3 center = Vec3.atCenterOf(pos);
+		Direction face = Direction.getApproximateNearest(jnpc.getEyePosition().subtract(center));
+		BlockHitResult hit = new BlockHitResult(center.add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5),
+				face, pos, false);
+		AbstractContainerMenu before = jnpc.containerMenu;
+		jnpc.swing(InteractionHand.MAIN_HAND);
+		jnpc.gameMode.useItemOn(jnpc, level, jnpc.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+		if (jnpc.containerMenu == before) {
+			return new Result("o baú não abriu (trancado, área protegida ou bloqueado)", 0, 0);
+		}
+
+		try {
+			// Pega o inventário de novo, depois de abrir: é o "da hora" que vale.
+			ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, pos, face);
+			if (handler == null) {
+				return new Result("o baú não aceita itens por este lado", 0, 0);
+			}
+			ExpeditionBag bag = ExpeditionBag.of(jnpc);
+			List<ItemStack> left = new ArrayList<>();
+			int deposited = 0;
+			// try-with-resources: a transação é fechada sozinha no fim; sem commit(), tudo é desfeito.
+			try (Transaction transaction = Transaction.openRoot()) {
+				for (ItemStack stack : bag.items()) {
+					// ItemResource: "qual item" (tipo + componentes, como encantamentos), sem a quantidade.
+					// insertStacking completa primeiro as pilhas iguais que já estão no baú.
+					int inserted = ResourceHandlerUtil.insertStacking(handler, ItemResource.of(stack), stack.getCount(), transaction);
+					deposited += inserted;
+					if (inserted < stack.getCount()) {
+						left.add(stack.copyWithCount(stack.getCount() - inserted));
+					}
+				}
+				transaction.commit();
+			}
+			ExpeditionBag.set(jnpc, new ExpeditionBag(left, bag.xp()));
+			int leftCount = left.stream().mapToInt(ItemStack::getCount).sum();
+			return new Result(null, deposited, leftCount);
+		} finally {
+			jnpc.closeContainer();
+		}
 	}
 }

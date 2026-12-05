@@ -355,12 +355,13 @@ public class GatherBehavior implements JnpcBehavior {
 					this.addExposedNeighbors(brain, done);
 					this.addHiddenVeinNeighbors(brain, done);
 				}
-				// Bolsa cheia depois deste bloco: esvazia no Baú de Expedição e volta a esta mesma
-				// tarefa (linha atual); se não der para guardar, segue para a próxima linha.
+				// Bolsa cheia depois deste bloco: esvazia no Baú de Expedição e volta a ESTE mesmo
+				// comportamento (continua de onde parou, sem esquecer os blocos já recusados); se não
+				// der para guardar, segue para a próxima linha.
 				if (ExpeditionBag.of(brain.jnpc()).isFull()) {
 					IStillHere.LOGGER.info("JNPC of {}: expedition bag is full during \"{}\" ({} block(s))",
 							brain.jnpc().getPlainTextName(), this.task.describe(), this.brokenCount);
-					brain.depositThen(brain.taskIndex(), brain.taskIndex() + 1);
+					brain.depositThen(this, brain.taskIndex(), brain.taskIndex() + 1);
 				}
 			}
 			// Uma luta ou fuga interrompeu: o bloco é tentado de novo (o de acesso continua na fila).
@@ -550,7 +551,7 @@ public class GatherBehavior implements JnpcBehavior {
 	private void finish(JnpcBrain brain, String reason) {
 		IStillHere.LOGGER.info("JNPC of {} finished \"{}\" after {} block(s) and {} access block(s): {}",
 				brain.jnpc().getPlainTextName(), this.task.describe(), this.brokenCount, this.accessCount, reason);
-		brain.depositThen(brain.taskIndex() + 1, brain.taskIndex() + 1);
+		brain.depositThen(null, brain.taskIndex() + 1, brain.taskIndex() + 1);
 	}
 
 	// ------------------------------------------------------------------------------------------
