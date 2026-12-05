@@ -407,6 +407,23 @@ public final class JnpcManager {
 	}
 
 	/**
+	 * Conta quantos JNPCs há numa lista de jogadores. Usado pelo PlayerListMixin para tirar os JNPCs
+	 * da conta do limite de jogadores.
+	 *
+	 * @param players lista de jogadores do servidor
+	 * @return quantos deles são JNPCs
+	 */
+	public static int countJnpcs(List<?> players) {
+		int count = 0;
+		for (Object player : players) {
+			if (player instanceof JnpcPlayer) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/**
 	 * Pede ao jogo para gravar já os saved data marcados como alterados (inclui a lista de JNPCs),
 	 * sem esperar a gravação automática. Assim um crash logo depois não perde a ficha.
 	 * Não faz nada no desligamento: o jogo grava tudo sozinho no fim.

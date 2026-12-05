@@ -18,8 +18,13 @@ Quando um jogador sai do servidor, o personagem dele continua no mundo como NPC 
 e executa tarefas simples por um tempo limitado.
 '''
 
-# Mixins e access transformer entram na etapa 4 da Fase 1.
-# O access transformer fica em META-INF/accesstransformer.cfg, onde o NeoForge o procura sozinho.
+# Mixins do mod: o arquivo listado aqui (em src/main/resources) diz quais classes de mixin carregar.
+# Sem esta declaração, o NeoForge ignora os mixins. Explicação de mixin em PlayerListMixin.java.
+[[mixins]]
+config="i_still_here.mixins.json"
+
+# O access transformer fica em META-INF/accesstransformer.cfg, onde o NeoForge o procura sozinho
+# (por isso não precisa de um bloco [[accessTransformers]] aqui).
 
 # Dependências obrigatórias: NeoForge e Minecraft, nos dois lados (cliente e servidor).
 # Observação: "cliente e servidor obrigatórios" (decisão do DESIGN.md) NÃO é garantido aqui:

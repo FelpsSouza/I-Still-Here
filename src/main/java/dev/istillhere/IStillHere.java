@@ -11,6 +11,7 @@ package dev.istillhere;
 
 import com.mojang.logging.LogUtils;
 import dev.istillhere.jnpc.JnpcManager;
+import dev.istillhere.network.ModNetwork;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -52,6 +53,9 @@ public final class IStillHere {
 	 * @param modContainer dados do mod carregado
 	 */
 	public IStillHere(IEventBus modEventBus, ModContainer modContainer) {
+		// Evento de CARREGAMENTO (bus do mod): registra o canal de rede que torna o mod obrigatório no cliente.
+		modEventBus.addListener(ModNetwork::onRegisterPayloads);
+
 		// Eventos do JOGO (NeoForge.EVENT_BUS). addListener descobre qual evento ouvir pelo tipo do
 		// parâmetro do método (ex.: onServerStarting recebe ServerStartingEvent).
 
