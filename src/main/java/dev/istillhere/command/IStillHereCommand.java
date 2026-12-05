@@ -12,6 +12,7 @@
  *   /istillhere debug fillbag <jogador> -> enche a bolsa do JNPC com pedregulho e 50 de XP (teste)
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
+ *   /istillhere debug setchest <jogador> <x y z> -> grava o Baú de Expedição no livro (sem o clique)
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
  * "literal" é uma palavra fixa (list, clear), "argument" é um valor digitado (o nome do jogador),
@@ -32,6 +33,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.istillhere.ai.JnpcBrain;
 import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.bag.ExpeditionChest;
 import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
@@ -49,8 +51,10 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.ItemStack;
@@ -145,7 +149,11 @@ public final class IStillHereCommand {
 				.then(Commands.literal("break")
 						.then(jnpcArgument()
 								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
-										.executes(IStillHereCommand::debugBreak)))));
+										.executes(IStillHereCommand::debugBreak))))
+				.then(Commands.literal("setchest")
+						.then(jnpcArgument()
+								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
+										.executes(IStillHereCommand::debugSetChest)))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
@@ -381,6 +389,44 @@ public final class IStillHereCommand {
 		}
 		source.sendSuccess(() -> Component.literal("JNPC de " + jnpc.getPlainTextName() + " quebrando " + blockName
 				+ " em " + pos.toShortString() + " (resultado no log)."), false);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug setchest &lt;jogador&gt; &lt;x y z&gt;: grava o Baú de Expedição no
+	 * To Do List do jogador (online ou JNPC), sem o Shift + botão direito, que precisa de alguém
+	 * jogando. Confere se o bloco serve para guardar coisas (ExpeditionChest.storageProblem), mas não
+	 * a tranca nem a proteção da área: o JNPC confere essas na hora do depósito.
+	 *
+	 * <p>O JNPC também está na lista de jogadores do servidor, então getPlayerByName acha os dois.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se gravou, 0 se não
+	 * @throws CommandSyntaxException se a posição estiver num chunk não carregado
+	 */
+	private static int debugSetChest(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		CommandSourceStack source = context.getSource();
+		String name = StringArgumentType.getString(context, PLAYER_ARGUMENT);
+		ServerPlayer player = source.getServer().getPlayerList().getPlayerByName(name);
+		if (player == null) {
+			source.sendFailure(Component.literal("Nenhum jogador ou JNPC online com o nome " + name + "."));
+			return 0;
+		}
+		Optional<ItemStack> book = ToDoListBook.findOwnedBook(player);
+		if (book.isEmpty()) {
+			source.sendFailure(Component.literal(name + " não tem um To Do List próprio no inventário."));
+			return 0;
+		}
+		// A posição é lida na dimensão do jogador (o console sempre "está" no Overworld).
+		ServerLevel level = player.level();
+		BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, level, POSITION_ARGUMENT);
+		String problem = ExpeditionChest.storageProblem(level, pos);
+		if (problem != null) {
+			source.sendFailure(Component.literal("Não dá para usar " + pos.toShortString() + ": " + problem + "."));
+			return 0;
+		}
+		ToDoListBook.setExpeditionChest(book.get(), GlobalPos.of(level.dimension(), pos.immutable()));
+		source.sendSuccess(() -> Component.literal("Baú de Expedição de " + name + " gravado no livro: " + pos.toShortString() + "."), true);
 		return 1;
 	}
 

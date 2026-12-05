@@ -13,6 +13,7 @@ import com.mojang.logging.LogUtils;
 import dev.istillhere.ai.CombatEvents;
 import dev.istillhere.bag.BagDelivery;
 import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.bag.ExpeditionChest;
 import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
@@ -22,6 +23,7 @@ import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcXpOrbs;
 import dev.istillhere.network.ModNetwork;
 import dev.istillhere.task.TargetAliases;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -103,6 +105,9 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onRightClickBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onBreakBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onServerTick);
+		// Escolha do Baú de Expedição (Shift + botão direito com o livro). Prioridade BAIXA: os mods de
+		// claim, na prioridade normal, cancelam o clique antes, e um clique cancelado não chega aqui.
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ExpeditionChest::onRightClickBlock);
 		// Arquivo de apelidos de minerar/coletar ("carvão" = #c:ores/coal), lido com os dados do
 		// mundo e de novo a cada /reload.
 		NeoForge.EVENT_BUS.addListener(TargetAliases::onAddReloadListeners);

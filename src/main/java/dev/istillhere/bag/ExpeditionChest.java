@@ -1,0 +1,217 @@
+/*
+ * ExpeditionChest.java: o Baú de Expedição, o armazenamento onde o JNPC guarda a bolsa de expedição.
+ *
+ * ESCOLHA (esta parte): Shift + botão direito num baú (ou outro armazenamento) segurando o To Do
+ * List grava o baú no livro (onRightClickBlock).
+ *
+ * REGRAS (DESIGN.md, "Regras da bolsa e do Baú de Expedição", e decisões da etapa 5 da Fase 3):
+ *  - vale qualquer bloco com a capability de itens do NeoForge (baú, barril, caixa de shulker, baús
+ *    de outros mods). O mod nunca pergunta "é um baú?": pergunta ao NeoForge se ali há um inventário;
+ *  - exceto os blocos da tag i_still_here:jnpc_chest_refused (fornalhas, funil, suporte de poções...:
+ *    têm inventário, mas não servem para guardar coisas) e o baú de sobra (some quando fica vazio);
+ *  - só o dono do livro escolhe; um livro sem dono passa a ser de quem escolheu;
+ *  - só vale um baú que o jogador poderia abrir normalmente: área protegida (proteção do spawn,
+ *    borda do mundo), tranca e mods de claim recusam;
+ *  - clicar em outro baú troca o escolhido; clicar de novo no mesmo baú desmarca.
+ *
+ * CAPABILITY (NeoForge): um "serviço" que um bloco, entidade ou item oferece a outros mods por um nome
+ * comum. Capabilities.Item.BLOCK é o serviço "inventário de itens de um bloco": quem tem (de qualquer
+ * mod) devolve um ResourceHandler<ItemResource>, com o qual se põem e tiram itens. O baú duplo já
+ * vem combinado num inventário só.
+ *
+ * ORDEM DO OUVINTE: ele é registrado com prioridade BAIXA (EventPriority.LOW, em IStillHere). Os mods
+ * de claim ouvem o mesmo evento na prioridade normal e o CANCELAM quando o jogador não pode mexer
+ * ali; ouvintes que não pedem "receiveCanceled" nem são chamados num evento cancelado. Assim a recusa
+ * do claim vale para a escolha sem código específico de nenhum mod.
+ *
+ * DOS DOIS LADOS: o evento roda no cliente e no servidor (o cliente prevê o clique). Só o servidor
+ * decide e grava; o cliente só cancela o clique para a tela do livro não abrir por cima.
+ *
+ * CONEXÕES: onRightClickBlock ligado em IStillHere; grava no livro pelo ToDoListBook; consulta o
+ * OverflowChests. TODO(fase3): o depósito do JNPC (etapa 5b) também fica neste arquivo.
+ */
+package dev.istillhere.bag;
+
+import dev.istillhere.IStillHere;
+import dev.istillhere.book.ToDoListBook;
+import dev.istillhere.jnpc.JnpcPlayer;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Escolha do Baú de Expedição com o livro.
+ */
+public final class ExpeditionChest {
+
+	/**
+	 * TAG de blocos: uma lista com nome, definida em arquivo JSON (data/i_still_here/tags/block/
+	 * jnpc_chest_refused.json), que o host do servidor pode mudar por datapack sem mexer no código.
+	 * Os blocos dela têm inventário, mas são recusados como Baú de Expedição: numa fornalha, o
+	 * carvão iria para o espaço do combustível; num funil, os itens iriam embora.
+	 */
+	public static final TagKey<Block> REFUSED = TagKey.create(Registries.BLOCK,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_chest_refused"));
+
+	/** Construtor privado: a classe só tem métodos estáticos. */
+	private ExpeditionChest() {
+	}
+
+	/**
+	 * Evento "jogador clicou com o botão direito num bloco". Só age com Shift apertado e o To Do List
+	 * na mão; nos outros casos não faz nada e o jogo segue normal.
+	 *
+	 * <p>Cancelar o evento com {@code SUCCESS} quer dizer "já tratei este clique": o baú não abre e a
+	 * tela do livro também não. O braço balança como num clique normal.
+	 *
+	 * <p>O evento roda uma vez para cada mão; o livro na mão secundária também vale.
+	 *
+	 * @param event o evento do NeoForge (jogador, mão, bloco, face)
+	 */
+	public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+		Player player = event.getEntity();
+		ItemStack book = event.getItemStack();
+		if (player instanceof JnpcPlayer || player.isSpectator() || !player.isShiftKeyDown()
+				|| !ToDoListBook.isToDoList(book)) {
+			return;
+		}
+		Level level = event.getLevel();
+		BlockPos pos = event.getPos();
+		if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)) {
+			// Cliente: só "segura" o clique em blocos que podem ser armazenamentos (que têm
+			// BlockEntity, os dados extras de baús, fornalhas...), para a tela do livro não abrir.
+			// Quem decide é o servidor, que recebe o clique do mesmo jeito.
+			if (level.getBlockEntity(pos) != null) {
+				cancel(event);
+			}
+			return;
+		}
+		if (level.getBlockEntity(pos) == null) {
+			return; // nem pode ser um armazenamento: o clique segue normal (o livro abre)
+		}
+		cancel(event);
+		choose(serverPlayer, serverLevel, pos, book);
+	}
+
+	/**
+	 * Cancela o clique como "tratado".
+	 *
+	 * @param event o evento
+	 */
+	private static void cancel(PlayerInteractEvent.RightClickBlock event) {
+		event.setCanceled(true);
+		event.setCancellationResult(InteractionResult.SUCCESS);
+	}
+
+	/**
+	 * Confere tudo e grava (ou desmarca) o baú no livro. Cada recusa vira uma mensagem no chat.
+	 *
+	 * @param player quem clicou
+	 * @param level  o mundo
+	 * @param pos    o bloco clicado
+	 * @param book   o To Do List na mão
+	 */
+	private static void choose(ServerPlayer player, ServerLevel level, BlockPos pos, ItemStack book) {
+		String problem = storageProblem(level, pos);
+		if (problem != null) {
+			player.sendOverlayMessage(Component.literal("Não dá para usar como Baú de Expedição: " + problem + "."));
+			return;
+		}
+		Optional<UUID> owner = ToDoListBook.getOwner(book);
+		if (owner.isPresent() && !owner.get().equals(player.getUUID())) {
+			player.sendSystemMessage(Component.literal("Este To Do List é de outro jogador: só o dono escolhe o Baú de Expedição."));
+			return;
+		}
+		problem = accessProblem(player, level, pos);
+		if (problem != null) {
+			player.sendSystemMessage(Component.literal("Não dá para usar este baú: " + problem + "."));
+			return;
+		}
+		if (owner.isEmpty()) {
+			ToDoListBook.setOwner(book, player.getUUID());
+			player.sendSystemMessage(Component.literal("Este To Do List agora é seu."));
+		}
+
+		GlobalPos chest = GlobalPos.of(level.dimension(), pos.immutable());
+		if (ToDoListBook.getExpeditionChest(book).filter(chest::equals).isPresent()) {
+			// Mesmo baú de novo: desmarca (o JNPC fica sem Baú de Expedição).
+			ToDoListBook.clearExpeditionChest(book);
+			player.sendSystemMessage(Component.literal("Baú de Expedição desmarcado. Sem ele, seu personagem guarda o que "
+					+ "coletar na bolsa e você recebe tudo quando entrar."));
+			IStillHere.LOGGER.info("{} cleared the expedition chest at {}", player.getPlainTextName(), pos.toShortString());
+			return;
+		}
+		ToDoListBook.setExpeditionChest(book, chest);
+		player.sendSystemMessage(Component.literal("Baú de Expedição definido em " + pos.toShortString()
+				+ ". Seu personagem vai guardar nele o que coletar. (Clique de novo no mesmo baú para desmarcar.)"));
+		IStillHere.LOGGER.info("{} chose the expedition chest at {} in {}", player.getPlainTextName(), pos.toShortString(),
+				level.dimension().identifier());
+	}
+
+	/**
+	 * Confere se o bloco serve para guardar coisas: tem inventário (capability), não está na tag de
+	 * recusados e não é um baú de sobra. Usado na escolha e no comando de teste.
+	 *
+	 * <p>{@code getCapability(..., null)}: a face {@code null} pede o inventário "inteiro", sem lado
+	 * (num barril é o mesmo; numa fornalha, cada lado mostraria só uma parte).
+	 *
+	 * @param level o mundo
+	 * @param pos   o bloco
+	 * @return o motivo da recusa, ou {@code null} se serve
+	 */
+	public static @Nullable String storageProblem(ServerLevel level, BlockPos pos) {
+		if (level.getCapability(Capabilities.Item.BLOCK, pos, null) == null) {
+			return "este bloco não guarda itens";
+		}
+		if (level.getBlockState(pos).is(REFUSED)) {
+			return "este bloco não serve para guardar coisas";
+		}
+		if (OverflowChests.isOverflowChest(level, pos)) {
+			return "o baú de sobra some quando fica vazio";
+		}
+		return null;
+	}
+
+	/**
+	 * Confere, na escolha, se o jogador poderia abrir o baú normalmente. (Os mods de claim já
+	 * recusaram antes, cancelando o evento: ver o cabeçalho.)
+	 *
+	 * <p>ARMADILHA da tranca: o jogo confere a tranca pelo item na mão principal (a "chave" é um item
+	 * com o nome ou os dados certos). Na escolha a mão está com o livro, então um baú trancado é
+	 * sempre recusado, mesmo que o jogador tenha a chave. É de propósito: o JNPC também não estaria
+	 * com a chave na mão (decisão da Fase 3).
+	 *
+	 * @param player o jogador
+	 * @param level  o mundo
+	 * @param pos    o baú
+	 * @return o motivo da recusa, ou {@code null} se pode
+	 */
+	private static @Nullable String accessProblem(ServerPlayer player, ServerLevel level, BlockPos pos) {
+		// mayInteract: proteção do spawn e borda do mundo (o jogo confere isso antes de qualquer clique).
+		if (!player.mayInteract(level, pos)) {
+			return "esta área é protegida";
+		}
+		BlockEntity blockEntity = level.getBlockEntity(pos);
+		if (blockEntity instanceof BaseContainerBlockEntity container && !container.canOpen(player)) {
+			return "o baú está trancado";
+		}
+		return null;
+	}
+}

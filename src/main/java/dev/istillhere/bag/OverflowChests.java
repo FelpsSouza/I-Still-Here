@@ -198,6 +198,18 @@ public class OverflowChests extends SavedData {
 		return free;
 	}
 
+	/**
+	 * Diz se um bloco é um baú de sobra. Usado na escolha do Baú de Expedição: o baú de sobra some
+	 * quando fica vazio, então não pode ser o Baú de Expedição.
+	 *
+	 * @param level o mundo
+	 * @param pos   a posição
+	 * @return {@code true} se ali há um baú de sobra registrado
+	 */
+	public static boolean isOverflowChest(ServerLevel level, BlockPos pos) {
+		return get(level.getServer()).chests.containsKey(GlobalPos.of(level.dimension(), pos));
+	}
+
 	// ------------------------------------------------------------------------------------------
 	// Regras de uso (eventos do NeoForge)
 	// ------------------------------------------------------------------------------------------

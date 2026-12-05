@@ -14,13 +14,18 @@
  * DONO: gravado na primeira edição feita por um jogador (ou já no livro entregue no primeiro login).
  * Livro de outro dono é ignorado pelo JNPC.
  *
+ * BAÚ DE EXPEDIÇÃO (Fase 3): escolhido com Shift + botão direito segurando o livro (ExpeditionChest).
+ * A dimensão e a posição ficam na mesma pasta do mod, na chave "expedition_chest". O baú viaja com o
+ * livro: o JNPC nasce com o inventário do dono e lê o baú do livro que estiver nele.
+ *
  * QUANDO AS TAREFAS VALEM: as tarefas são lidas do livro que está no inventário quando o JNPC nasce
  * (que é o inventário do dono no logout). Não existe cópia guardada em outro lugar.
  *
  * CONEXÕES:
  *  - IStillHere liga onPlayerLoggedIn ao evento de login;
  *  - mixin/BookEditMixin chama onBookEdited quando o jogador fecha o livro;
- *  - TaskParser lê o texto; o cérebro do JNPC chama readTasks.
+ *  - TaskParser lê o texto; o cérebro do JNPC chama readTasks;
+ *  - ExpeditionChest grava e apaga o Baú de Expedição; o depósito do JNPC lê com findExpeditionChest.
  */
 package dev.istillhere.book;
 
@@ -33,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -64,6 +70,13 @@ public final class ToDoListBook {
 
 	/** UUID do dono, em texto, dentro da pasta do mod. */
 	private static final String OWNER_KEY = "owner";
+
+	/**
+	 * Dimensão e posição do Baú de Expedição, dentro da pasta do mod. Gravadas com o codec do próprio
+	 * jogo para GlobalPos (o mesmo que o jogo usa, por exemplo, na bússola de magnetita), que vira
+	 * {dimension: "minecraft:overworld", pos: [x, y, z]} no NBT.
+	 */
+	private static final String CHEST_KEY = "expedition_chest";
 
 	/** Cor vermelha (formato 0xRRGGBB) dos avisos de erro no chat. */
 	private static final int ERROR_COLOR = 0xFF5555;
@@ -136,6 +149,60 @@ public final class ToDoListBook {
 			modData.putString(OWNER_KEY, owner.toString());
 			root.put(DATA_KEY, modData);
 		});
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Baú de Expedição
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Lê o Baú de Expedição gravado no livro.
+	 *
+	 * <p>{@code read} usa o codec: se a marca estiver estragada (editada à mão), devolve vazio em vez
+	 * de dar erro.
+	 *
+	 * @param stack o To Do List
+	 * @return dimensão e posição do baú, ou vazio se nenhum foi escolhido
+	 */
+	public static Optional<GlobalPos> getExpeditionChest(ItemStack stack) {
+		return modData(stack).read(CHEST_KEY, GlobalPos.CODEC);
+	}
+
+	/**
+	 * Grava o Baú de Expedição no livro (troca o anterior, se havia).
+	 *
+	 * @param stack o To Do List
+	 * @param chest dimensão e posição do baú
+	 */
+	public static void setExpeditionChest(ItemStack stack, GlobalPos chest) {
+		CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
+			CompoundTag modData = root.getCompoundOrEmpty(DATA_KEY);
+			modData.store(CHEST_KEY, GlobalPos.CODEC, chest);
+			root.put(DATA_KEY, modData);
+		});
+	}
+
+	/**
+	 * Apaga o Baú de Expedição do livro (o dono clicou de novo no mesmo baú).
+	 *
+	 * @param stack o To Do List
+	 */
+	public static void clearExpeditionChest(ItemStack stack) {
+		CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
+			CompoundTag modData = root.getCompoundOrEmpty(DATA_KEY);
+			modData.remove(CHEST_KEY);
+			root.put(DATA_KEY, modData);
+		});
+	}
+
+	/**
+	 * Atalho: o Baú de Expedição do livro do próprio jogador (ou JNPC), se houver.
+	 *
+	 * @param player o jogador ou JNPC
+	 * @return o baú, ou vazio se não há livro do dono ou nenhum baú escolhido
+	 */
+	public static Optional<GlobalPos> findExpeditionChest(Player player) {
+		return findOwnedBook(player).flatMap(ToDoListBook::getExpeditionChest);
 	}
 
 	/**
