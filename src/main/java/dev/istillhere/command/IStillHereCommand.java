@@ -8,7 +8,10 @@
  *   /istillhere debug hunger <jogador> <0-20>  -> muda a fome do JNPC (testar comer e "sem comida")
  *   /istillhere debug speed <jogador> <fator>  -> multiplica o gasto de fome e os tempos do "sem comida"
  *   /istillhere debug starve <jogador>         -> o JNPC entra no "sem comida" agora
- *   (bag, depositfail e overflow chegam nas próximas etapas da Fase 3.) TODO(fase3)
+ *   /istillhere debug bag <jogador>            -> mostra a bolsa de expedição e o XP guardado
+ *   /istillhere debug overflow <jogador>       -> enche a bolsa de um JNPC com itens de teste; num
+ *                                                 jogador real, cria um baú de sobra perto dele
+ *   (depositfail e o depósito do "bag" chegam na etapa do Baú de Expedição.) TODO(fase3)
  * Os comandos de teste só funcionam em JNPCs com tarefas (os sem tarefas ficam congelados).
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
@@ -25,6 +28,8 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import dev.istillhere.ai.JnpcBrain;
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.jnpc.JnpcManager;
@@ -39,6 +44,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.food.FoodConstants;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import java.util.ArrayList;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -84,7 +93,13 @@ public final class IStillHereCommand {
 												.executes(IStillHereCommand::debugSpeed))))
 						.then(Commands.literal("starve")
 								.then(jnpcArgument()
-										.executes(IStillHereCommand::debugStarve)))));
+										.executes(IStillHereCommand::debugStarve)))
+						.then(Commands.literal("bag")
+								.then(anyPlayerArgument()
+										.executes(IStillHereCommand::debugBag)))
+						.then(Commands.literal("overflow")
+								.then(anyPlayerArgument()
+										.executes(IStillHereCommand::debugOverflow)))));
 	}
 
 	/**
@@ -99,6 +114,93 @@ public final class IStillHereCommand {
 								.filter(player -> player instanceof JnpcPlayer)
 								.map(ServerPlayer::getPlainTextName),
 						builder));
+	}
+
+	/**
+	 * O argumento "jogador" que aceita qualquer jogador no mundo (real ou JNPC), com sugestões.
+	 *
+	 * @return o pedaço da árvore do comando
+	 */
+	private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String> anyPlayerArgument() {
+		return Commands.argument(PLAYER_ARGUMENT, StringArgumentType.word())
+				.suggests((context, builder) -> SharedSuggestionProvider.suggest(
+						context.getSource().getServer().getPlayerList().getPlayers().stream().map(ServerPlayer::getPlainTextName),
+						builder));
+	}
+
+	/**
+	 * Acha um jogador (real ou JNPC) pelo nome digitado. Avisa o erro no chat se não achar.
+	 *
+	 * @param context o contexto do comando
+	 * @return o jogador, ou {@code null}
+	 */
+	private static @Nullable ServerPlayer findPlayer(CommandContext<CommandSourceStack> context) {
+		String name = StringArgumentType.getString(context, PLAYER_ARGUMENT);
+		ServerPlayer player = context.getSource().getServer().getPlayerList().getPlayerByName(name);
+		if (player == null) {
+			context.getSource().sendFailure(Component.literal("Nenhum jogador ou JNPC no mundo com o nome " + name + "."));
+		}
+		return player;
+	}
+
+	/**
+	 * /istillhere debug bag &lt;jogador&gt;: mostra o que há na bolsa de expedição (cada pilha e o XP).
+	 *
+	 * @param context o contexto do comando
+	 * @return quantas pilhas há na bolsa
+	 */
+	private static int debugBag(CommandContext<CommandSourceStack> context) {
+		ServerPlayer player = findPlayer(context);
+		if (player == null) {
+			return 0;
+		}
+		ExpeditionBag bag = ExpeditionBag.of(player);
+		CommandSourceStack source = context.getSource();
+		source.sendSuccess(() -> Component.literal("Bolsa de " + player.getPlainTextName() + ": " + bag.items().size() + "/"
+				+ IStillHereConfig.get().bagSlots + " espaços, " + bag.totalItems() + " itens, " + bag.xp() + " de XP."), false);
+		for (ItemStack stack : bag.items()) {
+			source.sendSuccess(() -> Component.literal("- " + stack.getCount() + "x " + stack.getHoverName().getString()), false);
+		}
+		// TODO(fase3): etapa 5, depositar a bolsa no Baú de Expedição na hora.
+		return bag.items().size();
+	}
+
+	/**
+	 * /istillhere debug overflow &lt;jogador&gt;: testa o baú de sobra.
+	 * <ul>
+	 *   <li>Num JNPC: enche a bolsa com itens de teste e 50 de XP. No próximo login do dono, o que
+	 *       não couber no inventário vai para o baú de sobra.</li>
+	 *   <li>Num jogador real: cria agora um baú de sobra perto dele com os itens de teste.</li>
+	 * </ul>
+	 * O item de teste é pedra-pedregulho (só para teste; não é uma regra do mod).
+	 *
+	 * @param context o contexto do comando
+	 * @return 1 se deu certo, 0 se não
+	 */
+	private static int debugOverflow(CommandContext<CommandSourceStack> context) {
+		ServerPlayer player = findPlayer(context);
+		if (player == null) {
+			return 0;
+		}
+		int slots = IStillHereConfig.get().bagSlots;
+		if (player instanceof JnpcPlayer) {
+			for (int i = 0; i < slots; i++) {
+				ExpeditionBag.insert(player, new ItemStack(Items.COBBLESTONE, 64));
+			}
+			ExpeditionBag.addXp(player, 50);
+			context.getSource().sendSuccess(() -> Component.literal("Bolsa do JNPC de " + player.getPlainTextName()
+					+ " cheia de itens de teste; o resto vai para o baú de sobra no próximo login."), true);
+			return 1;
+		}
+		List<ItemStack> stacks = new ArrayList<>();
+		for (int i = 0; i < slots; i++) {
+			stacks.add(new ItemStack(Items.COBBLESTONE, 64));
+		}
+		List<net.minecraft.core.BlockPos> chests = OverflowChests.place(player, stacks);
+		context.getSource().sendSuccess(() -> Component.literal(chests.isEmpty()
+				? "Sem lugar livre: os itens caíram aos pés de " + player.getPlainTextName() + "."
+				: "Baú de sobra criado em " + chests.getFirst().toShortString() + "."), true);
+		return 1;
 	}
 
 	/**

@@ -10,11 +10,14 @@
  * saiu, passou um tick...). Registrar um evento = dizer "quando isso acontecer, chame este método".
  * Preferimos eventos a mixins porque são uma API estável, mantida pela Fabric.
  *
- * CONEXÕES: liga os eventos aos métodos do JnpcManager e do ToDoListBook e registra o comando
- * IStillHereCommand.
+ * CONEXÕES: liga os eventos aos métodos do JnpcManager, do ToDoListBook e da bolsa de expedição
+ * (BagDelivery, OverflowChests) e registra o comando IStillHereCommand.
  */
 package dev.istillhere;
 
+import dev.istillhere.bag.BagDelivery;
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.config.IStillHereConfig;
@@ -25,6 +28,8 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,6 +62,8 @@ public class IStillHere implements ModInitializer {
 
 		// Registra o attachment "livro já entregue". Precisa vir antes de qualquer mundo carregar.
 		ToDoListBook.init();
+		// Registra o attachment "bolsa de expedição" (Fase 3). Mesma regra: antes de qualquer mundo.
+		ExpeditionBag.init();
 
 		// Ciclo de vida do servidor: ligando, ligado, desligando.
 		ServerLifecycleEvents.SERVER_STARTING.register(JnpcManager::onServerStarting);
@@ -70,6 +77,8 @@ public class IStillHere implements ModInitializer {
 			// Entrega do To Do List no primeiro login (só para jogadores reais, nunca para o JNPC).
 			if (!(handler.player instanceof JnpcPlayer)) {
 				ToDoListBook.onPlayerJoin(handler.player);
+				// Fase 3: o que o JNPC coletou chega ao dono (inventário, baú de sobra e XP).
+				BagDelivery.onPlayerJoin(handler.player);
 			}
 		});
 
@@ -78,6 +87,12 @@ public class IStillHere implements ModInitializer {
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		ServerTickEvents.END_SERVER_TICK.register(JnpcManager::onServerTick);
+		// Fase 3: a cada segundo, some com os baús de sobra vazios.
+		ServerTickEvents.END_SERVER_TICK.register(OverflowChests::tick);
+
+		// Fase 3: regras do baú de sobra (só o dono abre primeiro; ninguém quebra).
+		UseBlockCallback.EVENT.register(OverflowChests::onUseBlock);
+		PlayerBlockBreakEvents.BEFORE.register(OverflowChests::onBreakBlock);
 
 		// Comandos de depuração /istillhere.
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> IStillHereCommand.register(dispatcher));

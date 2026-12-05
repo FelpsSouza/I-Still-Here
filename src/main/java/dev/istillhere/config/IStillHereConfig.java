@@ -125,6 +125,22 @@ public class IStillHereConfig {
 	 */
 	public List<String> starvationMessages = defaultStarvationMessages();
 
+	// ------------------------------------------------------------------------------------------
+	// Fase 3: bolsa de expedição
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Quantos espaços (pilhas) cabem na bolsa de expedição. Padrão 27, como um baú. O que não couber
+	 * cai no chão onde o JNPC quebrou o bloco.
+	 */
+	public int bagSlots = 27;
+
+	/**
+	 * Raio (blocos) em volta do dono onde o baú de sobra pode aparecer no login, quando a bolsa
+	 * não cabe no inventário. Padrão 5. Sem lugar livre no raio, a sobra cai aos pés do dono.
+	 */
+	public int overflowChestRadius = 5;
+
 	/**
 	 * Comentário gravado acima de cada chave no arquivo da config. A chave do mapa é o nome do
 	 * campo. Campo novo sem comentário aqui é gravado sem comentário (não quebra nada).
@@ -145,6 +161,8 @@ public class IStillHereConfig {
 			Map.entry("starvingFoodLevel", "Fome (0 a 20) em que o JNPC sem comida entra no \"sem comida\". A fome nunca desce abaixo disto."),
 			Map.entry("starvingPatrolMinutes", "Sem comida: minutos patrulhando em volta da base."),
 			Map.entry("starvingIdleMinutes", "Sem comida: minutos parado depois da patrulha, antes de sair do servidor de vez."),
+			Map.entry("bagSlots", "Espaços (pilhas) da bolsa de expedição. 27 = um baú."),
+			Map.entry("overflowChestRadius", "Raio (blocos) em volta do dono para o baú de sobra no login. Sem lugar livre, a sobra cai aos pés dele."),
 			Map.entry("starvationMessages", "Frases que o JNPC fala no chat ao sair por fome (uma sorteada). Lista vazia = sai calado."));
 
 	/** Nome do arquivo dentro da pasta config/. */
@@ -295,6 +313,14 @@ public class IStillHereConfig {
 		if (this.starvingIdleMinutes < 0.0) {
 			IStillHere.LOGGER.warn("starvingIdleMinutes cannot be negative; using 2");
 			this.starvingIdleMinutes = 2.0;
+		}
+		if (this.bagSlots < 1) {
+			IStillHere.LOGGER.warn("bagSlots must be at least 1; using 27");
+			this.bagSlots = 27;
+		}
+		if (this.overflowChestRadius < 1) {
+			IStillHere.LOGGER.warn("overflowChestRadius must be at least 1; using 5");
+			this.overflowChestRadius = 5;
 		}
 		if (this.starvationMessages == null) {
 			this.starvationMessages = defaultStarvationMessages();

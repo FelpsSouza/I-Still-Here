@@ -9,7 +9,8 @@
 		"PlayerMixin",
 		"BookEditMixin",
 		"PlayerAdvancementsMixin",
-		"ServerLoginPacketListenerImplAccessor"
+		"ServerLoginPacketListenerImplAccessor",
+		"BlockMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
