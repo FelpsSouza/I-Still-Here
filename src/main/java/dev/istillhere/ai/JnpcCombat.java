@@ -135,6 +135,12 @@ public class JnpcCombat {
 	private int ticksWithoutHit;
 
 	/**
+	 * Conta os combates: aumenta 1 cada vez que o JNPC sai de "sem inimigo" para "lutando". As poções
+	 * usam esse número para jogar os buffs só uma vez por combate.
+	 */
+	private int fightNumber;
+
+	/**
 	 * Cria o combate de um JNPC.
 	 *
 	 * @param brain o cérebro
@@ -177,6 +183,22 @@ public class JnpcCombat {
 		if (this.target == null || this.reason != Reason.SELF_DEFENSE) {
 			this.setTarget(attacker, Reason.SELF_DEFENSE);
 		}
+	}
+
+	/**
+	 * O número do combate atual (ver o campo {@code fightNumber}).
+	 *
+	 * @return o número
+	 */
+	public int fightNumber() {
+		return this.fightNumber;
+	}
+
+	/**
+	 * Solta escudo ou arco em uso, sem atirar. Usado pelas poções antes de um arremesso.
+	 */
+	public void releaseHands() {
+		this.stopUsingItem();
 	}
 
 	/**
@@ -227,6 +249,9 @@ public class JnpcCombat {
 	 * @param newReason por que lutar
 	 */
 	private void setTarget(LivingEntity newTarget, Reason newReason) {
+		if (this.target == null) {
+			this.fightNumber++;
+		}
 		this.target = newTarget;
 		this.reason = newReason;
 		this.ticks = 0;

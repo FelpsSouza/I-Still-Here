@@ -48,6 +48,9 @@ public class JnpcBrain {
 	/** O combate: roda antes do comportamento e o pausa enquanto há um inimigo. */
 	private final JnpcCombat combat;
 
+	/** O apoio com poções ao jogador seguido: roda antes do combate. */
+	private final PotionSupport potions;
+
 	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
 
@@ -61,6 +64,7 @@ public class JnpcBrain {
 		this.jnpc = jnpc;
 		this.tasks = List.copyOf(tasks);
 		this.combat = new JnpcCombat(this);
+		this.potions = new PotionSupport(this);
 	}
 
 	/**
@@ -275,7 +279,11 @@ public class JnpcBrain {
 	 * Roda o comportamento atual. Chamado pelo JnpcPlayer a cada tick, antes do navegador e da física.
 	 */
 	public void tick() {
-		// O combate vem primeiro: com um inimigo, ele controla o JNPC e a tarefa espera.
+		// Ordem: poções (um arremesso ocupa o tick inteiro), depois o combate (com um inimigo, ele
+		// controla o JNPC e a tarefa espera), por fim a tarefa.
+		if (this.potions.tick()) {
+			return;
+		}
 		if (this.combat.tick()) {
 			return;
 		}
