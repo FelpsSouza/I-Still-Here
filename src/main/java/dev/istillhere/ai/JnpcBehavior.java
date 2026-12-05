@@ -5,8 +5,8 @@
  * só conhece esta interface; cada comportamento a implementa do seu jeito. Assim o cérebro não
  * precisa saber os detalhes de cada tarefa.
  *
- * CONEXÕES: implementada por PatrolBehavior, FollowBehavior e ReturnHomeBehavior;
- * chamada pelo JnpcBrain a cada tick.
+ * CONEXÕES: implementada por PatrolBehavior, FollowBehavior, ReturnHomeBehavior e StarvingBehavior;
+ * chamada pelo JnpcBrain a cada tick; o JnpcHunger lê o workload() para cobrar a fome.
  */
 package dev.istillhere.ai;
 
@@ -33,6 +33,17 @@ public interface JnpcBehavior {
 	 * @return a descrição em português
 	 */
 	String describe();
+
+	/**
+	 * Quanto este comportamento cansa o JNPC (decide o custo de fome por minuto, ver Workload).
+	 * Por padrão, {@link Workload#LIGHT}: patrulhar, seguir e voltar para casa são "só andar".
+	 * Comportamentos pesados (minerar, coletar) e o parado do "sem comida" mudam isso.
+	 *
+	 * @return o peso da atividade
+	 */
+	default Workload workload() {
+		return Workload.LIGHT;
+	}
 
 	/**
 	 * Avisado quando QUALQUER jogador real troca de dimensão (portal, comando). Usado pelo "seguir".

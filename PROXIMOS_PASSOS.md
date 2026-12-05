@@ -4,6 +4,28 @@ Atualizado em 2026-12-05. **Mudança de rumo:** o mod é para o modpack **All Th
 
 ---
 
+## Fase 3 em NeoForge: em andamento (branch `neoforge-fase3`)
+
+### Decisões do usuário (2026-12-05, para levar ao `DESIGN.md`)
+
+1. **Vida baixa:** ferido e com comida, o JNPC come mesmo desperdiçando um pouco, para a fome chegar a 18 e a vida voltar (regeneração normal do jogo). Sem descanso forçado na base.
+2. **Área nova `gather`** na config e no comando: raio padrão (16) e máximo (32) de minerar/coletar, durabilidade mínima da ferramenta (10) e espaços da bolsa (27).
+3. **Caça:** tag `i_still_here:jnpc_huntable` (vaca, porco, galinha, ovelha, coelho, coguvaca), mudável por datapack.
+4. **Árvores na patrulha:** nas duas patrulhas (pacífica e ativa); a muda é replantada no lugar do tronco original.
+5. **Bolsa cheia na patrulha:** leva ao Baú de Expedição e continua patrulhando enquanto houver comida. **Sem baú (ou baú cheio):** para de colher e caçar, só patrulha, **no máximo 1 hora**, e depois sai do servidor com uma mensagem dramática no chat ("<nick> saiu em busca de materiais em terras distantes para criar um lugar onde pudesse guardar seus pertences", com variações).
+6. **Relógio do "sem comida" gravado na ficha:** um reinício continua a contagem de onde parou.
+
+### Plano (um commit por etapa)
+
+**Etapa 1 concluída (fome real).** Testado com servidor + cliente Alice: comeu biscoito → pão → bife e pulou maçã dourada e carne podre; ferido, comeu antes da hora ("eaten early to heal") e a vida foi de 6,7 a 18,9 em ~20 s; fome 6 sem comida → "sem comida"; o relógio ("sem comida há 3 min") sobreviveu a um desligamento e reinício; com `debug speed 120` terminou a patrulha e a parada, falou a frase no chat e saiu; no login a Alice tinha fome 6, maçã dourada, carne podre e o livro, na posição do JNPC. A config ganhou a área `hunger` (o NeoForge corrigiu o arquivo sozinho). O ritmo natural (4 min por ponto) não foi cronometrado em tempo real.
+Decisões tomadas pelo Claude (confirmar): o "sem comida" usa o raio e o modo da patrulha em andamento (ou os padrões da config se o JNPC fazia outra coisa); lutar conta como atividade pesada e fugir de pillagers como andar; as frases da saída por fome (`hunger.starvation_messages`) ficam só no arquivo de config, fora do comando (o comando separa listas por espaço).
+
+1. Fome real · 2. Bolsa de expedição · 3. Quebrar blocos · 4. Minerar e coletar · 5. Baú de Expedição · 6. Colheita e replantio · 7. Caça · 8. Fechamento.
+
+Achados da investigação: o NeoForge tem o `BlockDropsEvent` (drops e XP com quem quebrou), que substitui o mixin `BlockMixin` da versão Fabric; a quebra pelo `ServerPlayerGameMode` dispara `LeftClickBlock` e `BreakBlockEvent` (claims e logs); baús por `Capabilities.Item.BLOCK` (`ResourceHandler<ItemResource>`) com `Transaction`.
+
+---
+
 ## Fase 2 em NeoForge: concluída (2026-12-05)
 
 Branch `neoforge-fase2`, um commit por etapa: config e comando → física e caminho → livro → tarefas e patrulha → seguir e viagem para casa → regras do jogador falso → combate → poções → pillagers e Mau Presságio → documentação.

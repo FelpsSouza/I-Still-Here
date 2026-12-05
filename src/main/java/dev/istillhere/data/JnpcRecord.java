@@ -31,9 +31,14 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  * @param taskIndex número (a partir de 0) da linha do livro que o JNPC está fazendo; sobrevive a reinícios
  * @param arrivalAtMillis 0 se o JNPC está no mundo; senão, a hora (relógio do computador, em
  *                        milissegundos) em que ele termina a "viagem para casa" e reaparece na base
+ * @param starvingTicks relógio do "sem comida" (Fase 3): ticks desde que a comida acabou, ou -1 se
+ *                      ainda há comida. Gravado para um reinício continuar a contagem de onde parou
  */
 public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
-		int taskIndex, long arrivalAtMillis) {
+		int taskIndex, long arrivalAtMillis, double starvingTicks) {
+
+	/** Valor de {@link #starvingTicks} que quer dizer "ainda há comida" (igual a JnpcHunger.NOT_STARVING). */
+	public static final double NOT_STARVING = -1.0;
 
 	/**
 	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor, como um cliente pediria.
@@ -57,7 +62,9 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			// optionalFieldOf: campo novo da Fase 2. Fichas salvas na Fase 1 não o têm; nesse caso vale
 			// 0 (primeira tarefa) e o mundo antigo continua abrindo sem erro.
 			Codec.INT.optionalFieldOf("task_index", 0).forGetter(JnpcRecord::taskIndex),
-			Codec.LONG.optionalFieldOf("arrival_at", 0L).forGetter(JnpcRecord::arrivalAtMillis)
+			Codec.LONG.optionalFieldOf("arrival_at", 0L).forGetter(JnpcRecord::arrivalAtMillis),
+			// Campo novo da Fase 3: fichas antigas não o têm e começam "com comida".
+			Codec.DOUBLE.optionalFieldOf("starving_ticks", NOT_STARVING).forGetter(JnpcRecord::starvingTicks)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -69,7 +76,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
-		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L);
+		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING);
 	}
 
 	/**
@@ -79,7 +86,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 * @return a ficha nova
 	 */
 	public JnpcRecord withTaskIndex(int index) {
-		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis);
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis, this.starvingTicks);
 	}
 
 	/**
@@ -89,7 +96,17 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 * @return a ficha nova
 	 */
 	public JnpcRecord withArrivalAt(long arrivalAt) {
-		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt);
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt, this.starvingTicks);
+	}
+
+	/**
+	 * Cópia da ficha com outro valor no relógio do "sem comida".
+	 *
+	 * @param ticks ticks desde que a comida acabou, ou {@link #NOT_STARVING}
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withStarvingTicks(double ticks) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis, ticks);
 	}
 
 	/**

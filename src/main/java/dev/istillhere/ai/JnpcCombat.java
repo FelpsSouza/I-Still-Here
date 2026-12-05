@@ -275,7 +275,7 @@ public class JnpcCombat {
 		JnpcBehavior behavior = this.brain.behavior();
 		if (behavior instanceof FollowBehavior follow) {
 			this.acquireFollowTarget(follow);
-		} else if (behavior instanceof PatrolBehavior patrol && patrol.mode() == IStillHereConfig.PatrolMode.ACTIVE
+		} else if (this.brain.currentPatrol() instanceof PatrolBehavior patrol && patrol.mode() == IStillHereConfig.PatrolMode.ACTIVE
 				&& this.brain.jnpc().tickCount % INVADER_SCAN_INTERVAL_TICKS == 0) {
 			this.acquireInvader(patrol);
 		}
@@ -358,7 +358,7 @@ public class JnpcCombat {
 				double limit = IStillHereConfig.FOLLOW_CHASE_LIMIT.get();
 				yield player != null && player.level() == jnpc.level() && jnpc.distanceToSqr(player) <= limit * limit;
 			}
-			case INVADER -> this.brain.behavior() instanceof PatrolBehavior patrol
+			case INVADER -> this.brain.currentPatrol() instanceof PatrolBehavior patrol
 					&& this.brain.home().horizontalDistanceTo(enemy) <= patrol.radius() + INVADER_RADIUS_TOLERANCE;
 		};
 	}

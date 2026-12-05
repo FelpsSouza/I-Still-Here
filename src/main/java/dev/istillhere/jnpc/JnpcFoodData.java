@@ -1,29 +1,30 @@
 /*
- * JnpcFoodData.java: a barra de fome do JNPC, congelada na Fase 2.
+ * JnpcFoodData.java: a barra de fome do JNPC (fome real, desde a Fase 3).
  *
  * FOME NO MINECRAFT: cada jogador tem um FoodData com três números: fome (0 a 20, a barra de
  * coxinhas), saturação (reserva escondida que se gasta antes da fome) e exaustão (um contador que
  * sobe com esforço: correr, pular, lutar, curar-se; a cada 4 pontos, gasta saturação ou fome).
+ * A vida volta sozinha só com a fome em 18 ou mais (FoodData.tick, na 26.1.2): é a "regeneração".
  *
- * POR QUE CONGELADA: a decisão da Fase 2 (DESIGN.md, "Fome na Fase 2") é que o JNPC ande sem gastar
- * comida, para o dono voltar com a mesma fome. A fome real, com custo por tarefa, vem na Fase 3.
+ * O QUE ESTA CLASSE MUDA: quase nada. A barra é a do jogo (gasta, regenera, lê e grava no .dat do
+ * dono). A única diferença é o PISO: a fome do JNPC nunca desce abaixo de hunger.starving_level
+ * (padrão 6), a regra do "sem comida" (DESIGN.md, "Piso da fome"). Assim o JNPC nunca morre de fome
+ * e o dono volta com a fome em, no mínimo, 6.
  *
- * Efeito colateral aceito: sem o tick da fome, o JNPC também não regenera vida sozinho
- * (a regeneração natural do jogo depende da fome). Depois de levar dano, ele só se cura com poções
- * ou efeitos. TODO(fase3): trocar por uma barra de fome real (regeneração volta junto).
+ * Na Fase 2 esta classe "congelava" a fome (o JNPC andava sem gastar comida e sem regenerar vida).
  *
  * CONEXÕES: criada no construtor do JnpcPlayer, ANTES de o .dat ser lido; assim a fome e a
- * saturação salvas no arquivo do dono são carregadas nela e gravadas de volta sem mudança.
+ * saturação salvas no arquivo do dono são carregadas nela. O custo por tarefa e o comer ficam no
+ * JnpcHunger (pacote ai), que soma exaustão nesta barra.
  */
 package dev.istillhere.jnpc;
 
+import dev.istillhere.config.IStillHereConfig;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.food.FoodData;
 
 /**
- * FoodData que não muda sozinha: nem gasta, nem cura, nem causa dano por fome.
- *
- * <p>Ler e gravar (fome e saturação do .dat) continua funcionando: só o "passar do tempo" é desligado.
+ * FoodData normal do jogo, com um piso: a fome do JNPC não desce abaixo do "sem comida".
  */
 public class JnpcFoodData extends FoodData {
 
@@ -33,23 +34,22 @@ public class JnpcFoodData extends FoodData {
 	}
 
 	/**
-	 * Chamado pelo jogo a cada tick do jogador (dentro de doTick). Na Fase 2 não faz nada: a fome não
-	 * desce, a saturação não é gasta e não há cura nem dano por fome.
+	 * Chamado pelo jogo a cada tick do jogador (dentro de {@code doTick()}, que o JnpcPlayer só roda
+	 * quando está "acordado"). Faz o mesmo que o jogo (gastar, regenerar vida) e depois aplica o piso.
 	 *
-	 * @param player o JNPC
+	 * <p>O piso é o MENOR entre o valor da config e a fome de antes deste tick: se o dono saiu com 3
+	 * de fome, o piso vira 3 (nunca sobe a fome de graça). Com fome no piso e sem saturação, o jogo
+	 * ainda poderia causar dano por fome só com fome 0; como o piso padrão é 6, isso não acontece.
+	 *
+	 * @param player o jogador dono da barra (o JNPC)
 	 */
 	@Override
 	public void tick(ServerPlayer player) {
-		// TODO(fase3): fome real com custo por tarefa (ver DESIGN.md, "Fome e limite de tempo").
-	}
-
-	/**
-	 * Chamado quando o jogador se esforça (anda, pula, ataca, leva dano). Ignorado na Fase 2, para a
-	 * exaustão acumulada não "estourar" de uma vez quando a fome real for ligada.
-	 *
-	 * @param amount quanto esforço seria somado
-	 */
-	@Override
-	public void addExhaustion(float amount) {
+		int before = this.getFoodLevel();
+		super.tick(player);
+		int floor = Math.min(before, IStillHereConfig.HUNGER_STARVING_LEVEL.get());
+		if (this.getFoodLevel() < floor) {
+			this.setFoodLevel(floor);
+		}
 	}
 }

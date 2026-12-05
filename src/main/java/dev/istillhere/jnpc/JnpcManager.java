@@ -107,6 +107,12 @@ public final class JnpcManager {
 	 */
 	private static final Map<UUID, JnpcPlayer> TRAVEL_REQUESTS = new LinkedHashMap<>();
 
+	/**
+	 * Pedidos de saída por fome (fim do "sem comida"), executados no fim do tick do servidor, pelo
+	 * mesmo motivo da viagem: tirar um jogador do mundo no meio do tick dele é arriscado.
+	 */
+	private static final Map<UUID, JnpcPlayer> STARVATION_LEAVES = new LinkedHashMap<>();
+
 	/** {@code true} do evento "servidor desligando" em diante: ninguém vira JNPC no desligamento. */
 	private static boolean serverStopping;
 
@@ -139,6 +145,7 @@ public final class JnpcManager {
 		PENDING.clear();
 		RECENTLY_REMOVED.clear();
 		TRAVEL_REQUESTS.clear();
+		STARVATION_LEAVES.clear();
 	}
 
 	/**
@@ -179,6 +186,9 @@ public final class JnpcManager {
 		serverStopping = true;
 		PENDING.clear();
 		TRAVEL_REQUESTS.clear();
+		// Um JNPC que ia sair por fome no desligamento fica na lista e volta no próximo início, com o
+		// relógio gravado: sai logo depois.
+		STARVATION_LEAVES.clear();
 	}
 
 	/**
@@ -285,6 +295,7 @@ public final class JnpcManager {
 	public static void onServerTick(ServerTickEvent.Post event) {
 		MinecraftServer server = event.getServer();
 		processTravelRequests(server);
+		processStarvationLeaves(server);
 		if (server.getTickCount() % ARRIVAL_CHECK_INTERVAL_TICKS == 0) {
 			checkArrivals(server);
 		}
@@ -413,6 +424,9 @@ public final class JnpcManager {
 			List<JnpcTask> tasks = ToDoListBook.readTasks(jnpc);
 			JnpcBrain brain = new JnpcBrain(jnpc, tasks);
 			brain.initTaskIndex(record.taskIndex());
+			// ORDEM IMPORTA: o relógio do "sem comida" volta ANTES de resumeAt, que olha se o JNPC
+			// está sem comida para escolher entre a tarefa do livro e o StarvingBehavior.
+			brain.hunger().restoreStarving(record.starvingTicks());
 			jnpc.setBrain(brain);
 			if (!tasks.isEmpty()) {
 				brain.resumeAt(record.taskIndex());
@@ -438,6 +452,63 @@ public final class JnpcManager {
 		MinecraftServer server = jnpc.level().getServer();
 		JnpcSavedData data = JnpcSavedData.get(server);
 		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withTaskIndex(index)));
+	}
+
+	// ------------------------------------------------------------------
+	// Fome (Fase 3): relógio do "sem comida" e saída de vez
+	// ------------------------------------------------------------------
+
+	/**
+	 * Grava na ficha o relógio do "sem comida" (chamado pelo JnpcHunger a cada segundo enquanto o
+	 * JNPC está sem comida). Só muda a memória; o arquivo é gravado na próxima gravação automática.
+	 *
+	 * @param jnpc  o JNPC
+	 * @param ticks ticks desde que a comida acabou
+	 */
+	public static void saveStarvingTicks(JnpcPlayer jnpc, double ticks) {
+		if (jnpc.isTravelingHome()) {
+			return; // a ficha já foi gravada com a viagem
+		}
+		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
+		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withStarvingTicks(ticks)));
+	}
+
+	/**
+	 * Pede a saída de vez do JNPC por fome (fim do StarvingBehavior). Executada no fim do tick.
+	 *
+	 * @param jnpc o JNPC
+	 */
+	public static void requestStarvationLeave(JnpcPlayer jnpc) {
+		STARVATION_LEAVES.put(jnpc.getUUID(), jnpc);
+	}
+
+	/**
+	 * Executa as saídas por fome: o JNPC fala no chat uma frase sorteada de
+	 * hunger.starvation_messages, para todos os jogadores online, e sai pelo mesmo caminho do
+	 * /istillhere clear. A ficha é apagada: o JNPC não volta, e o dono entra onde ele estava.
+	 *
+	 * @param server o servidor
+	 */
+	private static void processStarvationLeaves(MinecraftServer server) {
+		if (STARVATION_LEAVES.isEmpty()) {
+			return;
+		}
+		List<JnpcPlayer> requests = List.copyOf(STARVATION_LEAVES.values());
+		STARVATION_LEAVES.clear();
+		List<? extends String> messages = IStillHereConfig.HUNGER_STARVATION_MESSAGES.get();
+		for (JnpcPlayer jnpc : requests) {
+			if (jnpc.isRemoved()) {
+				continue; // o dono entrou neste mesmo tick
+			}
+			if (!messages.isEmpty()) {
+				String message = messages.get(jnpc.getRandom().nextInt(messages.size()));
+				// "false" = mensagem de chat comum (não a barra acima do inventário).
+				server.getPlayerList().broadcastSystemMessage(
+						Component.literal("<" + jnpc.getPlainTextName() + "> " + message), false);
+			}
+			IStillHere.LOGGER.info("JNPC of {} is leaving the server: out of food", jnpc.getPlainTextName());
+			remove(server, jnpc.getUUID(), Component.literal("Saiu do servidor por falta de comida"));
+		}
 	}
 
 	// ------------------------------------------------------------------

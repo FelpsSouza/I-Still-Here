@@ -18,7 +18,8 @@
  * Portal do jogo serve, desde que a dimensão de destino esteja na lista permitida.
  *
  * A defesa do alvo fica em JnpcCombat e as poções em PotionSupport (rodam antes desta classe).
- * TODO(fase3): limite de tempo pela comida do inventário (hoje o "seguir" não tem prazo).
+ * O prazo do "seguir" é a comida: quando ela acaba, o JnpcBrain troca esta tarefa pelo
+ * StarvingBehavior (ver JnpcHunger).
  *
  * CONEXÕES: criado pelo JnpcBrain (tryStart); recebe do JnpcManager os avisos de troca de dimensão.
  */

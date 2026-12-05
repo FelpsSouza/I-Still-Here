@@ -23,8 +23,8 @@
  *  - o NeoForge a envia aos clientes (útil quando houver telas, na Fase 7).
  *
  * ÁREAS: cada seção do arquivo é uma "área" do comando /istillhere <área> <chave> [valor]
- * (ver IStillHereCommand). As áreas follow, potions, patrol e raids vêm do DESIGN.md
- * ("Configuração pelo usuário"). A área hunger entra na Fase 3, junto com a fome real.
+ * (ver IStillHereCommand). As áreas follow, potions, patrol, raids e hunger vêm do DESIGN.md
+ * ("Configuração pelo usuário"). A área hunger entrou na Fase 3, junto com a fome real.
  *
  * CONEXÕES: registrada em IStillHere (registerConfig). Lida por todo o código que precisa de um
  * número ajustável, sempre com .get() (ex.: IStillHereConfig.FOLLOW_DEFEND_RANGE.get()).
@@ -131,8 +131,40 @@ public final class IStillHereConfig {
 	/** Depois de fugir, o JNPC evita aquela área por este tempo (minutos). */
 	public static final ModConfigSpec.IntValue RAIDS_AVOID_TIME;
 
-	// TODO(fase3): área "hunger" (active_cost e os valores da fome real) e, em "patrol",
-	// min_adults e pen_radius (animais protegidos da caça).
+	// ---------------------------------------------------------------------------------------------
+	// hunger: fome real do JNPC (Fase 3)
+	// ---------------------------------------------------------------------------------------------
+
+	/** Minutos para gastar 1 ponto de fome em atividade pesada (minerar, coletar, lutar, colher, caçar). */
+	public static final ModConfigSpec.DoubleValue HUNGER_WORK_COST;
+	/** Minutos para gastar 1 ponto de fome só andando (patrulhar, seguir, voltar para casa). */
+	public static final ModConfigSpec.DoubleValue HUNGER_WALK_COST;
+	/** Fome (0 a 20) do "sem comida": sem comida no inventário e fome até este valor. A fome nunca desce abaixo disto. */
+	public static final ModConfigSpec.IntValue HUNGER_STARVING_LEVEL;
+	/** Sem comida: minutos patrulhando em volta da base. */
+	public static final ModConfigSpec.DoubleValue HUNGER_STARVING_PATROL_TIME;
+	/** Sem comida: minutos parado depois da patrulha, antes de sair do servidor de vez. */
+	public static final ModConfigSpec.DoubleValue HUNGER_STARVING_IDLE_TIME;
+	/**
+	 * Frases que o JNPC fala no chat ao sair por fome (uma é sorteada). Só no arquivo: não entra no
+	 * comando, porque o comando separa listas por espaço e as frases têm espaços.
+	 */
+	public static final ModConfigSpec.ConfigValue<List<? extends String>> HUNGER_STARVATION_MESSAGES;
+
+	// TODO(fase3): área "gather" (etapa 2 e 4) e, em "patrol", min_adults e pen_radius (etapa 7).
+
+	/**
+	 * Frases padrão da saída por fome (DESIGN.md: "uma frase dramática sobre a fome, sorteada de uma
+	 * lista configurável"). O host troca no arquivo de config.
+	 */
+	private static final List<String> DEFAULT_STARVATION_MESSAGES = List.of(
+			"Minha barriga ronca mais alto que um Ghast. Vou embora procurar comida de verdade...",
+			"Não aguento mais. Sem comida, sem forças. Adeus, mundo cruel.",
+			"Patrulhei a base inteira e não achei nem uma migalha de pão. Estou indo.",
+			"Se alguém me encontrar desmaiado, digam que a culpa foi da falta de bife.",
+			"A fome venceu esta batalha. Volto quando meu dono lembrar de mim.",
+			"Meu estômago desistiu antes de mim. Fui.",
+			"Trabalhei até a última caloria. Agora preciso descansar... bem longe daqui.");
 
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
@@ -210,6 +242,29 @@ public final class IStillHereConfig {
 		RAIDS_AVOID_TIME = register(builder
 				.comment("Depois de fugir, o JNPC evita aquela área por este tempo (minutos).")
 				.defineInRange("avoid_time", 5, 0, 120));
+		builder.pop();
+
+		builder.comment("Fome real do JNPC: custo por atividade e o \"sem comida\". Além disto valem os gastos normais do jogo (lutar, pular, regenerar vida).").push("hunger");
+		HUNGER_WORK_COST = register(builder
+				.comment("Minutos para gastar 1 ponto de fome em atividade pesada: minerar, coletar, lutar, colher, caçar.")
+				.defineInRange("work_cost", 1.5, 0.1, 1440.0));
+		HUNGER_WALK_COST = register(builder
+				.comment("Minutos para gastar 1 ponto de fome só andando: patrulhar, seguir, voltar para casa. Parado não gasta.")
+				.defineInRange("walk_cost", 4.0, 0.1, 1440.0));
+		HUNGER_STARVING_LEVEL = register(builder
+				.comment("\"Sem comida\" = nenhuma comida no inventário e fome (0 a 20) até este valor. A fome do JNPC nunca desce abaixo disto.")
+				.defineInRange("starving_level", 6, 0, 20));
+		HUNGER_STARVING_PATROL_TIME = register(builder
+				.comment("Sem comida: minutos patrulhando em volta da base.")
+				.defineInRange("starving_patrol_time", 10.0, 0.0, 1440.0));
+		HUNGER_STARVING_IDLE_TIME = register(builder
+				.comment("Sem comida: minutos parado depois da patrulha, antes de sair do servidor de vez.")
+				.defineInRange("starving_idle_time", 2.0, 0.0, 1440.0));
+		// Sem register(): fica fora do comando (ver o Javadoc do campo).
+		HUNGER_STARVATION_MESSAGES = builder
+				.comment("Frases que o JNPC fala no chat ao sair por fome (uma sorteada). Lista vazia = sai calado.")
+				.defineListAllowEmpty("starvation_messages", DEFAULT_STARVATION_MESSAGES, () -> "...",
+						value -> value instanceof String);
 		builder.pop();
 
 		SPEC = builder.build();

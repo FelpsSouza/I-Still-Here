@@ -11,6 +11,11 @@
  * O número da linha atual é gravado na ficha do JNPC (JnpcRecord.taskIndex), para um reinício do
  * servidor retomar a mesma tarefa.
  *
+ * FOME (Fase 3): a cada tick, antes de tudo, o JnpcHunger cobra a fome da atividade e faz o JNPC
+ * comer. Quando a comida acaba, o JnpcHunger chama onStarving() e o cérebro troca qualquer tarefa
+ * pelo StarvingBehavior (patrulha, parada e saída do servidor). É esse o "limite de tempo pela
+ * comida" de todas as tarefas, inclusive do "seguir".
+ *
  * CONEXÕES: criado pelo JnpcManager quando o JNPC nasce; o JnpcPlayer chama tick(); os
  * comportamentos (pacote ai) usam os métodos de acesso e pedem trocas de tarefa.
  */
@@ -55,6 +60,9 @@ public class JnpcBrain {
 	/** Fuga de pillagers e desvio de vilas com Mau Presságio: roda antes de tudo. */
 	private final RaiderAvoidance raiders;
 
+	/** A fome: custo por atividade, comer e "sem comida". */
+	private final JnpcHunger hunger;
+
 	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
 
@@ -70,6 +78,16 @@ public class JnpcBrain {
 		this.combat = new JnpcCombat(this);
 		this.potions = new PotionSupport(this);
 		this.raiders = new RaiderAvoidance(this);
+		this.hunger = new JnpcHunger(jnpc);
+	}
+
+	/**
+	 * A fome do JNPC (o comando de teste e o JnpcManager também a usam).
+	 *
+	 * @return a fome
+	 */
+	public JnpcHunger hunger() {
+		return this.hunger;
 	}
 
 	/**
@@ -177,6 +195,13 @@ public class JnpcBrain {
 	public void resumeAt(int index) {
 		this.navigator().stop();
 		this.home = null; // recalcula a base: o jogador pode ter mudado a cama de lugar
+		if (this.hunger.isStarving()) {
+			// Sem comida, nenhuma tarefa do livro volta: só a patrulha, a parada e a saída.
+			// Acontece ao voltar de uma viagem para casa ou depois de um reinício.
+			this.setTaskIndex(Math.max(0, index));
+			this.behavior = new StarvingBehavior(this.starvingPatrolTask());
+			return;
+		}
 		for (int i = Math.max(0, index); i < this.tasks.size(); i++) {
 			JnpcBehavior candidate = this.createBehavior(this.tasks.get(i));
 			if (candidate != null) {
@@ -236,6 +261,74 @@ public class JnpcBrain {
 	public void onLethalHit() {
 		IStillHere.LOGGER.info("JNPC of {} took a lethal hit; the hit was cancelled and it is traveling home", this.jnpc.getPlainTextName());
 		this.travelHome(this.taskIndex);
+	}
+
+	/**
+	 * A comida acabou (chamado pelo JnpcHunger). Troca a tarefa atual pelo StarvingBehavior; a linha
+	 * do livro fica gravada, mas não é retomada (sem comida, o JNPC não volta às tarefas).
+	 */
+	void onStarving() {
+		JnpcTask.Patrol patrolTask = this.starvingPatrolTask();
+		this.navigator().stop();
+		this.behavior = new StarvingBehavior(patrolTask);
+		IStillHere.LOGGER.info("JNPC of {} is out of food: patrolling around the base before leaving", this.jnpc.getPlainTextName());
+	}
+
+	/**
+	 * Raio e modo da patrulha do "sem comida": os da patrulha atual, se o JNPC está patrulhando;
+	 * senão, os padrões da config (modo {@code null} = patrol.default_mode).
+	 *
+	 * @return a "tarefa" de patrulha a usar
+	 */
+	private JnpcTask.Patrol starvingPatrolTask() {
+		PatrolBehavior patrol = this.currentPatrol();
+		if (patrol != null) {
+			return new JnpcTask.Patrol(patrol.radius(), patrol.mode());
+		}
+		return new JnpcTask.Patrol(IStillHereConfig.patrolDefaultRadius(), null);
+	}
+
+	/**
+	 * Fim do "sem comida" (chamado pelo StarvingBehavior): pede ao JnpcManager a saída de vez, com a
+	 * frase dramática no chat. Feita no fim do tick do servidor, como a viagem para casa.
+	 */
+	void leaveForStarvation() {
+		this.combat.clear();
+		this.navigator().stop();
+		JnpcManager.requestStarvationLeave(this.jnpc);
+	}
+
+	/**
+	 * A patrulha em andamento: a da tarefa "patrulhar" ou a do "sem comida" (enquanto patrulha).
+	 * O combate usa para saber se ataca invasores (patrulha ativa) e o raio da patrulha.
+	 *
+	 * @return a patrulha, ou {@code null} se o JNPC não está patrulhando
+	 */
+	public @Nullable PatrolBehavior currentPatrol() {
+		if (this.behavior instanceof PatrolBehavior patrol) {
+			return patrol;
+		}
+		if (this.behavior instanceof StarvingBehavior starving && starving.workload() != Workload.NONE) {
+			return starving.patrol();
+		}
+		return null;
+	}
+
+	/**
+	 * Quanto o que o JNPC está fazendo agora o cansa (para o custo de fome).
+	 * Lutar conta como atividade pesada (DESIGN.md: "Ações ativas... custam como minerar"); fugir
+	 * de pillagers é andar; fora disso, vale o peso do comportamento.
+	 *
+	 * @return o peso
+	 */
+	Workload workload() {
+		if (this.combat.isActive()) {
+			return Workload.WORK;
+		}
+		if (this.raiders.isFleeing()) {
+			return Workload.LIGHT;
+		}
+		return this.behavior != null ? this.behavior.workload() : Workload.NONE;
 	}
 
 	/**
@@ -304,6 +397,9 @@ public class JnpcBrain {
 	 * Roda o comportamento atual. Chamado pelo JnpcPlayer a cada tick, antes do navegador e da física.
 	 */
 	public void tick() {
+		// A fome vem primeiro: cobra o custo da atividade deste tick e, sem comida, troca a tarefa
+		// antes de o comportamento rodar.
+		this.hunger.tick(this);
 		// Ordem: fuga de pillagers e saída de vila (vêm antes de tudo); poções (um arremesso ocupa o
 		// tick inteiro); combate (com um inimigo, ele controla o JNPC); por fim a tarefa. O primeiro
 		// que "assume" o tick encerra a lista ("||" do Java para no primeiro verdadeiro).
@@ -347,7 +443,8 @@ public class JnpcBrain {
 	public String describe() {
 		String task = this.behavior != null ? this.behavior.describe() : "parado";
 		String fight = this.raiders.describe() != null ? this.raiders.describe() : this.combat.describe();
-		return fight != null ? fight + " (" + task + ")" : task;
+		String doing = fight != null ? fight + " (" + task + ")" : task;
+		return doing + ", " + this.hunger.describe();
 	}
 
 	/**

@@ -5,6 +5,9 @@
  *   /istillhere <área> <chave> [valor] -> mostra ou altera a configuração (ver ConfigCommand)
  *   /istillhere debug walk <jogador> <x y z> -> manda o JNPC andar até um bloco (teste do movimento)
  *   /istillhere debug restart <jogador> -> relê o livro do JNPC e recomeça as tarefas da primeira linha
+ *   /istillhere debug hunger <jogador> <0-20> -> muda a fome do JNPC (testar comer e "sem comida")
+ *   /istillhere debug speed <jogador> <fator> -> acelera o gasto de fome e o relógio do "sem comida"
+ *   /istillhere debug starve <jogador>  -> o JNPC entra no "sem comida" agora
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
  * "literal" é uma palavra fixa (list, clear), "argument" é um valor digitado (o nome do jogador),
@@ -16,6 +19,8 @@
 package dev.istillhere.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -23,6 +28,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.istillhere.ai.JnpcBrain;
 import dev.istillhere.book.ToDoListBook;
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.jnpc.JnpcManager;
@@ -37,6 +43,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.food.FoodConstants;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 /**
@@ -46,6 +53,13 @@ public final class IStillHereCommand {
 
 	/** Nome do argumento do /istillhere clear (aparece na dica do comando). */
 	private static final String PLAYER_ARGUMENT = "jogador";
+
+	/** Nome do argumento numérico dos comandos de teste (fome, velocidade). */
+	private static final String VALUE_ARGUMENT = "valor";
+
+	/** Menor e maior multiplicador aceitos pelo /istillhere debug speed (1 = normal). */
+	private static final double MIN_DEBUG_SPEED = 0.01;
+	private static final double MAX_DEBUG_SPEED = 10_000.0;
 
 	/** Nome do argumento de posição dos comandos de teste. */
 	private static final String POSITION_ARGUMENT = "posicao";
@@ -90,7 +104,18 @@ public final class IStillHereCommand {
 										.executes(IStillHereCommand::debugWalk))))
 				.then(Commands.literal("restart")
 						.then(jnpcArgument()
-								.executes(IStillHereCommand::debugRestart))));
+								.executes(IStillHereCommand::debugRestart)))
+				.then(Commands.literal("hunger")
+						.then(jnpcArgument()
+								.then(Commands.argument(VALUE_ARGUMENT, IntegerArgumentType.integer(0, FoodConstants.MAX_FOOD))
+										.executes(IStillHereCommand::debugHunger))))
+				.then(Commands.literal("speed")
+						.then(jnpcArgument()
+								.then(Commands.argument(VALUE_ARGUMENT, DoubleArgumentType.doubleArg(MIN_DEBUG_SPEED, MAX_DEBUG_SPEED))
+										.executes(IStillHereCommand::debugSpeed))))
+				.then(Commands.literal("starve")
+						.then(jnpcArgument()
+								.executes(IStillHereCommand::debugStarve))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
@@ -145,6 +170,68 @@ public final class IStillHereCommand {
 		// resumeAt só grava a linha quando ela muda; o cérebro novo começa em 0, então grava aqui.
 		JnpcManager.saveTaskIndex(jnpc, brain.taskIndex());
 		source.sendSuccess(() -> Component.literal(jnpc.getPlainTextName() + ": " + brain.describe()), false);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug hunger &lt;jogador&gt; &lt;valor&gt;: muda a fome do JNPC na hora.
+	 * Aceita valores abaixo do piso (hunger.starving_level), para testar; daí para baixo o piso
+	 * passa a ser o valor novo (ver JnpcFoodData).
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se o JNPC existe, 0 se não
+	 */
+	private static int debugHunger(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty()) {
+			return 0;
+		}
+		int value = IntegerArgumentType.getInteger(context, VALUE_ARGUMENT);
+		found.get().getFoodData().setFoodLevel(value);
+		source.sendSuccess(() -> Component.literal(found.get().getPlainTextName() + ": fome agora é " + value + "."), true);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug speed &lt;jogador&gt; &lt;fator&gt;: multiplica o gasto de fome por
+	 * atividade e o relógio do "sem comida" (ex.: 120 faz 10 min virarem 5 s). Não é salvo.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se o JNPC tem cérebro, 0 se não
+	 */
+	private static int debugSpeed(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcBrain> brain = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT)).map(JnpcPlayer::brain);
+		if (brain.isEmpty()) {
+			return 0;
+		}
+		double factor = DoubleArgumentType.getDouble(context, VALUE_ARGUMENT);
+		brain.get().hunger().setSpeed(factor);
+		source.sendSuccess(() -> Component.literal("Fome do JNPC " + factor + "x mais rápida."), true);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug starve &lt;jogador&gt;: o JNPC entra no "sem comida" agora, mesmo
+	 * com comida no inventário (testar a patrulha, a parada e a saída).
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se começou agora, 0 se o JNPC não existe ou já estava sem comida
+	 */
+	private static int debugStarve(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcBrain> brain = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT)).map(JnpcPlayer::brain);
+		if (brain.isEmpty()) {
+			return 0;
+		}
+		if (brain.get().hunger().isStarving()) {
+			source.sendFailure(Component.literal("Esse JNPC já está sem comida."));
+			return 0;
+		}
+		brain.get().hunger().startStarving(brain.get());
+		source.sendSuccess(() -> Component.literal("JNPC sem comida: patrulha " + IStillHereConfig.HUNGER_STARVING_PATROL_TIME.get()
+				+ " min, para " + IStillHereConfig.HUNGER_STARVING_IDLE_TIME.get() + " min e sai."), true);
 		return 1;
 	}
 

@@ -14,7 +14,7 @@
  *  - JnpcManager cria o JnpcPlayer e o coloca no mundo.
  *  - JnpcConnection é a "conexão de mentira" ligada a ele.
  *  - Os mixins usam "instanceof JnpcPlayer" para saber se um jogador é um JNPC.
- *  - JnpcNavigator (as "pernas") e JnpcFoodData (fome congelada) pertencem a cada JnpcPlayer.
+ *  - JnpcNavigator (as "pernas") e JnpcFoodData (fome com piso do "sem comida") pertencem a cada JnpcPlayer.
  *  - JnpcBrain (o "cérebro", com as tarefas do livro) é ligado pelo JnpcManager depois do nascimento.
  */
 package dev.istillhere.jnpc;
@@ -79,8 +79,8 @@ public class JnpcPlayer extends ServerPlayer {
 	 * Cria o JNPC. Não o coloca no mundo: isso é feito depois pelo JnpcManager, via
 	 * {@code PlayerList.placeNewPlayer}, como o jogo faz com qualquer jogador que entra.
 	 *
-	 * <p>ORDEM IMPORTA: a fome congelada é trocada aqui, no construtor, ANTES de o JnpcManager chamar
-	 * {@code load()}. Assim a fome salva no .dat do dono é lida dentro dela.
+	 * <p>ORDEM IMPORTA: a barra de fome do JNPC (com o piso do "sem comida") é trocada aqui, no
+	 * construtor, ANTES de o JnpcManager chamar {@code load()}. Assim a fome salva no .dat do dono é lida dentro dela.
 	 *
 	 * @param server            o servidor
 	 * @param level             a dimensão (Overworld, Nether, End...) onde ele vai aparecer
