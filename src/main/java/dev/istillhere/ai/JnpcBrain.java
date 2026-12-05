@@ -13,6 +13,8 @@
  *  - Sem tarefa sobrando, o JNPC fica parado.
  *  - "Patrulhar" nunca termina sozinha, então as linhas abaixo dela só valem se ela não puder
  *    rodar (o que não acontece na Fase 2) — por isso o comum é patrulhar ficar por último.
+ *  - "Minerar" e "coletar" (Fase 3) terminam sozinhas: sem nada mais ao alcance, com a bolsa
+ *    cheia ou sem ferramenta, o JNPC passa para a linha seguinte.
  *
  * O ÍNDICE DA TAREFA É SALVO: a posição na lista vai para a ficha do JNPC (JnpcRecord.taskIndex)
  * sempre que muda, para que um reinício do servidor ou a viagem para casa continuem do mesmo ponto.
@@ -21,8 +23,12 @@
  * comida acaba, o JnpcHunger chama onStarving() e o cérebro troca tudo pelo StarvingBehavior, que
  * nunca mais é trocado por uma tarefa do livro (o JNPC não acha comida nesta fase).
  *
+ * TROCA DE COMPORTAMENTO E QUEBRA: sempre que o comportamento muda (próxima tarefa, volta para
+ * casa, sem comida), uma quebra de bloco em andamento é cancelada (breaker.cancel()). Senão o
+ * JNPC continuaria batendo num bloco que a tarefa nova não pediu.
+ *
  * CONEXÕES: criado e chamado por JnpcPlayer (tick); cria PatrolBehavior, FollowBehavior,
- * ReturnHomeBehavior e StarvingBehavior; tem o JnpcHunger; avisa o JnpcManager (índice salvo,
+ * GatherBehavior, ReturnHomeBehavior e StarvingBehavior; tem o JnpcHunger; avisa o JnpcManager (índice salvo,
  * viagem para casa e saída por fome).
  */
 package dev.istillhere.ai;
@@ -170,6 +176,7 @@ public class JnpcBrain {
 	 */
 	public void resumeAt(int index) {
 		this.navigator.stop();
+		this.breaker.cancel();
 		this.home = null; // recalcula a base: o jogador pode ter mudado a cama de lugar
 		if (this.hunger.isStarving()) {
 			// Sem comida, as tarefas do livro não voltam (ex.: chegou em casa depois de patrulhar longe).
@@ -206,6 +213,7 @@ public class JnpcBrain {
 	 */
 	public void goHome(int resumeIndex) {
 		this.navigator.stop();
+		this.breaker.cancel();
 		this.home = null;
 		this.setTaskIndex(resumeIndex);
 		this.behavior = new ReturnHomeBehavior(resumeIndex);
@@ -220,6 +228,7 @@ public class JnpcBrain {
 	 */
 	public void travelHome(int resumeIndex) {
 		this.navigator.stop();
+		this.breaker.cancel();
 		this.setTaskIndex(resumeIndex);
 		this.behavior = null;
 		JnpcManager.requestTravelHome(this.jnpc, resumeIndex);
@@ -234,6 +243,7 @@ public class JnpcBrain {
 	 */
 	void onStarving() {
 		this.navigator.stop();
+		this.breaker.cancel();
 		this.home = null;
 		this.behavior = new StarvingBehavior(this.config().defaultPatrolRadius);
 	}
@@ -244,6 +254,7 @@ public class JnpcBrain {
 	 */
 	void leaveForStarvation() {
 		this.navigator.stop();
+		this.breaker.cancel();
 		this.behavior = null;
 		JnpcManager.requestStarvationLeave(this.jnpc);
 	}
@@ -266,6 +277,7 @@ public class JnpcBrain {
 		return switch (task) {
 			case JnpcTask.Patrol patrol -> new PatrolBehavior(patrol.radius());
 			case JnpcTask.Follow follow -> FollowBehavior.tryStart(this, follow.targetName());
+			case JnpcTask.Gather gather -> GatherBehavior.tryStart(this, gather);
 		};
 	}
 
@@ -349,6 +361,7 @@ public class JnpcBrain {
 	/** O próprio JNPC atravessou um portal. */
 	public void onSelfChangedDimension() {
 		this.navigator.stop();
+		this.breaker.cancel();
 		this.home = null;
 		if (this.behavior != null) {
 			this.behavior.onSelfChangedDimension(this);

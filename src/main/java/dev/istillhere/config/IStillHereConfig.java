@@ -151,6 +151,20 @@ public class IStillHereConfig {
 	 */
 	public int toolMinDurability = 10;
 
+	// ------------------------------------------------------------------------------------------
+	// Fase 3: minerar e coletar
+	// ------------------------------------------------------------------------------------------
+
+	/** Raio (blocos, em volta da base) de "minerar"/"coletar" quando a linha do livro não diz o número. */
+	public int defaultGatherRadius = 16;
+
+	/**
+	 * Maior raio de "minerar"/"coletar" aceito. Um número maior no livro é reduzido a este, com aviso.
+	 * Cuidado: o JNPC examina um cubo com este raio (para cima e para baixo também), então dobrar o
+	 * raio multiplica por 8 os blocos examinados.
+	 */
+	public int maxGatherRadius = 32;
+
 	/**
 	 * Comentário gravado acima de cada chave no arquivo da config. A chave do mapa é o nome do
 	 * campo. Campo novo sem comentário aqui é gravado sem comentário (não quebra nada).
@@ -174,6 +188,8 @@ public class IStillHereConfig {
 			Map.entry("bagSlots", "Espaços (pilhas) da bolsa de expedição. 27 = um baú."),
 			Map.entry("overflowChestRadius", "Raio (blocos) em volta do dono para o baú de sobra no login. Sem lugar livre, a sobra cai aos pés dele."),
 			Map.entry("toolMinDurability", "O JNPC para de usar uma ferramenta com esta durabilidade restante ou menos (nunca quebra a do dono)."),
+			Map.entry("defaultGatherRadius", "Raio (blocos, em volta da base) de \"minerar\"/\"coletar\" sem número no livro."),
+			Map.entry("maxGatherRadius", "Maior raio de \"minerar\"/\"coletar\" aceito no livro (blocos). Raio maior = mais blocos examinados."),
 			Map.entry("starvationMessages", "Frases que o JNPC fala no chat ao sair por fome (uma sorteada). Lista vazia = sai calado."));
 
 	/** Nome do arquivo dentro da pasta config/. */
@@ -336,6 +352,15 @@ public class IStillHereConfig {
 		if (this.toolMinDurability < 0) {
 			IStillHere.LOGGER.warn("toolMinDurability cannot be negative; using 10");
 			this.toolMinDurability = 10;
+		}
+		if (this.maxGatherRadius < 2) {
+			IStillHere.LOGGER.warn("maxGatherRadius must be at least 2; using 2");
+			this.maxGatherRadius = 2;
+		}
+		if (this.defaultGatherRadius < 2 || this.defaultGatherRadius > this.maxGatherRadius) {
+			int fixed = Math.max(2, Math.min(this.defaultGatherRadius, this.maxGatherRadius));
+			IStillHere.LOGGER.warn("defaultGatherRadius must be between 2 and maxGatherRadius; using {}", fixed);
+			this.defaultGatherRadius = fixed;
 		}
 		if (this.starvationMessages == null) {
 			this.starvationMessages = defaultStarvationMessages();
