@@ -12,7 +12,8 @@
  * jeito, ele bloqueia tudo num lugar só, inclusive entidades "pegáveis" de outros mods, que os
  * eventos não cobririam.
  *
- * CONEXÕES: listado em i_still_here.mixins.json; usa JnpcPlayer para reconhecer o JNPC.
+ * CONEXÕES: listado em i_still_here.mixins.json; usa JnpcPlayer para reconhecer o JNPC. O JnpcXpOrbs
+ * completa a regra: as orbes nem voam até o JNPC.
  * TODO(fase3): o que o JNPC quebra vai direto para a bolsa de expedição, sem passar pelo chão.
  */
 package dev.istillhere.mixin;

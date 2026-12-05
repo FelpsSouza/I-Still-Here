@@ -16,6 +16,7 @@ import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.JnpcManager;
+import dev.istillhere.jnpc.JnpcXpOrbs;
 import dev.istillhere.network.ModNetwork;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -87,6 +88,8 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onLivingDamagePost);
 		// Sem raid com o dono offline: o JNPC recusa o Presságio de Raid.
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onEffectApplicable);
+		// Orbes de XP não voam até o JNPC (ele não as pega; ficariam girando em volta dele).
+		NeoForge.EVENT_BUS.addListener(JnpcXpOrbs::onXpOrbTargeting);
 		// Primeiro login: entrega do livro To Do List.
 		NeoForge.EVENT_BUS.addListener(ToDoListBook::onPlayerLoggedIn);
 

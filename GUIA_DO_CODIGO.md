@@ -82,6 +82,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `mixin/ClientboundPlayerInfoUpdatePacketMixin.java` | Esconde os JNPCs do TAB, mantendo a skin. |
 | `mixin/BookEditMixin.java` | Avisa o `ToDoListBook` quando um livro é editado ou assinado (não há evento do NeoForge para isso). |
 | `mixin/PlayerTouchMixin.java` | O JNPC não pega itens, XP, flechas nem tridentes do chão. |
+| `jnpc/JnpcXpOrbs.java` | As orbes de XP ignoram o JNPC e vão para um jogador real próximo (senão ficariam girando em volta dele). |
 | `mixin/PlayerAdvancementsMixin.java` | O JNPC não ganha conquistas em nome do dono. |
 
 ---
