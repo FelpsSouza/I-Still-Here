@@ -6,6 +6,7 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 ## Stack e decisões fixas
 
+- **Versão do Minecraft: a certa é a 26.1.2.** O código atual (Fases 1 a 3) é da 1.21.11 e está preservado na tag `v0.3.0-mc1.21.11`. O próximo passo é o port para a 26.1.2 num branch novo, antes da Fase 4 (ver `PROXIMOS_PASSOS.md`). As linhas abaixo que citam a 1.21.11 valem até o port terminar.
 - **Minecraft 1.21.11**, loader **Fabric** (Fabric Loom + Fabric API na versão compatível). Crie o projeto pelo template oficial (https://fabricmc.net/develop/template) e use o que ele recomendar para Java e mappings. Não assuma nada de memória: confirme na documentação (https://docs.fabricmc.net) e nos fontes da 1.21.11.
 - **Mod universal: cliente e servidor obrigatórios** (`environment: "*"` no `fabric.mod.json`). O núcleo roda no servidor. O código de cliente (GUIs, itens e blocos com visual próprio) só entra na Fase 7.
 - **O JNPC é um jogador falso** (como no mod Carpet), não uma entidade customizada. Isso dá compatibilidade nativa com mods de lápide, claims e gamerules. O Carpet (https://github.com/gnembon/fabric-carpet, classe `EntityPlayerMPFake`) serve como referência de abordagem; escreva código próprio para a 1.21.11.
@@ -41,8 +42,9 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 1. MVP: JNPC aparece no logout e some no login (**concluída**, 2026-12-04)
 2. Livro To Do List: tarefas por texto, patrulhar e seguir (**concluída**, 2026-12-04)
-3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (**concluída**, 2026-12-04)
-4. Longe: simulação preguiçosa, risco, combate esperado, morte (**próxima fase**; pendências em `PROXIMOS_PASSOS.md`)
+3. Coleta: minerar e coletar por tag, Baú de Expedição, fome (**concluída**, 2026-12-04, na 1.21.11)
+- Port para a Minecraft 26.1.2 (**próximo passo**, antes da Fase 4; detalhes em `PROXIMOS_PASSOS.md`)
+4. Longe: simulação preguiçosa, risco, combate esperado, morte (pendências em `PROXIMOS_PASSOS.md`)
 5. Equilíbrio: anti-farm e compatibilidade com outros mods
 6. Eventos: Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição
 7. Cliente: GUIs e materiais personalizados

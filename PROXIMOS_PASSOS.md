@@ -1,6 +1,6 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas. Próximo passo: **Fase 4 (Longe)**, começando pela investigação e por um plano curto, como nas fases anteriores. Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas na Minecraft 1.21.11 (tag `v0.3.0-mc1.21.11`). **Próximo passo: port para a Minecraft 26.1.2, antes da Fase 4** (ver a seção logo abaixo). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
@@ -16,6 +16,22 @@ Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas. Próximo passo:
 | Crash (processo morto) com JNPC ativo | Teste automatizado |
 | `/istillhere list` e `/istillhere clear <jogador>` | Teste automatizado |
 | Visual (skin, equipamento, fora do TAB), dois JNPCs e entra-e-sai rápido | Testes manuais do usuário |
+
+---
+
+## Próximo passo: port para a Minecraft 26.1.2 (antes da Fase 4)
+
+O usuário descobriu que o mod deve ser para a **Minecraft 26.1.2**, não para a 1.21.11. A Fase 3 foi terminada na 1.21.11 de propósito; o port é feito numa conversa separada, **antes da Fase 4**.
+
+- A versão 1.21.11 fica preservada na tag `v0.3.0-mc1.21.11` e no branch `master`. O port é feito num **branch novo**.
+- Referência: template oficial da 26.1.2 (https://github.com/FabricMC/fabric-example-mod, branch `26.1.2`). Não assumir nada de memória.
+- Informações já verificadas pelo usuário:
+  - 26.1.2 é uma versão estável suportada pela Fabric (26.2 e 26.3 também existem).
+  - Template da 26.1.2: `minecraft_version=26.1.2`, `loader_version=0.20.1`, `loom_version=1.19-SNAPSHOT`, `fabric_api_version=0.155.3+26.1.2`.
+  - `build.gradle`: plugin `net.fabricmc.fabric-loom` (não mais `fabric-loom-remap`); sem a linha de mappings (o jogo vem sem nomes embaralhados); dependências com `implementation` em vez de `modImplementation`; Java 25 (`options.release = 25`, `VERSION_25`).
+  - O código já usa os nomes oficiais da Mojang (os nomes do jogo na 26.1). O trabalho deve se concentrar no que a Mojang mudou por dentro do jogo, principalmente nos **mixins** e no **jogador falso**.
+  - Java 25 instalado em `C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot`.
+- Ordem combinada: investigar primeiro (gerar os fontes da 26.1.2, compilar e listar o que quebrou) e explicar ao usuário o tamanho do trabalho; só depois corrigir, validar mixins com servidor + cliente e refazer os testes das Fases 1, 2 e 3; atualizar `CLAUDE.md`, `DESIGN.md`, `GUIA_DO_CODIGO.md` e `README.md` para a 26.1.2, com commits pequenos.
 
 ---
 
