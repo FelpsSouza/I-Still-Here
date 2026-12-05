@@ -168,6 +168,13 @@ public final class JnpcManager {
 			IStillHere.LOGGER.info("{} disconnected during server shutdown; no JNPC created", player.getPlainTextName());
 			return;
 		}
+		// Quem sai na tela de morte (sem ter clicado em "Renascer") continua morto no .dat. Um JNPC
+		// criado assim nasceria com vida 0, caído. O jogador volta à tela de morte no próximo login, como
+		// no jogo normal.
+		if (player.isDeadOrDying()) {
+			IStillHere.LOGGER.info("{} disconnected while dead; no JNPC created", player.getPlainTextName());
+			return;
+		}
 		PENDING.put(player.getUUID(), new PendingSpawn(player, JnpcRecord.fromPlayer(player), new int[]{0}));
 	}
 
@@ -300,6 +307,12 @@ public final class JnpcManager {
 
 			JnpcPlayer jnpc = new JnpcPlayer(server, level, record.profile(), record.clientInformation());
 			jnpc.load(input);
+			// Segunda proteção contra JNPC morto (ex.: ficha antiga de um jogador que saiu morto, antes
+			// desta checagem existir). Devolver false apaga a ficha; o .dat do jogador não é tocado.
+			if (jnpc.isDeadOrDying()) {
+				IStillHere.LOGGER.warn("Not creating JNPC for {}: the saved player is dead", record.name());
+				return false;
+			}
 			NeoForge.EVENT_BUS.post(new PlayerEvent.LoadFromFile(jnpc, playerList.getPlayerIo().getPlayerDir(), jnpc.getStringUUID()));
 			jnpc.snapTo(position, rotation.x, rotation.y);
 
