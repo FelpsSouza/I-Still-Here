@@ -162,9 +162,12 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue GATHER_OVERFLOW_CHEST_RADIUS;
 	/** Ferramenta ou arma com esta durabilidade restante ou menos não é usada (para não quebrar a do dono). */
 	public static final ModConfigSpec.IntValue GATHER_MIN_TOOL_DURABILITY;
+	/** Raio (blocos) de minerar/coletar quando o livro não diz o raio. */
+	public static final ModConfigSpec.IntValue GATHER_DEFAULT_RADIUS;
+	/** Maior raio (blocos) de minerar/coletar; raio maior no livro é reduzido para este, com aviso. */
+	public static final ModConfigSpec.IntValue GATHER_MAX_RADIUS;
 
-	// TODO(fase3): em "gather", os raios de minerar/coletar (etapa 4); em "patrol", min_adults e
-	// pen_radius (etapa 7).
+	// TODO(fase3): em "patrol", min_adults e pen_radius (etapa 7).
 
 	/**
 	 * Frases padrão da saída por fome (DESIGN.md: "uma frase dramática sobre a fome, sorteada de uma
@@ -290,6 +293,12 @@ public final class IStillHereConfig {
 		GATHER_MIN_TOOL_DURABILITY = register(builder
 				.comment("Ferramenta ou arma com esta durabilidade restante ou menos não é usada, para o JNPC não quebrar a do dono.")
 				.defineInRange("min_tool_durability", 10, 0, 10000));
+		GATHER_DEFAULT_RADIUS = register(builder
+				.comment("Raio (blocos) em volta da base para minerar/coletar quando o livro não diz o raio.")
+				.defineInRange("default_radius", 16, 2, 128));
+		GATHER_MAX_RADIUS = register(builder
+				.comment("Maior raio (blocos) de minerar/coletar. Raio maior escrito no livro é reduzido para este. Raio grande = busca mais pesada para o servidor.")
+				.defineInRange("max_radius", 32, 2, 128));
 		builder.pop();
 
 		SPEC = builder.build();
@@ -334,6 +343,15 @@ public final class IStillHereConfig {
 	 */
 	public static int patrolDefaultRadius() {
 		return Math.min(PATROL_DEFAULT_RADIUS.get(), PATROL_MAX_RADIUS.get());
+	}
+
+	/**
+	 * Raio padrão de minerar/coletar já limitado pelo raio máximo (como em patrolDefaultRadius).
+	 *
+	 * @return raio em blocos
+	 */
+	public static int gatherDefaultRadius() {
+		return Math.min(GATHER_DEFAULT_RADIUS.get(), GATHER_MAX_RADIUS.get());
 	}
 
 	/**

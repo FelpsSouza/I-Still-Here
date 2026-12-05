@@ -88,7 +88,12 @@ public class BlockBreaker {
 		/** O bloco foi quebrado (ou sumiu sozinho). */
 		DONE,
 		/** Não quebrou: longe, protegido, sem ferramenta, recusado por um mod... ver problem(). */
-		FAILED
+		FAILED,
+		/**
+		 * Interrompido de fora (luta, fuga, troca de tarefa). Separado de FAILED porque o bloco não
+		 * tem culpa: a tarefa pode tentar de novo depois.
+		 */
+		CANCELLED
 	}
 
 	/** O JNPC. */
@@ -206,7 +211,8 @@ public class BlockBreaker {
 	public void cancel() {
 		if (this.outcome == Outcome.BUSY && this.target != null) {
 			this.sendAction(ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK);
-			this.fail("cancelado");
+			this.outcome = Outcome.CANCELLED;
+			this.problem = "cancelado";
 		}
 	}
 

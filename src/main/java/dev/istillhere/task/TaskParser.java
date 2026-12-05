@@ -7,13 +7,15 @@
  *  - a ordem das linhas é a prioridade;
  *  - linha com erro: avisada e ignorada; as outras valem;
  *  - raio da patrulha opcional (padrão da config); acima do máximo é reduzido, com aviso;
- *  - modo da patrulha opcional (pacifico ou ativo; peaceful ou active); sem ele, vale o padrão da config.
+ *  - modo da patrulha opcional (pacifico ou ativo; peaceful ou active); sem ele, vale o padrão da config;
+ *  - minerar/coletar: alvo por apelido (TargetAliases) ou por tag com "#"; raio opcional no fim.
  *
  * Exemplos válidos: "patrulhar", "patrulhar 16", "patrulhar ativo", "patrulhar 16 pacifico",
- * "patrol 20 active", "seguir Bob", "follow Bob".
+ * "patrol 20 active", "seguir Bob", "follow Bob", "minerar carvão 16", "coletar madeira",
+ * "coletar carvalho escuro 20", "mine #c:ores/iron 16".
  *
  * CONEXÕES: usado pelo ToDoListBook (ao fechar o livro, para avisar erros; e ao criar o JNPC,
- * para ler as tarefas). Lê limites do IStillHereConfig.
+ * para ler as tarefas). Lê limites do IStillHereConfig e os apelidos do TargetAliases.
  */
 package dev.istillhere.task;
 
@@ -24,6 +26,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -37,8 +42,11 @@ public final class TaskParser {
 	/** Palavras que começam uma linha de "seguir". */
 	private static final Set<String> FOLLOW_WORDS = Set.of("seguir", "follow");
 
-	/** Palavras de tarefas da Fase 3: reconhecidas só para avisar que ainda não existem. */
-	private static final Set<String> FUTURE_WORDS = Set.of("minerar", "mine", "coletar", "collect");
+	/**
+	 * Palavras que começam uma linha de minerar/coletar (as duas fazem a mesma coisa, ver
+	 * JnpcTask.Gather). Para aceitar um sinônimo, acrescente aqui (sem acento, em minúsculas).
+	 */
+	private static final Set<String> GATHER_WORDS = Set.of("minerar", "mine", "coletar", "collect");
 
 	/** Palavras do modo pacífico da patrulha. */
 	private static final Set<String> PEACEFUL_WORDS = Set.of("pacifico", "peaceful");
@@ -51,6 +59,9 @@ public final class TaskParser {
 
 	/** Menor raio de patrulha aceito (blocos). Com menos, o JNPC mal sairia do lugar. */
 	private static final int MIN_PATROL_RADIUS = 2;
+
+	/** Menor raio de minerar/coletar aceito (blocos); o braço alcança uns 4,5 blocos. */
+	private static final int MIN_GATHER_RADIUS = 2;
 
 	/** Construtor privado: a classe só tem métodos estáticos. */
 	private TaskParser() {
@@ -94,11 +105,12 @@ public final class TaskParser {
 					parsePatrol(words, where, tasks, problems);
 				} else if (FOLLOW_WORDS.contains(keyword)) {
 					parseFollow(words, where, ownerName, tasks, problems);
-				} else if (FUTURE_WORDS.contains(keyword)) {
-					problems.add(where + ": \"" + words[0] + "\" ainda não está disponível nesta versão do mod.");
+				} else if (GATHER_WORDS.contains(keyword)) {
+					parseGather(words, where, tasks, problems);
 				} else {
 					problems.add(where + ": tarefa desconhecida \"" + words[0]
-							+ "\". Use \"patrulhar [raio] [pacifico|ativo]\" ou \"seguir <jogador>\".");
+							+ "\". Use \"patrulhar [raio] [pacifico|ativo]\", \"seguir <jogador>\", "
+							+ "\"minerar <alvo> [raio]\" ou \"coletar <alvo> [raio]\".");
 				}
 			}
 		}
@@ -172,6 +184,69 @@ public final class TaskParser {
 			return;
 		}
 		tasks.add(new JnpcTask.Follow(target));
+	}
+
+	/**
+	 * Lê uma linha de minerar/coletar ("minerar carvão", "coletar carvalho escuro 20",
+	 * "minerar #c:ores/iron 16").
+	 *
+	 * <p>Se a última palavra for um número, ela é o raio; o resto (depois da palavra-chave) é o alvo.
+	 * O alvo com "#" é uma tag direta; sem "#", é procurado no arquivo de apelidos.
+	 *
+	 * <p>ARMADILHA: a tag precisa existir no servidor. Uma tag escrita errado ("#c:ore/iron") não dá
+	 * erro no jogo, só fica vazia; por isso conferimos aqui e avisamos o jogador.
+	 *
+	 * @param words    as palavras da linha (a primeira é a palavra-chave)
+	 * @param where    página e linha, para os avisos
+	 * @param tasks    lista onde a tarefa válida é acrescentada
+	 * @param problems lista onde os avisos são acrescentados
+	 */
+	private static void parseGather(String[] words, String where, List<JnpcTask> tasks, List<String> problems) {
+		String verb = words[0].toLowerCase(Locale.ROOT);
+		int end = words.length; // o alvo vai de words[1] até words[end - 1]
+		Integer radius = null;
+		if (words.length >= 3 && words[words.length - 1].matches("\\d{1,6}")) {
+			// Até 6 dígitos: cabe num int sem estourar; valores grandes são reduzidos abaixo.
+			radius = Integer.parseInt(words[words.length - 1]);
+			end--;
+		}
+		if (end < 2) {
+			problems.add(where + ": use \"" + verb + " <alvo> [raio]\", ex.: \"" + verb + " carvão 16\".");
+			return;
+		}
+		String target = String.join(" ", List.of(words).subList(1, end));
+
+		TagKey<Block> tag;
+		if (target.startsWith("#")) {
+			tag = TargetAliases.parseTag(target);
+			if (tag == null) {
+				problems.add(where + ": \"" + target + "\" não é um nome de tag válido (ex.: #c:ores/iron).");
+				return;
+			}
+		} else {
+			tag = TargetAliases.find(target);
+			if (tag == null) {
+				problems.add(where + ": alvo desconhecido \"" + target
+						+ "\". Use um apelido (ex.: carvão, ferro, madeira) ou uma tag com # (ex.: #c:ores/iron).");
+				return;
+			}
+		}
+		// BuiltInRegistries.BLOCK.get(tag): a lista de blocos da tag, se a tag existe no servidor.
+		if (BuiltInRegistries.BLOCK.get(tag).isEmpty()) {
+			problems.add(where + ": a tag #" + tag.location() + " não existe neste servidor.");
+			return;
+		}
+		int maxRadius = IStillHereConfig.GATHER_MAX_RADIUS.get();
+		int finalRadius = radius != null ? radius : IStillHereConfig.gatherDefaultRadius();
+		if (finalRadius < MIN_GATHER_RADIUS) {
+			problems.add(where + ": o raio mínimo é " + MIN_GATHER_RADIUS + " blocos.");
+			return;
+		}
+		if (finalRadius > maxRadius) {
+			problems.add(where + ": raio " + finalRadius + " é maior que o máximo do servidor; usando " + maxRadius + ".");
+			finalRadius = maxRadius;
+		}
+		tasks.add(new JnpcTask.Gather(verb, target, tag, finalRadius));
 	}
 
 	/**

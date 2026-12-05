@@ -281,6 +281,20 @@ public class JnpcBrain {
 	}
 
 	/**
+	 * Leva a bolsa de expedição ao Baú de Expedição e depois retoma o livro numa linha: uma se o
+	 * depósito deu certo, outra se falhou. Usado pelo minerar/coletar com a bolsa cheia (continua a
+	 * mesma linha) e ao terminar (segue para a próxima).
+	 * TODO(fase3): o Baú de Expedição chega na etapa 5; até lá não há onde guardar, então vale
+	 * sempre a linha "se falhou".
+	 *
+	 * @param afterDeposit linha a retomar se o depósito der certo
+	 * @param ifFailed     linha a retomar se não houver baú ou o depósito falhar
+	 */
+	public void depositThen(int afterDeposit, int ifFailed) {
+		this.resumeAt(ifFailed);
+	}
+
+	/**
 	 * Um golpe ia matar o JNPC (CombatEvents já anulou o dano). Até a Fase 4 não há morte: o JNPC
 	 * "viaja" para casa e, ao chegar, retoma a mesma linha do livro.
 	 * TODO(fase4): morte de verdade, com o cálculo dos gastos (DESIGN.md, "Morte do JNPC").
@@ -397,6 +411,7 @@ public class JnpcBrain {
 		return switch (task) {
 			case JnpcTask.Patrol patrol -> new PatrolBehavior(patrol);
 			case JnpcTask.Follow follow -> FollowBehavior.tryStart(this, follow.targetName());
+			case JnpcTask.Gather gather -> GatherBehavior.tryStart(this, gather);
 		};
 	}
 

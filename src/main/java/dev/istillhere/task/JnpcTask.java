@@ -16,13 +16,14 @@ package dev.istillhere.task;
 
 import dev.istillhere.config.IStillHereConfig;
 import java.util.Locale;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Uma tarefa do JNPC: patrulhar ou seguir.
- * TODO(fase3): minerar e coletar.
+ * Uma tarefa do JNPC: patrulhar, seguir, minerar ou coletar.
  */
-public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow {
+public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcTask.Gather {
 
 	/**
 	 * Texto curto da tarefa para o chat (ex.: "patrulhar 16 ativo").
@@ -89,6 +90,35 @@ public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow {
 		 */
 		public boolean isTarget(String name) {
 			return this.targetName.toLowerCase(Locale.ROOT).equals(name.toLowerCase(Locale.ROOT));
+		}
+	}
+
+	/**
+	 * "minerar &lt;alvo&gt; [raio]" ou "coletar &lt;alvo&gt; [raio]": quebrar os blocos de uma tag
+	 * em volta da base e guardar o que cair na bolsa de expedição. As duas palavras fazem a mesma
+	 * coisa; existem as duas porque soa natural escrever "minerar ferro" e "coletar madeira".
+	 *
+	 * @param verb   a palavra usada no livro ("minerar", "coletar"...), só para mostrar de volta
+	 * @param target o alvo como foi escrito no livro (apelido ou "#tag"), só para mostrar de volta
+	 * @param tag    a tag de blocos a quebrar (já conferida pelo TaskParser)
+	 * @param radius raio em blocos em volta da base (já limitado ao máximo da config)
+	 */
+	record Gather(String verb, String target, TagKey<Block> tag, int radius) implements JnpcTask {
+
+		@Override
+		public String describe() {
+			return this.verb + " " + this.target + " " + this.radius;
+		}
+
+		/**
+		 * Diz se a palavra do livro foi "minerar" (ou "mine"), para o /istillhere list dizer
+		 * "minerando" ou "coletando".
+		 *
+		 * @return {@code true} para minerar
+		 */
+		public boolean isMining() {
+			String word = this.verb.toLowerCase(Locale.ROOT);
+			return word.equals("minerar") || word.equals("mine");
 		}
 	}
 }

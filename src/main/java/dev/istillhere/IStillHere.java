@@ -21,6 +21,7 @@ import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcXpOrbs;
 import dev.istillhere.network.ModNetwork;
+import dev.istillhere.task.TargetAliases;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -102,6 +103,9 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onRightClickBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onBreakBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onServerTick);
+		// Arquivo de apelidos de minerar/coletar ("carvão" = #c:ores/coal), lido com os dados do
+		// mundo e de novo a cada /reload.
+		NeoForge.EVENT_BUS.addListener(TargetAliases::onAddReloadListeners);
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);
