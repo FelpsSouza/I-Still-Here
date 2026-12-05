@@ -1,19 +1,21 @@
 /*
- * IStillHereCommand.java: comandos de depuração, só para operadores (OP):
+ * IStillHereCommand.java: comandos do mod, só para operadores (OP):
  *   /istillhere list             -> lista os JNPCs ativos
  *   /istillhere clear <jogador>  -> remove o JNPC de um jogador, devolvendo o estado com segurança
+ *   /istillhere <área> <chave> [valor] -> mostra ou altera a configuração (ver ConfigCommand)
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
  * "literal" é uma palavra fixa (list, clear), "argument" é um valor digitado (o nome do jogador),
  * "executes" é o código que roda quando o comando termina ali. "requires" filtra quem pode usar.
  *
  * CONEXÕES: registrado pelo evento RegisterCommandsEvent do NeoForge (ver IStillHere);
- * lê JnpcSavedData e chama JnpcManager.remove.
+ * lê JnpcSavedData e chama JnpcManager.remove; a parte de configuração fica em ConfigCommand.
  */
 package dev.istillhere.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
@@ -58,7 +60,7 @@ public final class IStillHereCommand {
 	 * @param dispatcher o "despachante" de comandos do servidor, onde os comandos são registrados
 	 */
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-		dispatcher.register(Commands.literal("istillhere")
+		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("istillhere")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.then(Commands.literal("list")
 						.executes(context -> list(context.getSource())))
@@ -68,7 +70,10 @@ public final class IStillHereCommand {
 								.suggests((context, builder) -> SharedSuggestionProvider.suggest(
 										JnpcSavedData.get(context.getSource().getServer()).all().stream().map(JnpcRecord::name),
 										builder))
-								.executes(IStillHereCommand::clear))));
+								.executes(IStillHereCommand::clear)));
+		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
+		ConfigCommand.attach(root);
+		dispatcher.register(root);
 	}
 
 	/**

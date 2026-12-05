@@ -11,11 +11,13 @@ package dev.istillhere;
 
 import com.mojang.logging.LogUtils;
 import dev.istillhere.command.IStillHereCommand;
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.network.ModNetwork;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
@@ -54,6 +56,10 @@ public final class IStillHere {
 	 * @param modContainer dados do mod carregado
 	 */
 	public IStillHere(IEventBus modEventBus, ModContainer modContainer) {
+		// Config do servidor (world/serverconfig/i_still_here-server.toml). O NeoForge cria e lê o arquivo
+		// sozinho, pouco antes de o servidor ligar. Ver IStillHereConfig.
+		modContainer.registerConfig(ModConfig.Type.SERVER, IStillHereConfig.SPEC);
+
 		// Evento de CARREGAMENTO (bus do mod): registra o canal de rede que torna o mod obrigatório no cliente.
 		modEventBus.addListener(ModNetwork::onRegisterPayloads);
 

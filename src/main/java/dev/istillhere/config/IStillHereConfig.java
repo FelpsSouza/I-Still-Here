@@ -1,0 +1,268 @@
+/*
+ * IStillHereConfig.java: as configurações do mod que o host do servidor pode mudar.
+ *
+ * Princípio do projeto: "tudo que for percentual ou limite deve ser configurável pelo host".
+ * Cada número das regras de seguir, patrulha, poções e pillagers mora aqui, com um valor padrão
+ * (o do DESIGN.md) e um comentário em português que vai parar dentro do arquivo de config.
+ *
+ * CONFIG DO NEOFORGE (ModConfigSpec): o NeoForge tem um sistema próprio de configuração. O mod
+ * descreve as chaves (nome, padrão, faixa permitida, comentário) e o NeoForge cuida do resto:
+ * cria o arquivo .toml comentado, lê, corrige valores inválidos (com aviso no log) e relê o
+ * arquivo quando ele é editado com o servidor ligado.
+ *
+ * TOML: formato de texto simples para configurações: seções entre colchetes ([follow]) e linhas
+ * "chave = valor". Linhas começando com # são comentários.
+ *
+ * TIPO "SERVER": a config deste mod é do tipo SERVER. Isso quer dizer:
+ *  - ela vale por mundo: o arquivo fica em world/serverconfig/i_still_here-server.toml;
+ *  - se existir um arquivo com o mesmo nome em config/ (pasta do servidor), ele serve de modelo
+ *    para mundos novos;
+ *  - é lida pouco antes de o servidor ligar (ServerAboutToStartEvent), por isso os valores só
+ *    existem com um mundo aberto;
+ *  - o NeoForge a envia aos clientes (útil quando houver telas, na Fase 7).
+ *
+ * ÁREAS: cada seção do arquivo é uma "área" do comando /istillhere <área> <chave> [valor]
+ * (ver IStillHereCommand). As áreas follow, potions, patrol e raids vêm do DESIGN.md
+ * ("Configuração pelo usuário"). A área hunger entra na Fase 3, junto com a fome real.
+ *
+ * CONEXÕES: registrada em IStillHere (registerConfig). Lida por todo o código que precisa de um
+ * número ajustável, sempre com .get() (ex.: IStillHereConfig.FOLLOW_DEFEND_RANGE.get()).
+ */
+package dev.istillhere.config;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/**
+ * Definição de todas as chaves da config do mod.
+ *
+ * <p>Os campos {@code public static final} são as chaves. Para ler um valor, chame {@code .get()}
+ * nele. O NeoForge guarda o valor lido em memória, então {@code .get()} é barato e pode ser chamado a
+ * cada tick.
+ *
+ * <p>Para acrescentar uma chave: crie o campo, defina-o no bloco {@code static} abaixo (dentro da
+ * seção certa, com {@code comment}) e passe-o por {@link #register}. O comando a enxerga sozinho.
+ */
+public final class IStillHereConfig {
+
+	/**
+	 * Modo da patrulha: pacífica (só ataca para se defender) ou ativa (também ataca invasores; na
+	 * Fase 3, também colhe, replanta e caça).
+	 *
+	 * <p>No arquivo e no comando aparece em inglês ({@code PEACEFUL}, {@code ACTIVE}), como as outras
+	 * chaves. O comando também aceita as palavras do livro: {@code pacifico} e {@code ativo}.
+	 */
+	public enum PatrolMode {
+		/** Só realiza ações hostis para se defender. */
+		PEACEFUL,
+		/** Também ataca mobs hostis que entram no raio da patrulha. */
+		ACTIVE
+	}
+
+	/** Dimensões padrão para onde o JNPC segue alguém pelo portal: mundo normal e Nether (DESIGN.md). */
+	private static final List<String> DEFAULT_FOLLOW_DIMENSIONS = List.of("minecraft:overworld", "minecraft:the_nether");
+
+	/**
+	 * Todas as chaves, por área e por nome, na ordem em que foram definidas. É o "índice" que o
+	 * comando usa para montar /istillhere <área> <chave>. Preenchido no bloco static.
+	 */
+	private static final Map<String, Map<String, ModConfigSpec.ConfigValue<?>>> ENTRIES = new LinkedHashMap<>();
+
+	// ---------------------------------------------------------------------------------------------
+	// follow: tarefa "seguir"
+	// ---------------------------------------------------------------------------------------------
+
+	/** Distância máxima (blocos) entre o JNPC e o alvo para o JNPC defendê-lo; mais longe, ele anda até o alvo. */
+	public static final ModConfigSpec.IntValue FOLLOW_DEFEND_RANGE;
+	/** Perseguindo um mob, o JNPC desiste se ficar mais longe que isto (blocos) do alvo. */
+	public static final ModConfigSpec.IntValue FOLLOW_CHASE_LIMIT;
+	/** Vida do JNPC (em % da vida máxima) abaixo da qual ele para de atacar e recua para trás do alvo. */
+	public static final ModConfigSpec.IntValue FOLLOW_RETREAT_HEALTH;
+	/** Se o JNPC também ataca o mob que o jogador seguido está atacando. */
+	public static final ModConfigSpec.BooleanValue FOLLOW_ASSIST_ATTACK;
+	/** "seguir" só começa com o alvo a até esta distância (blocos), na mesma dimensão. */
+	public static final ModConfigSpec.IntValue FOLLOW_START_DISTANCE;
+	/** Seguindo, se o alvo ficar mais longe que isto (blocos), o JNPC desiste. */
+	public static final ModConfigSpec.IntValue FOLLOW_LOSE_DISTANCE;
+	/** Prazo (segundos) para o JNPC chegar ao portal por onde o alvo passou. */
+	public static final ModConfigSpec.IntValue FOLLOW_PORTAL_TIMEOUT;
+	/** Dimensões para onde o JNPC segue alguém pelo portal (ids, ex.: minecraft:the_nether). */
+	public static final ModConfigSpec.ConfigValue<List<? extends String>> FOLLOW_DIMENSIONS;
+
+	// ---------------------------------------------------------------------------------------------
+	// potions: apoio com poções no "seguir"
+	// ---------------------------------------------------------------------------------------------
+
+	/** Vida do alvo (em % da vida máxima) abaixo da qual o JNPC joga cura ou regeneração. */
+	public static final ModConfigSpec.IntValue POTIONS_HEAL_BELOW;
+	/** Tempo mínimo (segundos) entre dois arremessos de poção. */
+	public static final ModConfigSpec.IntValue POTIONS_COOLDOWN;
+
+	// ---------------------------------------------------------------------------------------------
+	// patrol: tarefa "patrulhar" e a volta para a base
+	// ---------------------------------------------------------------------------------------------
+
+	/** Modo da patrulha quando a linha do livro não diz "pacifico" nem "ativo". */
+	public static final ModConfigSpec.EnumValue<PatrolMode> PATROL_DEFAULT_MODE;
+	/** Raio (blocos) de "patrulhar" sem número no livro. */
+	public static final ModConfigSpec.IntValue PATROL_DEFAULT_RADIUS;
+	/** Maior raio aceito no livro; um número maior é reduzido a este, com aviso. */
+	public static final ModConfigSpec.IntValue PATROL_MAX_RADIUS;
+	/** Base até esta distância (blocos): o JNPC vai a pé. Mais longe ou noutra dimensão: viagem para casa. */
+	public static final ModConfigSpec.IntValue PATROL_HOME_WALK_DISTANCE;
+	/** Um jogador real a até esta distância (blocos) conta como "por perto" na hora de sumir na viagem. */
+	public static final ModConfigSpec.IntValue PATROL_NEARBY_PLAYER_DISTANCE;
+	/** Se depois deste tempo (segundos) ainda houver alguém por perto, o JNPC some assim mesmo. */
+	public static final ModConfigSpec.IntValue PATROL_VANISH_TIMEOUT;
+	/** Velocidade da viagem para casa (blocos por segundo); 4.317 é a de um jogador andando. */
+	public static final ModConfigSpec.DoubleValue PATROL_TRAVEL_SPEED;
+
+	// ---------------------------------------------------------------------------------------------
+	// raids: pillagers
+	// ---------------------------------------------------------------------------------------------
+
+	/** Ao ver um pillager a até esta distância (blocos), o JNPC se afasta. */
+	public static final ModConfigSpec.IntValue RAIDS_FLEE_DISTANCE;
+	/** Depois de fugir, o JNPC evita aquela área por este tempo (minutos). */
+	public static final ModConfigSpec.IntValue RAIDS_AVOID_TIME;
+
+	// TODO(fase3): área "hunger" (active_cost e os valores da fome real) e, em "patrol",
+	// min_adults e pen_radius (animais protegidos da caça).
+
+	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
+	public static final ModConfigSpec SPEC;
+
+	// Bloco static: roda uma vez, quando a classe é usada pela primeira vez (no construtor do mod).
+	// ORDEM IMPORTA: comment(...) vale para a PRÓXIMA chave definida; push/pop abrem e fecham uma seção.
+	static {
+		ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+
+		builder.comment("Tarefa \"seguir\" (follow <jogador>): o JNPC acompanha, defende e apoia o alvo.").push("follow");
+		FOLLOW_DEFEND_RANGE = register(builder
+				.comment("Distância máxima (blocos) até o alvo para o JNPC defendê-lo. Mais longe, ele primeiro anda até o alvo.")
+				.defineInRange("defend_range", 16, 2, 64));
+		FOLLOW_CHASE_LIMIT = register(builder
+				.comment("Perseguindo um mob, o JNPC desiste se ficar mais longe que isto (blocos) do alvo.")
+				.defineInRange("chase_limit", 24, 4, 128));
+		FOLLOW_RETREAT_HEALTH = register(builder
+				.comment("Vida do JNPC (% da vida máxima) abaixo da qual ele para de atacar e recua para trás do alvo.")
+				.defineInRange("retreat_health", 30, 0, 100));
+		FOLLOW_ASSIST_ATTACK = register(builder
+				.comment("true: o JNPC também ataca o mob que o jogador seguido está atacando.")
+				.define("assist_attack", true));
+		FOLLOW_START_DISTANCE = register(builder
+				.comment("\"seguir\" só começa com o alvo a até esta distância (blocos), na mesma dimensão.")
+				.defineInRange("start_distance", 48, 2, 256));
+		FOLLOW_LOSE_DISTANCE = register(builder
+				.comment("Seguindo, se o alvo ficar mais longe que isto (blocos), o JNPC desiste e volta para casa.")
+				.defineInRange("lose_distance", 64, 2, 256));
+		FOLLOW_PORTAL_TIMEOUT = register(builder
+				.comment("Prazo (segundos) para o JNPC chegar ao portal por onde o alvo passou.")
+				.defineInRange("portal_timeout", 10, 1, 300));
+		FOLLOW_DIMENSIONS = register(builder
+				.comment("Dimensões para onde o JNPC segue alguém pelo portal. Nas outras (End, dimensões de mods), ele avisa \"Não posso ir para lá.\"")
+				.defineListAllowEmpty("dimensions", DEFAULT_FOLLOW_DIMENSIONS, () -> "minecraft:overworld",
+						IStillHereConfig::isIdentifier));
+		builder.pop();
+
+		builder.comment("Apoio com poções de arremesso durante o \"seguir\". Só poções com efeitos benéficos.").push("potions");
+		POTIONS_HEAL_BELOW = register(builder
+				.comment("Vida do alvo (% da vida máxima) abaixo da qual o JNPC joga cura instantânea ou regeneração.")
+				.defineInRange("heal_below", 40, 0, 100));
+		POTIONS_COOLDOWN = register(builder
+				.comment("Tempo mínimo (segundos) entre dois arremessos de poção.")
+				.defineInRange("cooldown", 3, 0, 600));
+		builder.pop();
+
+		builder.comment("Tarefa \"patrulhar\" (patrol [raio] [peaceful|active]) e a volta para a base.").push("patrol");
+		PATROL_DEFAULT_MODE = register(builder
+				.comment("Modo da patrulha quando o livro não diz o modo. PEACEFUL: só se defende. ACTIVE: também ataca invasores.")
+				.defineEnum("default_mode", PatrolMode.PEACEFUL));
+		PATROL_MAX_RADIUS = register(builder
+				.comment("Maior raio de patrulha aceito no livro (blocos). Um número maior é reduzido a este, com aviso.")
+				.defineInRange("max_radius", 64, 2, 256));
+		PATROL_DEFAULT_RADIUS = register(builder
+				.comment("Raio (blocos) de \"patrulhar\" sem número no livro. Se passar de max_radius, vale max_radius.")
+				.defineInRange("default_radius", 16, 2, 256));
+		PATROL_HOME_WALK_DISTANCE = register(builder
+				.comment("Base até esta distância (blocos): o JNPC vai a pé. Mais longe ou noutra dimensão: viagem para casa.")
+				.defineInRange("home_walk_distance", 64, 8, 1024));
+		PATROL_NEARBY_PLAYER_DISTANCE = register(builder
+				.comment("Na viagem para casa, um jogador real a até esta distância (blocos) conta como \"por perto\": o JNPC espera ele sair para sumir.")
+				.defineInRange("nearby_player_distance", 48, 0, 256));
+		PATROL_VANISH_TIMEOUT = register(builder
+				.comment("Se depois deste tempo (segundos) ainda houver alguém por perto, o JNPC some assim mesmo.")
+				.defineInRange("vanish_timeout", 60, 0, 3600));
+		PATROL_TRAVEL_SPEED = register(builder
+				.comment("Velocidade da viagem para casa (blocos por segundo). 4.317 = jogador andando.")
+				.defineInRange("travel_speed", 4.317, 0.1, 100.0));
+		builder.pop();
+
+		builder.comment("Pillagers e raids: o JNPC foge deles e só se defende se encurralado.").push("raids");
+		RAIDS_FLEE_DISTANCE = register(builder
+				.comment("Ao ver um pillager a até esta distância (blocos), o JNPC se afasta em direção à base ou ao alvo seguido.")
+				.defineInRange("flee_distance", 24, 4, 128));
+		RAIDS_AVOID_TIME = register(builder
+				.comment("Depois de fugir, o JNPC evita aquela área por este tempo (minutos).")
+				.defineInRange("avoid_time", 5, 0, 120));
+		builder.pop();
+
+		SPEC = builder.build();
+	}
+
+	/** Construtor privado: a classe só tem campos e métodos estáticos. */
+	private IStillHereConfig() {
+	}
+
+	/**
+	 * Anota uma chave recém-definida no índice usado pelo comando.
+	 *
+	 * <p>A área e o nome vêm do "caminho" da chave dentro do arquivo: ["follow", "defend_range"].
+	 *
+	 * @param value a chave criada pelo builder
+	 * @param <T> o tipo da chave (IntValue, BooleanValue...)
+	 * @return a mesma chave, para poder ser guardada no campo numa linha só
+	 */
+	private static <T extends ModConfigSpec.ConfigValue<?>> T register(T value) {
+		List<String> path = value.getPath();
+		// Caminho sempre com 2 partes (seção.chave), porque toda chave é definida dentro de um push.
+		String area = path.get(0);
+		String key = path.get(path.size() - 1);
+		ENTRIES.computeIfAbsent(area, unused -> new LinkedHashMap<>()).put(key, value);
+		return value;
+	}
+
+	/**
+	 * Índice das chaves por área, para o comando /istillhere.
+	 *
+	 * @return mapa somente leitura: área → (nome da chave → chave)
+	 */
+	public static Map<String, Map<String, ModConfigSpec.ConfigValue<?>>> entries() {
+		return Collections.unmodifiableMap(ENTRIES);
+	}
+
+	/**
+	 * Raio padrão da patrulha já limitado pelo raio máximo (o host pode ter posto um padrão maior
+	 * que o máximo; nesse caso vale o máximo).
+	 *
+	 * @return raio em blocos
+	 */
+	public static int patrolDefaultRadius() {
+		return Math.min(PATROL_DEFAULT_RADIUS.get(), PATROL_MAX_RADIUS.get());
+	}
+
+	/**
+	 * Validador dos itens da lista de dimensões: precisa ser um texto no formato de id
+	 * ("namespace:caminho"). Itens inválidos são descartados pelo NeoForge, com aviso no log.
+	 *
+	 * @param value o item lido do arquivo
+	 * @return true se for um id válido
+	 */
+	private static boolean isIdentifier(Object value) {
+		return value instanceof String text && Identifier.tryParse(text) != null;
+	}
+}
