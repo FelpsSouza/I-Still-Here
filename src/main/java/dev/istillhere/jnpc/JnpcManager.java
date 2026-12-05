@@ -1,0 +1,421 @@
+/*
+ * JnpcManager.java: o "gerente" dos JNPCs.
+ *
+ * Decide QUANDO criar e remover JNPCs e mantém a lista salva (JnpcSavedData) em dia.
+ * Os métodos "on..." são chamados pelos eventos do NeoForge, ligados em IStillHere.
+ *
+ * IDEIA CENTRAL: o estado do jogador (inventário, posição, vida, XP...) nunca é copiado à mão.
+ * Ele "viaja" pelo arquivo do jogador (world/playerdata/<uuid>.dat):
+ *   - no logout, o jogo grava o .dat; o JNPC nasce LENDO esse arquivo;
+ *   - quando o dono entra, o jogo tira o JNPC pelo caminho de "logado de outro lugar", que GRAVA o
+ *     .dat de novo; só então o jogador real é carregado, lendo o arquivo que o JNPC deixou.
+ * Como nunca existem duas entidades com o mesmo UUID ao mesmo tempo, não há como duplicar itens.
+ *
+ * CONEXÕES: usa JnpcPlayer (o JNPC), JnpcConnection (conexão falsa), JnpcRecord/JnpcSavedData
+ * (fichas salvas) e o access transformer (META-INF/accesstransformer.cfg) para ler quem está
+ * no meio de um login.
+ */
+package dev.istillhere.jnpc;
+
+import com.mojang.authlib.GameProfile;
+import dev.istillhere.IStillHere;
+import dev.istillhere.data.JnpcRecord;
+import dev.istillhere.data.JnpcSavedData;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.PacketListener;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
+import net.minecraft.server.network.ServerConnectionListener;
+import net.minecraft.server.network.ServerLoginPacketListenerImpl;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.server.players.PlayerList;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.connection.ConnectionType;
+
+/**
+ * Cria, recria e remove JNPCs. Classe só com métodos estáticos (não se cria objeto dela).
+ *
+ * <p>Tudo aqui roda na thread principal do servidor (a "Server thread"): os eventos do NeoForge usados
+ * disparam nela. Por isso as listas abaixo não precisam de proteção contra acesso simultâneo.
+ */
+public final class JnpcManager {
+
+	/**
+	 * Quantos ticks (20 por segundo) esperar o jogador real sair da lista antes de desistir de criar o
+	 * JNPC. Normalmente ele sai no mesmo tick do evento de logout; o limite só evita esperar para
+	 * sempre se algo der errado. 100 ticks = 5 segundos.
+	 */
+	private static final int MAX_WAIT_TICKS_FOR_LOGOUT = 100;
+
+	/**
+	 * Pedidos de criação de JNPC esperando o jogador real terminar de sair, por UUID.
+	 * LinkedHashMap: processa na ordem em que os jogadores saíram.
+	 */
+	private static final Map<UUID, PendingSpawn> PENDING = new LinkedHashMap<>();
+
+	/**
+	 * UUIDs cujo JNPC acabou de ser removido para o dono entrar. Serve só para escrever no log, no
+	 * login, que o estado veio do JNPC.
+	 */
+	private static final Map<UUID, Boolean> RECENTLY_REMOVED = new LinkedHashMap<>();
+
+	/** {@code true} do evento "servidor desligando" em diante: ninguém vira JNPC no desligamento. */
+	private static boolean serverStopping;
+
+	private JnpcManager() {
+	}
+
+	/**
+	 * Um pedido de criação de JNPC.
+	 *
+	 * @param leavingPlayer o objeto do jogador real que está saindo (para saber quando ele sumiu da lista)
+	 * @param record        a ficha do futuro JNPC
+	 * @param ticksWaited   quantos ticks já esperamos (array de 1 posição para poder mudar dentro do record)
+	 */
+	private record PendingSpawn(ServerPlayer leavingPlayer, JnpcRecord record, int[] ticksWaited) {
+	}
+
+	// ------------------------------------------------------------------
+	// Eventos do servidor
+	// ------------------------------------------------------------------
+
+	/**
+	 * Evento "servidor ligando": zera o estado deixado por um servidor anterior.
+	 * Importante no cliente: num mundo de um jogador só, o servidor interno liga e desliga várias
+	 * vezes sem fechar o jogo, e as variáveis estáticas sobreviveriam entre os mundos.
+	 *
+	 * @param event evento do NeoForge (não usado além do disparo)
+	 */
+	public static void onServerStarting(ServerStartingEvent event) {
+		serverStopping = false;
+		PENDING.clear();
+		RECENTLY_REMOVED.clear();
+	}
+
+	/**
+	 * Evento "servidor ligado" (mundo pronto, antes de qualquer jogador entrar): recria os JNPCs da
+	 * lista salva. Cobre o reinício normal e o crash: em ambos, o .dat de cada jogador tem o último
+	 * estado gravado do JNPC.
+	 *
+	 * @param event evento do NeoForge, com o servidor
+	 */
+	public static void onServerStarted(ServerStartedEvent event) {
+		MinecraftServer server = event.getServer();
+		JnpcSavedData data = JnpcSavedData.get(server);
+		List<JnpcRecord> records = List.copyOf(data.all());
+		if (records.isEmpty()) {
+			return;
+		}
+		IStillHere.LOGGER.info("Restoring {} JNPC(s) from saved world data", records.size());
+		for (JnpcRecord record : records) {
+			if (!spawn(server, record)) {
+				data.remove(record.uuid());
+				IStillHere.LOGGER.warn("JNPC of {} could not be restored and was removed from the list", record.name());
+			}
+		}
+		saveNow(server);
+	}
+
+	/**
+	 * Evento "servidor desligando". Dispara antes de o jogo gravar e tirar todos os jogadores.
+	 * Regra do DESIGN.md: quem está online no desligamento não vira JNPC; os JNPCs já ativos
+	 * continuam na lista salva e voltam no próximo início.
+	 *
+	 * @param event evento do NeoForge (não usado além do disparo)
+	 */
+	public static void onServerStopping(ServerStoppingEvent event) {
+		serverStopping = true;
+		PENDING.clear();
+	}
+
+	/**
+	 * Evento "jogador saiu". Anota um pedido de criação de JNPC; a criação em si fica para o fim do tick.
+	 *
+	 * <p><b>Por que não criar aqui (ordem de execução):</b> no NeoForge este evento dispara no COMEÇO de
+	 * {@code PlayerList.remove}, ANTES de o jogo gravar o .dat do jogador e ANTES de tirá-lo da lista.
+	 * Criar o JNPC agora leria um .dat velho e colocaria duas entidades com o mesmo UUID no mundo.
+	 * Por isso o pedido espera até {@link #onServerTick}, quando o jogador real já sumiu.
+	 *
+	 * @param event evento do NeoForge, com o jogador que saiu
+	 */
+	public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+		if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof JnpcPlayer) {
+			return; // Um JNPC saindo não gera outro JNPC.
+		}
+		if (serverStopping) {
+			IStillHere.LOGGER.info("{} disconnected during server shutdown; no JNPC created", player.getPlainTextName());
+			return;
+		}
+		PENDING.put(player.getUUID(), new PendingSpawn(player, JnpcRecord.fromPlayer(player), new int[]{0}));
+	}
+
+	/**
+	 * Evento "jogador entrou" (fim do {@code placeNewPlayer}). Só registra no log quando o estado veio
+	 * de um JNPC; a troca em si já foi feita pelo jogo (ver {@link #onJnpcRemoved}).
+	 *
+	 * @param event evento do NeoForge, com o jogador que entrou
+	 */
+	public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+		if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof JnpcPlayer) {
+			return; // O próprio JNPC também "entra" pelo placeNewPlayer; ignorado.
+		}
+		if (RECENTLY_REMOVED.remove(player.getUUID()) != null) {
+			IStillHere.LOGGER.info("{} logged in: state restored from their JNPC (at {} in {})",
+					player.getPlainTextName(), player.blockPosition().toShortString(), player.level().dimension().identifier());
+		}
+	}
+
+	/**
+	 * Evento "fim do tick do servidor" (20 vezes por segundo). Processa os pedidos de criação.
+	 *
+	 * <p>Para cada pedido:
+	 * <ul>
+	 *   <li>o jogador real ainda está na lista: espera mais um tick (até o limite);</li>
+	 *   <li>já existe outro jogador com o mesmo UUID (o dono voltou): cancela;</li>
+	 *   <li>o dono está no meio de um novo login: cancela (regra "login no meio da criação");</li>
+	 *   <li>senão: grava a ficha e cria o JNPC.</li>
+	 * </ul>
+	 *
+	 * @param event evento do NeoForge, com o servidor
+	 */
+	public static void onServerTick(ServerTickEvent.Post event) {
+		if (PENDING.isEmpty()) {
+			return;
+		}
+		MinecraftServer server = event.getServer();
+		PlayerList playerList = server.getPlayerList();
+		Iterator<Map.Entry<UUID, PendingSpawn>> iterator = PENDING.entrySet().iterator();
+		while (iterator.hasNext()) {
+			PendingSpawn pending = iterator.next().getValue();
+			UUID uuid = pending.record().uuid();
+			ServerPlayer online = playerList.getPlayer(uuid);
+
+			if (online == pending.leavingPlayer()) {
+				if (++pending.ticksWaited()[0] > MAX_WAIT_TICKS_FOR_LOGOUT) {
+					iterator.remove();
+					IStillHere.LOGGER.warn("Gave up creating JNPC for {}: player was not removed in time", pending.record().name());
+				}
+				continue;
+			}
+			iterator.remove();
+
+			if (online != null) {
+				IStillHere.LOGGER.info("{} is back before their JNPC was created; skipping", pending.record().name());
+				continue;
+			}
+			if (isLoggingIn(server, uuid)) {
+				IStillHere.LOGGER.info("{} is logging in again; skipping JNPC creation", pending.record().name());
+				continue;
+			}
+			JnpcSavedData data = JnpcSavedData.get(server);
+			data.put(pending.record());
+			if (!spawn(server, pending.record())) {
+				data.remove(uuid);
+			}
+			saveNow(server);
+		}
+	}
+
+	// ------------------------------------------------------------------
+	// Criar e remover
+	// ------------------------------------------------------------------
+
+	/**
+	 * Cria um JNPC no mundo a partir da ficha, lendo o .dat do jogador. Segue os mesmos passos do
+	 * login normal do jogo (classe {@code PrepareSpawnTask} da 26.1.2), trocando a conexão real pela
+	 * {@link JnpcConnection}.
+	 *
+	 * <p>Ordem (importa):
+	 * <ol>
+	 *   <li>conferências: ninguém com o mesmo UUID no mundo, dono não banido e na whitelist, .dat existe;</li>
+	 *   <li>lê dimensão e posição do .dat e carrega o chunk;</li>
+	 *   <li>cria o JnpcPlayer e chama {@code load}: copia inventário, armadura, vida, XP etc. do .dat;</li>
+	 *   <li>dispara o evento {@code PlayerEvent.LoadFromFile}, como o login normal do NeoForge faz, para
+	 *       que outros mods carreguem os dados extras deles no JNPC;</li>
+	 *   <li>{@code placeNewPlayer}: entra no mundo pela "porta normal"; os outros jogadores passam a vê-lo;</li>
+	 *   <li>só depois de estar no mundo: pérolas do End e montaria, como no login normal.</li>
+	 * </ol>
+	 *
+	 * @param server servidor
+	 * @param record ficha do JNPC
+	 * @return {@code true} se o JNPC foi criado; {@code false} se alguma conferência falhou (motivo no log)
+	 */
+	static boolean spawn(MinecraftServer server, JnpcRecord record) {
+		PlayerList playerList = server.getPlayerList();
+		NameAndId nameAndId = new NameAndId(record.profile());
+
+		if (playerList.getPlayer(record.uuid()) != null) {
+			IStillHere.LOGGER.warn("Not creating JNPC for {}: a player with this UUID is already in the world", record.name());
+			return false;
+		}
+		if (playerList.getBans().isBanned(nameAndId) || !playerList.isWhiteListed(nameAndId)) {
+			IStillHere.LOGGER.info("Not creating JNPC for {}: player is banned or not whitelisted", record.name());
+			return false;
+		}
+		Optional<CompoundTag> savedTag = playerList.loadPlayerData(nameAndId);
+		if (savedTag.isEmpty()) {
+			IStillHere.LOGGER.warn("Not creating JNPC for {}: no player data file found", record.name());
+			return false;
+		}
+
+		// ProblemReporter: coleta avisos de leitura do NBT e os escreve no log ao fechar (try-with-resources).
+		try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(IStillHere.LOGGER)) {
+			// ValueInput: "leitor" do NBT do jogador, com acesso aos registros do jogo (itens, encantamentos...).
+			ValueInput input = TagValueInput.create(reporter, server.registryAccess(), savedTag.get());
+
+			ServerPlayer.SavedPosition savedPosition = input.read(ServerPlayer.SavedPosition.MAP_CODEC)
+					.orElse(ServerPlayer.SavedPosition.EMPTY);
+			ServerLevel level = savedPosition.dimension().map(server::getLevel).orElse(null);
+			if (level == null || savedPosition.position().isEmpty()) {
+				IStillHere.LOGGER.warn("Not creating JNPC for {}: saved position or dimension is missing", record.name());
+				return false;
+			}
+			Vec3 position = savedPosition.position().get();
+			Vec2 rotation = savedPosition.rotation().orElse(Vec2.ZERO);
+
+			// Garante o chunk carregado antes de colocar o JNPC (ele não pode "cair" num chunk vazio).
+			level.getChunk(BlockPos.containing(position));
+
+			JnpcPlayer jnpc = new JnpcPlayer(server, level, record.profile(), record.clientInformation());
+			jnpc.load(input);
+			NeoForge.EVENT_BUS.post(new PlayerEvent.LoadFromFile(jnpc, playerList.getPlayerIo().getPlayerDir(), jnpc.getStringUUID()));
+			jnpc.snapTo(position, rotation.x, rotation.y);
+
+			// Cookie: dados da conexão que o login passaria adiante. NEOFORGE combina com a conexão falsa,
+			// que se apresenta como um cliente NeoForge completo (ver JnpcConnection).
+			CommonListenerCookie cookie = new CommonListenerCookie(record.profile(), 0, jnpc.clientInformation(), false,
+					ConnectionType.NEOFORGE);
+			playerList.placeNewPlayer(new JnpcConnection(), jnpc, cookie);
+
+			jnpc.loadAndSpawnEnderPearls(input);
+			jnpc.loadAndSpawnParentVehicle(input);
+
+			IStillHere.LOGGER.info("JNPC created for {} at {} in {}",
+					record.name(), jnpc.blockPosition().toShortString(), level.dimension().identifier());
+			return true;
+		}
+	}
+
+	/**
+	 * Remove o JNPC de um jogador (usado pelo /istillhere clear).
+	 * Se o JNPC está no mundo, sai pelo caminho normal (grava o .dat); se só existe a ficha, apaga a ficha.
+	 *
+	 * @param server servidor
+	 * @param uuid   UUID do dono
+	 * @param reason motivo (aparece no log)
+	 * @return {@code true} se havia algo para remover
+	 */
+	public static boolean remove(MinecraftServer server, UUID uuid, Component reason) {
+		ServerPlayer online = server.getPlayerList().getPlayer(uuid);
+		if (online instanceof JnpcPlayer jnpc) {
+			jnpc.connection.disconnect(reason);
+			return true;
+		}
+		JnpcSavedData data = JnpcSavedData.get(server);
+		if (data.remove(uuid).isPresent()) {
+			saveNow(server);
+			IStillHere.LOGGER.info("Removed stale JNPC entry {} (no JNPC was in the world)", uuid);
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Chamado pela {@link JnpcConnection} depois que o JNPC saiu do mundo e o .dat foi gravado.
+	 *
+	 * <p>No desligamento, a ficha fica na lista (o JNPC volta no próximo início). Nos outros casos (dono
+	 * entrou, /istillhere clear) a ficha é apagada.
+	 *
+	 * @param jnpc   o JNPC que saiu
+	 * @param reason motivo da saída
+	 */
+	static void onJnpcRemoved(JnpcPlayer jnpc, Component reason) {
+		MinecraftServer server = jnpc.level().getServer();
+		if (serverStopping) {
+			IStillHere.LOGGER.info("JNPC of {} saved for server shutdown; it will be restored on next start", jnpc.getPlainTextName());
+			return;
+		}
+		JnpcSavedData.get(server).remove(jnpc.getUUID());
+		saveNow(server);
+		RECENTLY_REMOVED.put(jnpc.getUUID(), Boolean.TRUE);
+		IStillHere.LOGGER.info("JNPC of {} removed ({}); its state was saved to the player's data file",
+				jnpc.getPlainTextName(), reason.getString());
+	}
+
+	// ------------------------------------------------------------------
+	// Ajudantes
+	// ------------------------------------------------------------------
+
+	/**
+	 * Diz se alguém com este UUID está no meio de um login (antes de entrar no mundo).
+	 *
+	 * <p>O login tem fases: "login" (autenticação) e "configuração" (o servidor manda dados e prepara
+	 * o lugar onde o jogador vai aparecer). Nas duas, o jogador ainda não está na lista. Se o JNPC fosse
+	 * criado agora, o jogador real apareceria logo depois com o mesmo UUID (duplicação).
+	 *
+	 * <p>Na fase de login, o perfil fica num campo privado do jogo ({@code authenticatedProfile}).
+	 * O access transformer do mod (META-INF/accesstransformer.cfg) o torna público para esta leitura.
+	 *
+	 * @param server servidor
+	 * @param uuid   UUID procurado
+	 * @return {@code true} se há uma conexão logando com esse UUID
+	 */
+	private static boolean isLoggingIn(MinecraftServer server, UUID uuid) {
+		ServerConnectionListener connectionListener = server.getConnection();
+		if (connectionListener == null) {
+			return false;
+		}
+		List<Connection> connections = connectionListener.getConnections();
+		// A lista é sincronizada (a rede também mexe nela): percorrer só com o "cadeado" dela.
+		synchronized (connections) {
+			for (Connection connection : connections) {
+				PacketListener listener = connection.getPacketListener();
+				GameProfile profile = null;
+				if (listener instanceof ServerLoginPacketListenerImpl login) {
+					profile = login.authenticatedProfile;
+				} else if (listener instanceof ServerConfigurationPacketListenerImpl configuration) {
+					profile = configuration.getOwner();
+				}
+				if (profile != null && uuid.equals(profile.id())) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Pede ao jogo para gravar já os saved data marcados como alterados (inclui a lista de JNPCs),
+	 * sem esperar a gravação automática. Assim um crash logo depois não perde a ficha.
+	 * Não faz nada no desligamento: o jogo grava tudo sozinho no fim.
+	 *
+	 * @param server servidor
+	 */
+	private static void saveNow(MinecraftServer server) {
+		if (!serverStopping) {
+			server.getDataStorage().scheduleSave();
+		}
+	}
+}

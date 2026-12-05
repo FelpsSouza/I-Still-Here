@@ -10,9 +10,11 @@
 package dev.istillhere;
 
 import com.mojang.logging.LogUtils;
+import dev.istillhere.jnpc.JnpcManager;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 /**
@@ -50,6 +52,21 @@ public final class IStillHere {
 	 * @param modContainer dados do mod carregado
 	 */
 	public IStillHere(IEventBus modEventBus, ModContainer modContainer) {
+		// Eventos do JOGO (NeoForge.EVENT_BUS). addListener descobre qual evento ouvir pelo tipo do
+		// parâmetro do método (ex.: onServerStarting recebe ServerStartingEvent).
+
+		// Ciclo de vida do servidor: ligando, ligado, desligando.
+		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerStarting);
+		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerStarted);
+		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerStopping);
+
+		// Jogadores saindo e entrando.
+		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedOut);
+		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedIn);
+
+		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
+		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);
+
 		LOGGER.info("I Still Here loaded");
 	}
 }
