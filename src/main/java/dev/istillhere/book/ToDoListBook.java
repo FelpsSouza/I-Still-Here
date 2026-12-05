@@ -1,0 +1,275 @@
+/*
+ * ToDoListBook.java: tudo sobre o livro To Do List.
+ *
+ * O livro é um Livro e Pena comum (minecraft:writable_book), sem item novo e sem textura própria
+ * (a tela personalizada fica para a Fase 7). O que o torna "To Do List" são dois COMPONENTES:
+ *  - um nome próprio (componente CUSTOM_NAME), "To Do List";
+ *  - uma marca escondida (componente CUSTOM_DATA) com: { i_still_here: { to_do_list: 1b, owner: "<uuid>" } }.
+ *
+ * COMPONENTE DE ITEM: cada pilha de itens carrega "componentes", pedaços de dados com nome (nome
+ * personalizado, durabilidade, encantamentos, texto do livro...). CUSTOM_DATA é um componente livre,
+ * para mods e mapas guardarem o que quiserem. O texto do livro fica em WRITABLE_BOOK_CONTENT
+ * (editável) ou WRITTEN_BOOK_CONTENT (depois de assinado).
+ *
+ * DONO: gravado na primeira edição feita por um jogador (ou já no livro entregue no primeiro login).
+ * Livro de outro dono é ignorado pelo JNPC.
+ *
+ * QUANDO AS TAREFAS VALEM: as tarefas são lidas do livro que está no inventário quando o JNPC nasce
+ * (que é o inventário do dono no logout). Não existe cópia guardada em outro lugar.
+ *
+ * CONEXÕES:
+ *  - IStillHere liga onPlayerLoggedIn ao evento de login;
+ *  - mixin/BookEditMixin chama onBookEdited quando o jogador fecha o livro;
+ *  - TaskParser lê o texto; o cérebro do JNPC chama readTasks.
+ */
+package dev.istillhere.book;
+
+import dev.istillhere.IStillHere;
+import dev.istillhere.data.ModAttachments;
+import dev.istillhere.jnpc.JnpcPlayer;
+import dev.istillhere.task.JnpcTask;
+import dev.istillhere.task.TaskParser;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.Filterable;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.WritableBookContent;
+import net.minecraft.world.item.component.WrittenBookContent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+
+/**
+ * Criação, reconhecimento, leitura e eventos do livro To Do List.
+ */
+public final class ToDoListBook {
+
+	/** Nome que aparece no livro. Também está na receita (data/i_still_here/recipe/to_do_list.json). */
+	public static final String BOOK_NAME = "To Do List";
+
+	/** Chave da "pasta" do mod dentro do CUSTOM_DATA (o id do mod, para não colidir com outros mods). */
+	private static final String DATA_KEY = IStillHere.MOD_ID;
+
+	/** Marca "este livro é um To Do List" dentro da pasta do mod. A receita grava a mesma marca. */
+	private static final String MARK_KEY = "to_do_list";
+
+	/** UUID do dono, em texto, dentro da pasta do mod. */
+	private static final String OWNER_KEY = "owner";
+
+	/** Cor vermelha (formato 0xRRGGBB) dos avisos de erro no chat. */
+	private static final int ERROR_COLOR = 0xFF5555;
+
+	/** Construtor privado: a classe só tem métodos estáticos. */
+	private ToDoListBook() {
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Criar, reconhecer e marcar
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Cria um livro To Do List novo, sem dono e sem texto.
+	 *
+	 * @return a pilha com um livro
+	 */
+	public static ItemStack create() {
+		ItemStack stack = new ItemStack(Items.WRITABLE_BOOK);
+		stack.set(DataComponents.CUSTOM_NAME, Component.literal(BOOK_NAME));
+		CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
+			CompoundTag modData = root.getCompoundOrEmpty(DATA_KEY);
+			modData.putBoolean(MARK_KEY, true);
+			root.put(DATA_KEY, modData);
+		});
+		return stack;
+	}
+
+	/**
+	 * Diz se uma pilha é um To Do List (editável ou já assinado).
+	 *
+	 * @param stack a pilha
+	 * @return {@code true} se tem a marca do mod
+	 */
+	public static boolean isToDoList(ItemStack stack) {
+		if (!stack.is(Items.WRITABLE_BOOK) && !stack.is(Items.WRITTEN_BOOK)) {
+			return false;
+		}
+		return modData(stack).getBooleanOr(MARK_KEY, false);
+	}
+
+	/**
+	 * Lê o dono do livro.
+	 *
+	 * @param stack o livro
+	 * @return o UUID do dono, ou vazio se o livro ainda não tem dono
+	 */
+	public static Optional<UUID> getOwner(ItemStack stack) {
+		Optional<String> text = modData(stack).getString(OWNER_KEY);
+		if (text.isEmpty()) {
+			return Optional.empty();
+		}
+		try {
+			return Optional.of(UUID.fromString(text.get()));
+		} catch (IllegalArgumentException e) {
+			// Texto que não é um UUID (marca editada à mão): tratado como "sem dono".
+			return Optional.empty();
+		}
+	}
+
+	/**
+	 * Grava o dono no livro.
+	 *
+	 * @param stack o livro
+	 * @param owner UUID do dono
+	 */
+	public static void setOwner(ItemStack stack, UUID owner) {
+		CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
+			CompoundTag modData = root.getCompoundOrEmpty(DATA_KEY);
+			modData.putString(OWNER_KEY, owner.toString());
+			root.put(DATA_KEY, modData);
+		});
+	}
+
+	/**
+	 * Lê a "pasta" do mod dentro do CUSTOM_DATA. copyTag() devolve uma cópia: mexer nela não muda o item.
+	 *
+	 * @param stack a pilha
+	 * @return a pasta do mod (vazia se não existir)
+	 */
+	private static CompoundTag modData(ItemStack stack) {
+		return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getCompoundOrEmpty(DATA_KEY);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Ler o texto e as tarefas
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Lê o texto das páginas, seja o livro editável ou assinado.
+	 *
+	 * <p>{@code raw()}: o texto como foi escrito (sem o filtro de palavrões que alguns servidores ligam).
+	 *
+	 * @param stack o livro
+	 * @return o texto de cada página
+	 */
+	public static List<String> readPages(ItemStack stack) {
+		List<String> pages = new ArrayList<>();
+		WritableBookContent writable = stack.get(DataComponents.WRITABLE_BOOK_CONTENT);
+		if (writable != null) {
+			for (Filterable<String> page : writable.pages()) {
+				pages.add(page.raw());
+			}
+		}
+		WrittenBookContent written = stack.get(DataComponents.WRITTEN_BOOK_CONTENT);
+		if (written != null) {
+			for (Filterable<Component> page : written.pages()) {
+				pages.add(page.raw().getString());
+			}
+		}
+		return pages;
+	}
+
+	/**
+	 * Procura no inventário (inclusive armadura e mão secundária) o primeiro To Do List do próprio jogador.
+	 *
+	 * @param player o jogador (ou JNPC)
+	 * @return o livro, ou vazio
+	 */
+	public static Optional<ItemStack> findOwnedBook(Player player) {
+		Inventory inventory = player.getInventory();
+		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+			ItemStack stack = inventory.getItem(slot);
+			if (isToDoList(stack) && getOwner(stack).filter(player.getUUID()::equals).isPresent()) {
+				return Optional.of(stack);
+			}
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * Lê as tarefas do livro do próprio jogador. Sem livro (ou só com livros de outros), lista vazia.
+	 *
+	 * @param player o JNPC
+	 * @return as tarefas, na ordem do livro
+	 */
+	public static List<JnpcTask> readTasks(Player player) {
+		return findOwnedBook(player)
+				.map(book -> TaskParser.parse(readPages(book), player.getPlainTextName()).tasks())
+				.orElse(List.of());
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Eventos: primeiro login e edição
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Evento "jogador entrou": no primeiro login, entrega o livro, já com o dono gravado.
+	 *
+	 * <p>ARMADILHA: o próprio JNPC também "entra" (pelo placeNewPlayer); ele é ignorado, senão o
+	 * JNPC de quem nunca recebeu o livro ganharia um.
+	 *
+	 * @param event evento de login do NeoForge
+	 */
+	public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+		if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof JnpcPlayer) {
+			return;
+		}
+		if (player.getData(ModAttachments.BOOK_RECEIVED)) {
+			return;
+		}
+		ItemStack book = create();
+		setOwner(book, player.getUUID());
+		// add() tenta pôr no inventário; se não couber, sobra algo no "book" e ele cai aos pés do jogador.
+		if (!player.getInventory().add(book)) {
+			player.drop(book, false);
+		}
+		player.setData(ModAttachments.BOOK_RECEIVED, true);
+		player.sendSystemMessage(Component.literal("Você recebeu o To Do List. Escreva nele as tarefas do seu personagem "
+				+ "para quando você sair: uma por linha, como \"patrulhar 16\", \"patrulhar 16 ativo\" ou \"seguir Bob\"."));
+		IStillHere.LOGGER.info("Gave the To Do List book to {}", player.getPlainTextName());
+	}
+
+	/**
+	 * Chamado pelo BookEditMixin quando o jogador fecha (ou assina) um livro e o servidor já gravou o
+	 * texto novo. Marca o dono (se o livro não tinha), valida o texto e avisa os erros no chat.
+	 *
+	 * @param player quem editou
+	 * @param slot   espaço do inventário onde está o livro editado
+	 */
+	public static void onBookEdited(ServerPlayer player, int slot) {
+		ItemStack stack = player.getInventory().getItem(slot);
+		if (!isToDoList(stack)) {
+			return; // Livro comum: não é com o mod.
+		}
+		Optional<UUID> owner = getOwner(stack);
+		if (owner.isEmpty()) {
+			setOwner(stack, player.getUUID());
+			player.sendSystemMessage(Component.literal("Este To Do List agora é seu."));
+		} else if (!owner.get().equals(player.getUUID())) {
+			player.sendSystemMessage(Component.literal("Este To Do List é de outro jogador: o seu personagem não vai usá-lo."));
+			return;
+		}
+
+		TaskParser.Result result = TaskParser.parse(readPages(stack), player.getPlainTextName());
+		for (String problem : result.problems()) {
+			player.sendSystemMessage(Component.literal("To Do List, " + problem).withStyle(style -> style.withColor(ERROR_COLOR)));
+		}
+		if (result.tasks().isEmpty()) {
+			player.sendSystemMessage(Component.literal("To Do List sem tarefas válidas: seu personagem vai ficar parado quando você sair."));
+			return;
+		}
+		MutableComponent summary = Component.literal("To Do List: " + result.tasks().size() + " tarefa(s), em ordem de prioridade:");
+		for (int i = 0; i < result.tasks().size(); i++) {
+			summary.append("\n " + (i + 1) + ". " + result.tasks().get(i).describe());
+		}
+		player.sendSystemMessage(summary);
+	}
+}

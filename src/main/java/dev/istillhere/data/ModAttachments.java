@@ -1,0 +1,67 @@
+/*
+ * ModAttachments.java: os dados extras que o mod "pendura" nos jogadores.
+ *
+ * DATA ATTACHMENT (NeoForge): um valor extra que um mod prende a uma entidade (aqui, ao jogador),
+ * sem mexer na classe do jogo. Com um "serializador" (Codec), o valor é gravado junto com a
+ * entidade: no caso do jogador, dentro do arquivo playerdata/<uuid>.dat (o NeoForge o coloca no
+ * bloco "neoforge:attachments" de Entity.saveWithoutId). Por isso ele viaja junto com o JNPC, que
+ * lê e grava esse mesmo arquivo, sem nenhum código a mais.
+ *
+ * REGISTRO: tudo o que um mod cria no jogo (itens, blocos, attachments...) precisa ser registrado
+ * com um nome único ("i_still_here:to_do_list_received"). O DeferredRegister do NeoForge guarda os
+ * pedidos e os registra na hora certa do carregamento; para isso ele é ligado ao event bus do mod
+ * (ver IStillHere).
+ *
+ * CONEXÕES: registrado por IStillHere; BOOK_RECEIVED é usado pelo ToDoListBook.
+ */
+package dev.istillhere.data;
+
+import com.mojang.serialization.Codec;
+import dev.istillhere.IStillHere;
+import java.util.function.Supplier;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+
+/**
+ * Registro dos attachments do mod.
+ */
+public final class ModAttachments {
+
+	/** Lista de registros pendentes do tipo "attachment", com o namespace do mod. */
+	private static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
+			DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, IStillHere.MOD_ID);
+
+	/**
+	 * "Livro já entregue": {@code true} depois que o jogador recebeu o To Do List no primeiro login.
+	 *
+	 * <ul>
+	 *   <li>{@code builder(() -> false)}: quem nunca recebeu vale {@code false};</li>
+	 *   <li>{@code serialize(...)}: grava no .dat do jogador (sem isso, o valor some ao sair);</li>
+	 *   <li>{@code copyOnDeath()}: ao morrer e renascer, o jogo cria um jogador novo; sem esta opção o
+	 *       valor voltaria a {@code false} e o jogador ganharia outro livro a cada morte.</li>
+	 * </ul>
+	 *
+	 * <p>"Supplier": o valor real só existe depois do registro; {@code BOOK_RECEIVED.get()} o entrega.
+	 */
+	public static final Supplier<AttachmentType<Boolean>> BOOK_RECEIVED = ATTACHMENT_TYPES.register(
+			"to_do_list_received",
+			() -> AttachmentType.builder(() -> false)
+					.serialize(Codec.BOOL.fieldOf("received"))
+					.copyOnDeath()
+					.build());
+
+	/** Construtor privado: a classe só tem campos e métodos estáticos. */
+	private ModAttachments() {
+	}
+
+	/**
+	 * Liga o registro ao event bus do mod. Chamado uma vez, no construtor de IStillHere.
+	 *
+	 * @param modEventBus event bus de carregamento do mod
+	 */
+	public static void register(IEventBus modEventBus) {
+		ATTACHMENT_TYPES.register(modEventBus);
+	}
+}

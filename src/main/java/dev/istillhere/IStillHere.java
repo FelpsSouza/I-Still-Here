@@ -10,8 +10,10 @@
 package dev.istillhere;
 
 import com.mojang.logging.LogUtils;
+import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.network.ModNetwork;
 import net.neoforged.bus.api.IEventBus;
@@ -60,6 +62,9 @@ public final class IStillHere {
 		// sozinho, pouco antes de o servidor ligar. Ver IStillHereConfig.
 		modContainer.registerConfig(ModConfig.Type.SERVER, IStillHereConfig.SPEC);
 
+		// Registros (bus do mod): os attachments (dados extras presos ao jogador, como "livro já entregue").
+		ModAttachments.register(modEventBus);
+
 		// Evento de CARREGAMENTO (bus do mod): registra o canal de rede que torna o mod obrigatório no cliente.
 		modEventBus.addListener(ModNetwork::onRegisterPayloads);
 
@@ -74,6 +79,8 @@ public final class IStillHere {
 		// Jogadores saindo e entrando.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedOut);
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedIn);
+		// Primeiro login: entrega do livro To Do List.
+		NeoForge.EVENT_BUS.addListener(ToDoListBook::onPlayerLoggedIn);
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);

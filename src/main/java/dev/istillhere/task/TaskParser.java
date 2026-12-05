@@ -1,0 +1,188 @@
+/*
+ * TaskParser.java: lê o texto do livro To Do List e o transforma em tarefas.
+ *
+ * Regras (DESIGN.md, "Livro To Do List"):
+ *  - uma tarefa por linha, em qualquer página; linhas vazias são ignoradas;
+ *  - palavras em português ou inglês, sem diferença de maiúsculas e de acentos;
+ *  - a ordem das linhas é a prioridade;
+ *  - linha com erro: avisada e ignorada; as outras valem;
+ *  - raio da patrulha opcional (padrão da config); acima do máximo é reduzido, com aviso;
+ *  - modo da patrulha opcional (pacifico ou ativo; peaceful ou active); sem ele, vale o padrão da config.
+ *
+ * Exemplos válidos: "patrulhar", "patrulhar 16", "patrulhar ativo", "patrulhar 16 pacifico",
+ * "patrol 20 active", "seguir Bob", "follow Bob".
+ *
+ * CONEXÕES: usado pelo ToDoListBook (ao fechar o livro, para avisar erros; e ao criar o JNPC,
+ * para ler as tarefas). Lê limites do IStillHereConfig.
+ */
+package dev.istillhere.task;
+
+import dev.istillhere.config.IStillHereConfig;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Conversor de texto do livro em lista de tarefas.
+ */
+public final class TaskParser {
+
+	/** Palavras que começam uma linha de patrulha (já sem acento e em minúsculas). */
+	private static final Set<String> PATROL_WORDS = Set.of("patrulhar", "patrol");
+
+	/** Palavras que começam uma linha de "seguir". */
+	private static final Set<String> FOLLOW_WORDS = Set.of("seguir", "follow");
+
+	/** Palavras de tarefas da Fase 3: reconhecidas só para avisar que ainda não existem. */
+	private static final Set<String> FUTURE_WORDS = Set.of("minerar", "mine", "coletar", "collect");
+
+	/** Palavras do modo pacífico da patrulha. */
+	private static final Set<String> PEACEFUL_WORDS = Set.of("pacifico", "peaceful");
+
+	/** Palavras do modo ativo da patrulha. */
+	private static final Set<String> ACTIVE_WORDS = Set.of("ativo", "active");
+
+	/** Formato de um nome de jogador do Minecraft: 1 a 16 letras, números ou "_". */
+	private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+
+	/** Menor raio de patrulha aceito (blocos). Com menos, o JNPC mal sairia do lugar. */
+	private static final int MIN_PATROL_RADIUS = 2;
+
+	/** Construtor privado: a classe só tem métodos estáticos. */
+	private TaskParser() {
+	}
+
+	/**
+	 * Resultado da leitura: as tarefas válidas, em ordem, e os avisos para o jogador.
+	 *
+	 * @param tasks    tarefas válidas, na ordem do livro
+	 * @param problems avisos em português, já com página e linha
+	 */
+	public record Result(List<JnpcTask> tasks, List<String> problems) {
+	}
+
+	/**
+	 * Lê todas as páginas do livro.
+	 *
+	 * @param pages     texto de cada página
+	 * @param ownerName nome do dono (para recusar "seguir" a si mesmo); pode ser {@code null}
+	 * @return as tarefas e os avisos
+	 */
+	public static Result parse(List<String> pages, @Nullable String ownerName) {
+		List<JnpcTask> tasks = new ArrayList<>();
+		List<String> problems = new ArrayList<>();
+
+		for (int pageIndex = 0; pageIndex < pages.size(); pageIndex++) {
+			// split("\\R"): quebra o texto em linhas, aceitando qualquer tipo de "enter".
+			String[] lines = pages.get(pageIndex).split("\\R");
+			for (int lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+				String line = lines[lineIndex].trim();
+				if (line.isEmpty()) {
+					continue;
+				}
+				// Página e linha contadas a partir de 1, como o jogador vê.
+				String where = "página " + (pageIndex + 1) + ", linha " + (lineIndex + 1);
+				// "\\s+": um ou mais espaços.
+				String[] words = line.split("\\s+");
+				String keyword = normalize(words[0]);
+
+				if (PATROL_WORDS.contains(keyword)) {
+					parsePatrol(words, where, tasks, problems);
+				} else if (FOLLOW_WORDS.contains(keyword)) {
+					parseFollow(words, where, ownerName, tasks, problems);
+				} else if (FUTURE_WORDS.contains(keyword)) {
+					problems.add(where + ": \"" + words[0] + "\" ainda não está disponível nesta versão do mod.");
+				} else {
+					problems.add(where + ": tarefa desconhecida \"" + words[0]
+							+ "\". Use \"patrulhar [raio] [pacifico|ativo]\" ou \"seguir <jogador>\".");
+				}
+			}
+		}
+		return new Result(List.copyOf(tasks), List.copyOf(problems));
+	}
+
+	/**
+	 * Lê "patrulhar [raio] [modo]". O raio e o modo são opcionais e podem vir em qualquer ordem.
+	 *
+	 * @param words    palavras da linha (a primeira é "patrulhar")
+	 * @param where    "página X, linha Y", para os avisos
+	 * @param tasks    lista onde a tarefa válida é acrescentada
+	 * @param problems lista onde os avisos são acrescentados
+	 */
+	private static void parsePatrol(String[] words, String where, List<JnpcTask> tasks, List<String> problems) {
+		if (words.length > 3) {
+			problems.add(where + ": use \"patrulhar [raio] [pacifico|ativo]\".");
+			return;
+		}
+		Integer radius = null;
+		IStillHereConfig.PatrolMode mode = null;
+		for (int i = 1; i < words.length; i++) {
+			String word = normalize(words[i]);
+			if (PEACEFUL_WORDS.contains(word) && mode == null) {
+				mode = IStillHereConfig.PatrolMode.PEACEFUL;
+			} else if (ACTIVE_WORDS.contains(word) && mode == null) {
+				mode = IStillHereConfig.PatrolMode.ACTIVE;
+			} else if (word.matches("\\d{1,6}") && radius == null) {
+				// Até 6 dígitos: cabe num int sem estourar; valores grandes são reduzidos abaixo.
+				radius = Integer.parseInt(word);
+			} else {
+				problems.add(where + ": \"" + words[i] + "\" não é um raio (número) nem um modo (pacifico ou ativo).");
+				return;
+			}
+		}
+		int maxRadius = IStillHereConfig.PATROL_MAX_RADIUS.get();
+		int finalRadius = radius != null ? radius : IStillHereConfig.patrolDefaultRadius();
+		if (finalRadius < MIN_PATROL_RADIUS) {
+			problems.add(where + ": o raio mínimo é " + MIN_PATROL_RADIUS + " blocos.");
+			return;
+		}
+		if (finalRadius > maxRadius) {
+			problems.add(where + ": raio " + finalRadius + " é maior que o máximo do servidor; usando " + maxRadius + ".");
+			finalRadius = maxRadius;
+		}
+		tasks.add(new JnpcTask.Patrol(finalRadius, mode));
+	}
+
+	/**
+	 * Lê "seguir &lt;jogador&gt;".
+	 *
+	 * @param words     palavras da linha
+	 * @param where     "página X, linha Y"
+	 * @param ownerName nome do dono, ou {@code null}
+	 * @param tasks     lista de tarefas
+	 * @param problems  lista de avisos
+	 */
+	private static void parseFollow(String[] words, String where, @Nullable String ownerName,
+			List<JnpcTask> tasks, List<String> problems) {
+		if (words.length != 2) {
+			problems.add(where + ": use \"seguir <jogador>\", com o nome de um jogador.");
+			return;
+		}
+		String target = words[1];
+		if (!PLAYER_NAME.matcher(target).matches()) {
+			problems.add(where + ": \"" + target + "\" não é um nome de jogador válido.");
+			return;
+		}
+		if (ownerName != null && target.equalsIgnoreCase(ownerName)) {
+			problems.add(where + ": o JNPC não pode seguir o próprio dono.");
+			return;
+		}
+		tasks.add(new JnpcTask.Follow(target));
+	}
+
+	/**
+	 * Deixa uma palavra em minúsculas e sem acentos ("Pacífico" vira "pacifico").
+	 *
+	 * @param word palavra do livro
+	 * @return palavra normalizada
+	 */
+	private static String normalize(String word) {
+		// NFD separa a letra do acento; a regex \p{M} apaga os acentos soltos.
+		// Locale.ROOT: minúsculas iguais em qualquer idioma do sistema.
+		return Normalizer.normalize(word, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+	}
+}
