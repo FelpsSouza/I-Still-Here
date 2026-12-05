@@ -166,6 +166,12 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue GATHER_DEFAULT_RADIUS;
 	/** Maior raio (blocos) de minerar/coletar; raio maior no livro é reduzido para este, com aviso. */
 	public static final ModConfigSpec.IntValue GATHER_MAX_RADIUS;
+	/**
+	 * Quantos blocos de acesso (pedra, terra, folhas naturais) o JNPC pode quebrar só para alcançar
+	 * um bloco escondido de um veio já começado ou um tronco atrás de folhas. 0 = regra "sem túneis"
+	 * pura.
+	 */
+	public static final ModConfigSpec.IntValue GATHER_ACCESS_BLOCKS;
 
 	// TODO(fase3): em "patrol", min_adults e pen_radius (etapa 7).
 
@@ -299,6 +305,9 @@ public final class IStillHereConfig {
 		GATHER_MAX_RADIUS = register(builder
 				.comment("Maior raio (blocos) de minerar/coletar. Raio maior escrito no livro é reduzido para este. Raio grande = busca mais pesada para o servidor.")
 				.defineInRange("max_radius", 32, 2, 128));
+		GATHER_ACCESS_BLOCKS = register(builder
+				.comment("Blocos de acesso (tag i_still_here:jnpc_diggable ou folhas naturais) que o JNPC pode quebrar para alcançar cada bloco escondido de um veio já começado ou um tronco atrás de folhas. 0 = nunca quebra um bloco só para chegar a outro.")
+				.defineInRange("access_blocks", 2, 0, 8));
 		builder.pop();
 
 		SPEC = builder.build();

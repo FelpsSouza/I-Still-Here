@@ -53,7 +53,8 @@ public class BlockBreaker {
 
 	/**
 	 * Tag de blocos que o JNPC pode quebrar com a mão quando não tem ferramenta melhor (DESIGN.md:
-	 * "troncos e terra (e variantes) podem ser quebrados com a mão"). Arquivo:
+	 * "troncos e terra (e variantes) podem ser quebrados com a mão"; as folhas entram porque o JNPC
+	 * pode abrir caminho por folhas naturais até um tronco, ver GatherBehavior). Arquivo:
 	 * resources/data/i_still_here/tags/block/jnpc_hand_breakable.json; o host muda por datapack.
 	 */
 	public static final TagKey<Block> HAND_BREAKABLE = TagKey.create(Registries.BLOCK,

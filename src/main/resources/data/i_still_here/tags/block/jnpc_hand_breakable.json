@@ -1,6 +1,7 @@
 {
   "values": [
     "#minecraft:logs",
-    "#minecraft:dirt"
+    "#minecraft:dirt",
+    "#minecraft:leaves"
   ]
 }
