@@ -1,0 +1,40 @@
+# neoforge.mods.toml: o "RG" do mod para o NeoForge (substitui o fabric.mod.json da versão antiga).
+# É um MODELO: cada cifrão seguido de um nome entre chaves (ex.: mod_id) é trocado pelo valor
+# do gradle.properties na hora do build (tarefa generateModMetadata, no build.gradle).
+# O resultado vai para dentro do .jar.
+# ARMADILHA: não escreva cifrão + chaves em comentários deste arquivo; o build tenta trocá-lo e falha.
+# Formato TOML: https://github.com/toml-lang/toml
+# Baseado no modelo do MDK oficial do NeoForge 26.1.2.
+
+# Licença do mod (obrigatória).
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+description='''
+Quando um jogador sai do servidor, o personagem dele continua no mundo como NPC (o JNPC)
+e executa tarefas simples por um tempo limitado.
+'''
+
+# Mixins e access transformer entram na etapa 4 da Fase 1.
+# O access transformer fica em META-INF/accesstransformer.cfg, onde o NeoForge o procura sozinho.
+
+# Dependências obrigatórias: NeoForge e Minecraft, nos dois lados (cliente e servidor).
+# Observação: "cliente e servidor obrigatórios" (decisão do DESIGN.md) NÃO é garantido aqui:
+# este arquivo só diz do que o mod precisa. Quem impede um cliente sem o mod de entrar
+# é o canal de rede obrigatório registrado no código (etapa 4).
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"

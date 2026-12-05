@@ -1,13 +1,18 @@
+// settings.gradle: configuração do Gradle que roda ANTES do build.gradle.
+// Diz onde o Gradle procura os plugins e qual é o nome do projeto.
+// Veio do MDK oficial do NeoForge 26.1.2 (https://github.com/NeoForgeMDKs/MDK-26.1.2-ModDevGradle).
+
 pluginManagement {
-	repositories {
-		maven {
-			name = 'Fabric'
-			url = 'https://maven.fabricmc.net/'
-		}
-		mavenCentral()
-		gradlePluginPortal()
-	}
+    repositories {
+        // Portal oficial de plugins do Gradle: é de lá que vem o ModDevGradle.
+        gradlePluginPortal()
+    }
 }
 
-// Should match your modid
+plugins {
+    // Permite ao Gradle baixar sozinho um Java 25 (exigido pela 26.1.2) se não achar um instalado.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+// Nome do projeto: aparece na IDE e nos logs do Gradle.
 rootProject.name = 'i-still-here'

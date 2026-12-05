@@ -1,82 +1,127 @@
+// build.gradle: a "receita" de build do mod.
+// Veio do MDK oficial do NeoForge 26.1.2 (https://github.com/NeoForgeMDKs/MDK-26.1.2-ModDevGradle)
+// e foi enxugado: só ficou o que o I Still Here usa.
+//
+// Conceitos:
+// - ModDevGradle: plugin do NeoForge que baixa o Minecraft, aplica os patches do NeoForge,
+//   gera os fontes do jogo para a IDE e cria as tarefas runClient/runServer.
+// - As versões ficam no gradle.properties (minecraft_version, neo_version, mod_id...).
+
 plugins {
-	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
-	id 'maven-publish'
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+    id 'idea'
 }
 
-repositories {
-	// Add repositories to retrieve artifacts from in here.
-	// You should only use this when depending on other mods because
-	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
-	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
-	// for more information about repositories.
+tasks.named('wrapper', Wrapper).configure {
+    // Tipo de download do Gradle usado pelo gradlew (BIN = só o necessário para rodar).
+    distributionType = Wrapper.DistributionType.BIN
 }
 
-loom {
-	splitEnvironmentSourceSets()
+version = mod_version
+group = mod_group_id
 
-	mods {
-		"i_still_here" {
-			sourceSet sourceSets.main
-			sourceSet sourceSets.client
-		}
-	}
+base {
+    // Nome do .jar final: build/libs/i_still_here-<versão>.jar
+    archivesName = mod_id
 }
 
-dependencies {
-	// To change the versions see the gradle.properties file
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings loom.officialMojangMappings()
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+// A Mojang distribui a 26.1.2 com Java 25; o mod é compilado para Java 25.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
-	// Fabric API. This is technically optional, but you probably want it anyway.
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+neoForge {
+    // Versão do NeoForge (gradle.properties).
+    version = project.neo_version
+
+    // O access transformer (META-INF/accesstransformer.cfg) é encontrado sozinho pelo ModDevGradle.
+    // Ver o comentário dentro daquele arquivo.
+
+    // Configurações de execução. Cada uma vira uma tarefa "run<Nome>" (ex.: runClientAlice).
+    // Pastas:
+    //   run/          servidor de teste (mundo, EULA, server.properties)
+    //   run/client/   cliente comum (runClient)
+    //   run/alice/    e run/bob/: clientes de teste automático
+    // Separar as pastas evita que dois clientes abertos ao mesmo tempo briguem pelos mesmos arquivos.
+    runs {
+        client {
+            client()
+            gameDirectory = project.file('run/client')
+        }
+
+        // Clientes de teste: entram sozinhos no servidor local com um nome fixo.
+        // --username define o nome (o servidor está com online-mode=false);
+        // --quickPlayMultiplayer conecta direto no servidor, sem passar pelo menu.
+        // Derrubar o processo do cliente simula o logout do jogador.
+        clientAlice {
+            client()
+            gameDirectory = project.file('run/alice')
+            programArguments.addAll '--username', 'Alice', '--quickPlayMultiplayer', 'localhost'
+        }
+
+        clientBob {
+            client()
+            gameDirectory = project.file('run/bob')
+            programArguments.addAll '--username', 'Bob', '--quickPlayMultiplayer', 'localhost'
+        }
+
+        server {
+            server()
+            // Sem a janela gráfica do servidor: os comandos entram pelo console.
+            programArgument '--nogui'
+        }
+
+        // Vale para todas as execuções acima.
+        configureEach {
+            // INFO deixa o log legível para os testes (o MDK sugere DEBUG, que gera muito texto).
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        // Liga o mod ao código-fonte principal (src/main).
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
 }
 
-processResources {
-	def version = project.version
-	inputs.property "version", version
-
-	filesMatching("fabric.mod.json") {
-		expand "version": version
-	}
+// Liga o teclado (stdin) do terminal ao console do servidor de teste.
+// Sem isto, o ModDevGradle não repassa o que se digita: comandos como "stop" não chegam ao servidor.
+// Também é o que permite o teste automático: tail -f run/console-in.txt | ./gradlew runServer
+tasks.named('runServer', JavaExec).configure {
+    standardInput = System.in
 }
+
+// Preenche os ${...} do neoforge.mods.toml com os valores do gradle.properties.
+// O modelo fica em src/main/templates; o resultado vai para build/generated/sources/modMetadata.
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+// O resultado entra no mod como recurso, tanto pelo Gradle quanto pela IDE.
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+    // Os comentários do código estão em português (com acentos): compilar em UTF-8.
+    options.encoding = 'UTF-8'
 }
 
-java {
-	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-	// if it is present.
-	// If you remove this line, sources will not be generated.
-	withSourcesJar()
-
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
-}
-
-jar {
-	def projectName = project.name
-	inputs.property "projectName", projectName
-
-	from("LICENSE") {
-		rename { "${it}_$projectName"}
-	}
-}
-
-// configure the maven publication
-publishing {
-	publications {
-		create("mavenJava", MavenPublication) {
-			from components.java
-		}
-	}
-
-	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
-	repositories {
-		// Add repositories to publish to here.
-		// Notice: This block does NOT have the same function as the block in the top level.
-		// The repositories here will be used for publishing your artifact, not for
-		// retrieving dependencies.
-	}
+// Faz a IDE (IntelliJ) baixar os fontes e a documentação das bibliotecas.
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
 }
