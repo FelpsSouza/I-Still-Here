@@ -1,0 +1,56 @@
+/*
+ * JnpcBehavior.java: o "contrato" de um comportamento do JNPC (patrulhar, seguir, voltar para casa).
+ *
+ * INTERFACE: em Java, uma interface lista métodos que uma classe promete ter. O cérebro (JnpcBrain)
+ * só conhece esta interface; cada comportamento a implementa do seu jeito. Assim o cérebro não
+ * precisa saber os detalhes de cada tarefa.
+ *
+ * CONEXÕES: implementada por PatrolBehavior (e, nas próximas etapas, pelos outros comportamentos);
+ * chamada pelo JnpcBrain a cada tick.
+ */
+package dev.istillhere.ai;
+
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+
+/**
+ * Um comportamento ativo do JNPC.
+ */
+public interface JnpcBehavior {
+
+	/**
+	 * Roda a cada tick, ANTES do navegador e da física: decide o que fazer neste tick (pedir um
+	 * caminho, parar, trocar de tarefa pelo cérebro...).
+	 *
+	 * @param brain o cérebro do JNPC (dá acesso ao JNPC, ao navegador e à base)
+	 */
+	void tick(JnpcBrain brain);
+
+	/**
+	 * Texto curto para o /istillhere list (ex.: "patrulhando (raio 16, pacífico)").
+	 *
+	 * @return a descrição em português
+	 */
+	String describe();
+
+	/**
+	 * Avisado quando QUALQUER jogador real troca de dimensão (portal, comando). Usado pelo "seguir".
+	 * Por padrão não faz nada.
+	 *
+	 * @param brain       o cérebro deste JNPC
+	 * @param player      quem trocou de dimensão
+	 * @param origin      de onde saiu
+	 * @param destination para onde foi
+	 */
+	default void onPlayerChangedDimension(JnpcBrain brain, ServerPlayer player, ResourceKey<Level> origin, ResourceKey<Level> destination) {
+	}
+
+	/**
+	 * Avisado quando o PRÓPRIO JNPC troca de dimensão (atravessou um portal). Por padrão não faz nada.
+	 *
+	 * @param brain o cérebro deste JNPC
+	 */
+	default void onSelfChangedDimension(JnpcBrain brain) {
+	}
+}

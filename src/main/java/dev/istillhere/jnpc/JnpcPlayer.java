@@ -15,16 +15,19 @@
  *  - JnpcConnection é a "conexão de mentira" ligada a ele.
  *  - Os mixins usam "instanceof JnpcPlayer" para saber se um jogador é um JNPC.
  *  - JnpcNavigator (as "pernas") e JnpcFoodData (fome congelada) pertencem a cada JnpcPlayer.
+ *  - JnpcBrain (o "cérebro", com as tarefas do livro) é ligado pelo JnpcManager depois do nascimento.
  */
 package dev.istillhere.jnpc;
 
 import com.mojang.authlib.GameProfile;
+import dev.istillhere.ai.JnpcBrain;
 import dev.istillhere.ai.JnpcNavigator;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Jogador falso que representa um jogador deslogado.
@@ -48,6 +51,9 @@ public class JnpcPlayer extends ServerPlayer {
 
 	/** As "pernas" do JNPC: calcula caminhos e aperta as teclas de andar. */
 	private final JnpcNavigator navigator;
+
+	/** O cérebro (tarefas do livro), ou {@code null} enquanto não foi ligado pelo JnpcManager. */
+	private @Nullable JnpcBrain brain;
 
 	/**
 	 * {@code true} depois que o JNPC parou de andar, até ele tocar o chão. Sem isso, um JNPC que
@@ -83,12 +89,30 @@ public class JnpcPlayer extends ServerPlayer {
 	}
 
 	/**
+	 * Liga o cérebro ao JNPC. Chamado pelo JnpcManager, uma vez, logo depois de o JNPC entrar no mundo.
+	 *
+	 * @param brain o cérebro com as tarefas do livro
+	 */
+	public void setBrain(JnpcBrain brain) {
+		this.brain = brain;
+	}
+
+	/**
+	 * O cérebro do JNPC.
+	 *
+	 * @return o cérebro, ou {@code null} se ainda não foi ligado
+	 */
+	public @Nullable JnpcBrain brain() {
+		return this.brain;
+	}
+
+	/**
 	 * Diz se o JNPC precisa rodar a física neste tick.
 	 *
-	 * @return {@code true} se está andando ou terminando de cair depois de parar
+	 * @return {@code true} se tem uma tarefa em execução, está andando ou está terminando de cair
 	 */
 	protected boolean isAwake() {
-		return this.navigator.isMoving() || this.settling;
+		return (this.brain != null && this.brain.isActive()) || this.navigator.isMoving() || this.settling;
 	}
 
 	/**
@@ -98,6 +122,7 @@ public class JnpcPlayer extends ServerPlayer {
 	 * <ol>
 	 *   <li>{@code super.tick()}: a "manutenção" normal do ServerPlayer (tela aberta, conquistas...);</li>
 	 *   <li>se acordado: atualiza o rastreio de chunks de vez em quando;</li>
+	 *   <li>o cérebro decide o que fazer (pode pedir um caminho novo ao navegador);</li>
 	 *   <li>o navegador escolhe as teclas deste tick (ANTES da física, que as usa);</li>
 	 *   <li>{@code doTick()}: física, efeitos e fome, como um jogador com cliente.</li>
 	 * </ol>
@@ -118,6 +143,12 @@ public class JnpcPlayer extends ServerPlayer {
 		}
 		if (this.tickCount % CHUNK_UPDATE_INTERVAL_TICKS == 0) {
 			this.level().getChunkSource().move(this);
+		}
+		if (this.brain != null) {
+			this.brain.tick();
+			if (this.isRemoved()) {
+				return; // o cérebro pode tirar o JNPC do mundo (ex.: viagem para casa)
+			}
 		}
 		this.navigator.tick();
 		this.doTick();

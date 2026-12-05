@@ -1,0 +1,133 @@
+/*
+ * PatrolBehavior.java: a tarefa "patrulhar [raio] [pacifico ou ativo]".
+ *
+ * O JNPC escolhe pontos aleatórios dentro de um círculo em volta da base, anda até cada um, para um
+ * pouco e escolhe outro. Se estiver fora do círculo (acabou de nascer longe, foi empurrado), primeiro
+ * volta para dentro. Se estiver muito longe da base (ou noutra dimensão), pede ao cérebro a volta
+ * para casa.
+ *
+ * MODOS (DESIGN.md, "Seguir, patrulha e pillagers"):
+ *  - pacífico: só ataca para se defender;
+ *  - ativo: também ataca mobs hostis dentro do raio.
+ * O combate entra numa etapa seguinte desta fase; por enquanto os dois modos só andam.
+ * TODO(fase3): colher, replantar e caçar (patrulha ativa), com a ordem de prioridade do DESIGN.md.
+ *
+ * CONEXÕES: criado pelo JnpcBrain a partir de uma tarefa JnpcTask.Patrol; usa o JnpcNavigator.
+ */
+package dev.istillhere.ai;
+
+import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.task.JnpcTask;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+
+/**
+ * Comportamento de patrulha em volta da base.
+ */
+public class PatrolBehavior implements JnpcBehavior {
+
+	/** Pausa mínima (ticks) em cada ponto. 40 ticks = 2 s. */
+	private static final int MIN_PAUSE_TICKS = 40;
+
+	/** Pausa máxima (ticks) em cada ponto. 120 ticks = 6 s. */
+	private static final int MAX_PAUSE_TICKS = 120;
+
+	/**
+	 * Folga (blocos) além do raio antes de o JNPC "voltar para dentro". Sem folga, o arredondamento
+	 * da posição faria o JNPC voltar à toa ao chegar num ponto da borda.
+	 */
+	private static final int RADIUS_TOLERANCE = 3;
+
+	/** A que distância (blocos) de um ponto ele já conta como "chegou". */
+	private static final int POINT_ACCURACY = 1;
+
+	/** Quantos pontos sortear antes de desistir neste tick (ponto dentro de água funda, de parede...). */
+	private static final int POINT_ATTEMPTS = 5;
+
+	/** A tarefa do livro (raio e modo). */
+	private final JnpcTask.Patrol task;
+
+	/** Ticks de pausa que faltam no ponto atual. */
+	private int pauseTicks;
+
+	/** {@code true} enquanto está voltando para dentro do círculo. */
+	private boolean returningInside;
+
+	/**
+	 * Cria a patrulha.
+	 *
+	 * @param task a linha do livro (raio já limitado ao máximo da config)
+	 */
+	public PatrolBehavior(JnpcTask.Patrol task) {
+		this.task = task;
+	}
+
+	/**
+	 * O modo que vale agora (o do livro, ou o padrão da config).
+	 *
+	 * @return pacífico ou ativo
+	 */
+	public IStillHereConfig.PatrolMode mode() {
+		return this.task.effectiveMode();
+	}
+
+	@Override
+	public void tick(JnpcBrain brain) {
+		HomePoint home = brain.home();
+		double distance = home.horizontalDistanceTo(brain.jnpc());
+		if (distance > IStillHereConfig.PATROL_HOME_WALK_DISTANCE.get()) {
+			// Longe demais (ou noutra dimensão): volta para casa e depois retoma esta mesma tarefa.
+			brain.goHome(brain.taskIndex());
+			return;
+		}
+
+		JnpcNavigator navigator = brain.navigator();
+		int radius = this.task.radius();
+		if (distance > radius + RADIUS_TOLERANCE) {
+			if (!this.returningInside || !navigator.isMoving()) {
+				this.returningInside = navigator.moveTo(home.blockPos(), POINT_ACCURACY, false);
+			}
+			return;
+		}
+		this.returningInside = false;
+
+		if (navigator.isMoving()) {
+			return; // ainda indo ao ponto atual
+		}
+		if (this.pauseTicks > 0) {
+			this.pauseTicks--;
+			return;
+		}
+		RandomSource random = brain.jnpc().getRandom();
+		this.pauseTicks = Mth.nextInt(random, MIN_PAUSE_TICKS, MAX_PAUSE_TICKS);
+		for (int attempt = 0; attempt < POINT_ATTEMPTS; attempt++) {
+			if (navigator.moveTo(this.randomPoint(home, random, radius), POINT_ACCURACY, false)) {
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Sorteia um ponto dentro do círculo da patrulha.
+	 *
+	 * <p>A raiz quadrada no sorteio da distância espalha os pontos por igual na área do círculo; sem
+	 * ela, a maioria cairia perto do centro.
+	 *
+	 * @param home   a base (centro)
+	 * @param random o sorteador do JNPC
+	 * @param radius o raio
+	 * @return o bloco sorteado (mesma altura da base; o caminho acha o chão)
+	 */
+	private BlockPos randomPoint(HomePoint home, RandomSource random, int radius) {
+		double distance = Math.sqrt(random.nextDouble()) * radius;
+		double angle = random.nextDouble() * Math.PI * 2.0;
+		BlockPos center = home.blockPos();
+		return center.offset((int) Math.round(Math.cos(angle) * distance), 0, (int) Math.round(Math.sin(angle) * distance));
+	}
+
+	@Override
+	public String describe() {
+		return "patrulhando (raio " + this.task.radius() + ", " + JnpcTask.Patrol.modeName(this.mode()) + ")";
+	}
+}

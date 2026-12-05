@@ -160,8 +160,9 @@ public final class IStillHereCommand {
 		for (JnpcRecord record : records) {
 			ServerPlayer player = server.getPlayerList().getPlayer(record.uuid());
 			long minutes = (now - record.createdAtMillis()) / 60_000L;
-			String where = player instanceof JnpcPlayer
-					? player.blockPosition().toShortString() + " em " + player.level().dimension().identifier()
+			String where = player instanceof JnpcPlayer jnpc
+					? jnpc.blockPosition().toShortString() + " em " + jnpc.level().dimension().identifier()
+							+ ", " + (jnpc.brain() != null ? jnpc.brain().describe() : "parado")
 					// Ficha sem JNPC no mundo: não deveria acontecer; use /istillhere clear para limpar.
 					: "registrado, mas fora do mundo";
 			String line = "- " + record.name() + " (" + record.uuid() + "): " + where + ", há " + minutes + " min";

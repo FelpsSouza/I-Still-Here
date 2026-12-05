@@ -28,8 +28,10 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  * @param modelCustomisation camadas da skin ligadas (chapéu, jaqueta, mangas...), copiadas do cliente do jogador
  * @param mainHand mão principal do jogador (direita ou esquerda)
  * @param createdAtMillis quando o JNPC foi criado (relógio do computador, em milissegundos); usado no /istillhere list
+ * @param taskIndex número (a partir de 0) da linha do livro que o JNPC está fazendo; sobrevive a reinícios
  */
-public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis) {
+public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
+		int taskIndex) {
 
 	/**
 	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor, como um cliente pediria.
@@ -49,7 +51,10 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			ExtraCodecs.STORED_GAME_PROFILE.forGetter(JnpcRecord::profile),
 			Codec.INT.fieldOf("model_customisation").forGetter(JnpcRecord::modelCustomisation),
 			HumanoidArm.CODEC.fieldOf("main_hand").forGetter(JnpcRecord::mainHand),
-			Codec.LONG.fieldOf("created_at").forGetter(JnpcRecord::createdAtMillis)
+			Codec.LONG.fieldOf("created_at").forGetter(JnpcRecord::createdAtMillis),
+			// optionalFieldOf: campo novo da Fase 2. Fichas salvas na Fase 1 não o têm; nesse caso vale
+			// 0 (primeira tarefa) e o mundo antigo continua abrindo sem erro.
+			Codec.INT.optionalFieldOf("task_index", 0).forGetter(JnpcRecord::taskIndex)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -61,7 +66,17 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
-		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis());
+		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0);
+	}
+
+	/**
+	 * Cópia da ficha com outra tarefa atual (records não mudam: "mudar" é criar uma cópia).
+	 *
+	 * @param index número da linha do livro (a partir de 0)
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withTaskIndex(int index) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index);
 	}
 
 	/** @return UUID do jogador dono do JNPC (o JNPC usa o mesmo UUID) */

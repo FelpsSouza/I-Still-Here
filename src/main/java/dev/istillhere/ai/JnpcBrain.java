@@ -1,0 +1,262 @@
+/*
+ * JnpcBrain.java: o "cérebro" do JNPC. Guarda as tarefas lidas do livro, escolhe qual fazer e roda o
+ * comportamento da tarefa atual a cada tick.
+ *
+ * REGRAS DE ESCOLHA (DESIGN.md, "Prioridade entre tarefas"):
+ *  - a ordem das linhas do livro é a prioridade;
+ *  - tarefa que não pode começar agora passa para a próxima linha;
+ *  - tarefa abandonada não é tentada de novo até o dono relogar (o índice só anda para a frente);
+ *  - sem tarefa sobrando, o JNPC fica parado (congelado, como na Fase 1).
+ *
+ * O número da linha atual é gravado na ficha do JNPC (JnpcRecord.taskIndex), para um reinício do
+ * servidor retomar a mesma tarefa.
+ *
+ * CONEXÕES: criado pelo JnpcManager quando o JNPC nasce; o JnpcPlayer chama tick(); os
+ * comportamentos (pacote ai) usam os métodos de acesso e pedem trocas de tarefa.
+ */
+package dev.istillhere.ai;
+
+import dev.istillhere.IStillHere;
+import dev.istillhere.jnpc.JnpcManager;
+import dev.istillhere.jnpc.JnpcPlayer;
+import dev.istillhere.task.JnpcTask;
+import java.util.List;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Cérebro do JNPC: tarefas, comportamento atual e base.
+ */
+public class JnpcBrain {
+
+	/** O JNPC que este cérebro controla. */
+	private final JnpcPlayer jnpc;
+
+	/** As tarefas do livro, na ordem (cópia que não muda). */
+	private final List<JnpcTask> tasks;
+
+	/** Número (a partir de 0) da tarefa atual; igual a tasks.size() quando não sobrou nenhuma. */
+	private int taskIndex;
+
+	/** Comportamento em execução, ou {@code null} se o JNPC está parado. */
+	private @Nullable JnpcBehavior behavior;
+
+	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
+	private @Nullable HomePoint home;
+
+	/**
+	 * Cria o cérebro. Não começa nenhuma tarefa: o JnpcManager chama {@link #resumeAt} logo depois.
+	 *
+	 * @param jnpc  o JNPC
+	 * @param tasks as tarefas lidas do livro
+	 */
+	public JnpcBrain(JnpcPlayer jnpc, List<JnpcTask> tasks) {
+		this.jnpc = jnpc;
+		this.tasks = List.copyOf(tasks);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Acesso para os comportamentos
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * O JNPC controlado.
+	 *
+	 * @return o JNPC
+	 */
+	public JnpcPlayer jnpc() {
+		return this.jnpc;
+	}
+
+	/**
+	 * As "pernas" do JNPC.
+	 *
+	 * @return o navegador
+	 */
+	public JnpcNavigator navigator() {
+		return this.jnpc.navigator();
+	}
+
+	/**
+	 * A base do JNPC (calculada na primeira chamada depois de cada troca de tarefa).
+	 *
+	 * @return a base
+	 */
+	public HomePoint home() {
+		if (this.home == null) {
+			this.home = HomePoint.of(this.jnpc);
+		}
+		return this.home;
+	}
+
+	/**
+	 * Número da tarefa atual.
+	 *
+	 * @return índice a partir de 0
+	 */
+	public int taskIndex() {
+		return this.taskIndex;
+	}
+
+	/**
+	 * O comportamento atual (para quem precisa saber o que o JNPC está fazendo, como o combate).
+	 *
+	 * @return o comportamento, ou {@code null} se parado
+	 */
+	public @Nullable JnpcBehavior behavior() {
+		return this.behavior;
+	}
+
+	/**
+	 * O JNPC "fala" com um jogador, no formato de chat normal: {@code <Alice> texto}.
+	 * Só aquele jogador vê a mensagem.
+	 *
+	 * @param player quem recebe
+	 * @param text   o texto
+	 */
+	public void sayTo(ServerPlayer player, String text) {
+		player.sendSystemMessage(Component.literal("<" + this.jnpc.getPlainTextName() + "> " + text));
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Escolha de tarefas
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Começa (ou retoma) a partir de uma linha do livro: usa a primeira tarefa, a partir dela, que
+	 * puder começar agora. Sem nenhuma, o JNPC fica parado.
+	 *
+	 * @param index número da linha onde começar a procurar
+	 */
+	public void resumeAt(int index) {
+		this.navigator().stop();
+		this.home = null; // recalcula a base: o jogador pode ter mudado a cama de lugar
+		for (int i = Math.max(0, index); i < this.tasks.size(); i++) {
+			JnpcBehavior candidate = this.createBehavior(this.tasks.get(i));
+			if (candidate != null) {
+				this.setTaskIndex(i);
+				this.behavior = candidate;
+				IStillHere.LOGGER.info("JNPC of {} started task \"{}\"", this.jnpc.getPlainTextName(), this.tasks.get(i).describe());
+				return;
+			}
+			IStillHere.LOGGER.info("JNPC of {} skipped task \"{}\" (cannot start now)", this.jnpc.getPlainTextName(), this.tasks.get(i).describe());
+		}
+		this.setTaskIndex(this.tasks.size());
+		this.behavior = null;
+		IStillHere.LOGGER.info("JNPC of {} has no task left; standing still", this.jnpc.getPlainTextName());
+	}
+
+	/**
+	 * Volta para a base e, ao chegar, retoma o livro a partir de uma linha.
+	 *
+	 * <p>Por enquanto só anda até a base quando ela está na mesma dimensão.
+	 * TODO(fase2): na etapa do "seguir", trocar pela volta para casa completa (sumir longe dos
+	 * jogadores e "viajar" pela simulação preguiçosa).
+	 *
+	 * @param resumeIndex linha do livro a retomar ao chegar
+	 */
+	public void goHome(int resumeIndex) {
+		this.navigator().stop();
+		this.home = null;
+		this.setTaskIndex(resumeIndex);
+		HomePoint base = this.home();
+		if (base.level() == this.jnpc.level()) {
+			this.navigator().moveTo(base.blockPos(), 1, false);
+		}
+		this.behavior = null;
+	}
+
+	/**
+	 * Monta o comportamento de uma tarefa, ou devolve {@code null} se ela não pode começar agora.
+	 *
+	 * @param task a tarefa
+	 * @return o comportamento, ou {@code null}
+	 */
+	private @Nullable JnpcBehavior createBehavior(JnpcTask task) {
+		// "switch" com "pattern matching": cada "case" já dá a tarefa com o tipo certo.
+		return switch (task) {
+			case JnpcTask.Patrol patrol -> new PatrolBehavior(patrol);
+			// TODO(fase2): etapa do "seguir".
+			case JnpcTask.Follow follow -> null;
+		};
+	}
+
+	/**
+	 * Troca a tarefa atual e grava o número na ficha (para reinícios).
+	 *
+	 * @param index número da linha
+	 */
+	private void setTaskIndex(int index) {
+		if (this.taskIndex != index) {
+			this.taskIndex = index;
+			JnpcManager.saveTaskIndex(this.jnpc, index);
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Chamados pelo JnpcPlayer e pelo JnpcManager
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Diz se o cérebro tem algo a fazer (e o JNPC precisa rodar a física).
+	 *
+	 * @return {@code true} se há um comportamento em execução
+	 */
+	public boolean isActive() {
+		return this.behavior != null;
+	}
+
+	/**
+	 * Roda o comportamento atual. Chamado pelo JnpcPlayer a cada tick, antes do navegador e da física.
+	 */
+	public void tick() {
+		if (this.behavior != null) {
+			this.behavior.tick(this);
+		}
+	}
+
+	/**
+	 * Repassa ao comportamento o aviso "um jogador real trocou de dimensão".
+	 *
+	 * @param player      quem trocou
+	 * @param origin      dimensão de origem
+	 * @param destination dimensão de destino
+	 */
+	public void onPlayerChangedDimension(ServerPlayer player, ResourceKey<Level> origin, ResourceKey<Level> destination) {
+		if (this.behavior != null) {
+			this.behavior.onPlayerChangedDimension(this, player, origin, destination);
+		}
+	}
+
+	/**
+	 * O próprio JNPC trocou de dimensão: o caminho e a base antigos não valem mais.
+	 */
+	public void onSelfChangedDimension() {
+		this.navigator().stop();
+		this.home = null;
+		if (this.behavior != null) {
+			this.behavior.onSelfChangedDimension(this);
+		}
+	}
+
+	/**
+	 * Texto para o /istillhere list.
+	 *
+	 * @return o que o JNPC está fazendo
+	 */
+	public String describe() {
+		return this.behavior != null ? this.behavior.describe() : "parado";
+	}
+
+	/**
+	 * Define a tarefa atual sem gravar (usado ao criar o JNPC, com o valor que já veio da ficha).
+	 *
+	 * @param index número da linha
+	 */
+	public void initTaskIndex(int index) {
+		this.taskIndex = index;
+	}
+}

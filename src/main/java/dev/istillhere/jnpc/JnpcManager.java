@@ -19,8 +19,11 @@ package dev.istillhere.jnpc;
 
 import com.mojang.authlib.GameProfile;
 import dev.istillhere.IStillHere;
+import dev.istillhere.ai.JnpcBrain;
+import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
+import dev.istillhere.task.JnpcTask;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -329,10 +332,33 @@ public final class JnpcManager {
 			jnpc.loadAndSpawnEnderPearls(input);
 			jnpc.loadAndSpawnParentVehicle(input);
 
+			// Cérebro: as tarefas vêm do livro To Do List que está no inventário (o do dono no logout).
+			// Retoma a linha gravada na ficha (0 num JNPC novo; outra depois de um reinício).
+			List<JnpcTask> tasks = ToDoListBook.readTasks(jnpc);
+			JnpcBrain brain = new JnpcBrain(jnpc, tasks);
+			brain.initTaskIndex(record.taskIndex());
+			jnpc.setBrain(brain);
+			if (!tasks.isEmpty()) {
+				brain.resumeAt(record.taskIndex());
+			}
+
 			IStillHere.LOGGER.info("JNPC created for {} at {} in {}",
 					record.name(), jnpc.blockPosition().toShortString(), level.dimension().identifier());
 			return true;
 		}
+	}
+
+	/**
+	 * Grava na ficha a tarefa atual do JNPC. Chamado pelo cérebro a cada troca de tarefa, para um
+	 * reinício do servidor retomar a mesma linha do livro.
+	 *
+	 * @param jnpc  o JNPC
+	 * @param index número da linha do livro (a partir de 0)
+	 */
+	public static void saveTaskIndex(JnpcPlayer jnpc, int index) {
+		MinecraftServer server = jnpc.level().getServer();
+		JnpcSavedData data = JnpcSavedData.get(server);
+		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withTaskIndex(index)));
 	}
 
 	/**
