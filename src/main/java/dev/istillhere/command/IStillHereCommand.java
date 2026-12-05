@@ -8,6 +8,8 @@
  *   /istillhere debug hunger <jogador> <0-20>  -> muda a fome do JNPC (testar comer e "sem comida")
  *   /istillhere debug speed <jogador> <fator>  -> multiplica o gasto de fome e os tempos do "sem comida"
  *   /istillhere debug starve <jogador>         -> o JNPC entra no "sem comida" agora
+ *   /istillhere debug break <jogador> <x y z>  -> o JNPC quebra um bloco ao alcance (testa ferramenta,
+ *                                                 proteção e captura dos drops; resultado no log)
  *   /istillhere debug bag <jogador>            -> mostra a bolsa de expedição e o XP guardado
  *   /istillhere debug overflow <jogador>       -> enche a bolsa de um JNPC com itens de teste; num
  *                                                 jogador real, cria um baú de sobra perto dele
@@ -40,6 +42,7 @@ import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -94,6 +97,10 @@ public final class IStillHereCommand {
 						.then(Commands.literal("starve")
 								.then(jnpcArgument()
 										.executes(IStillHereCommand::debugStarve)))
+						.then(Commands.literal("break")
+								.then(jnpcArgument()
+										.then(Commands.argument("pos", BlockPosArgument.blockPos())
+												.executes(IStillHereCommand::debugBreak))))
 						.then(Commands.literal("bag")
 								.then(anyPlayerArgument()
 										.executes(IStillHereCommand::debugBag)))
@@ -141,6 +148,32 @@ public final class IStillHereCommand {
 			context.getSource().sendFailure(Component.literal("Nenhum jogador ou JNPC no mundo com o nome " + name + "."));
 		}
 		return player;
+	}
+
+	/**
+	 * /istillhere debug break &lt;jogador&gt; &lt;x y z&gt;: o JNPC para e quebra o bloco, pelo caminho
+	 * normal do jogador, com a ferramenta que ele escolher. Os drops vão para a bolsa. O fim (DONE
+	 * ou FAILED com o motivo) aparece no log do servidor.
+	 *
+	 * @param context o contexto do comando
+	 * @return 1 se começou, 0 se não
+	 * @throws com.mojang.brigadier.exceptions.CommandSyntaxException se o bloco não está carregado
+	 */
+	private static int debugBreak(CommandContext<CommandSourceStack> context) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+		JnpcBrain brain = findBrain(context);
+		if (brain == null) {
+			return 0;
+		}
+		net.minecraft.core.BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, brain.jnpc().level(), "pos");
+		String block = brain.jnpc().level().getBlockState(pos).getBlock().getName().getString();
+		if (!brain.debugBreak(pos)) {
+			context.getSource().sendFailure(Component.literal("Não dá para quebrar " + block + " em " + pos.toShortString()
+					+ ": " + brain.breaker().problem() + "."));
+			return 0;
+		}
+		context.getSource().sendSuccess(() -> Component.literal("JNPC de " + brain.jnpc().getPlainTextName() + " quebrando "
+				+ block + " em " + pos.toShortString() + " (resultado no log)."), true);
+		return 1;
 	}
 
 	/**

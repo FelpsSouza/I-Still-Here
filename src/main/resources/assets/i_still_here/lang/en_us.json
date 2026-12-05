@@ -1,4 +1,5 @@
 {
   "tag.item.i_still_here.animal_meat": "Animal Meat",
-  "tag.item.i_still_here.jnpc_inedible": "Food JNPCs Never Eat"
+  "tag.item.i_still_here.jnpc_inedible": "Food JNPCs Never Eat",
+  "tag.block.i_still_here.jnpc_hand_breakable": "Blocks JNPCs Break by Hand"
 }

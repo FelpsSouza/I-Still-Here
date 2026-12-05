@@ -33,6 +33,7 @@ import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -65,6 +66,15 @@ public class JnpcBrain {
 	/** A fome do JNPC: custo das tarefas, comer e "sem comida" (Fase 3). */
 	private final JnpcHunger hunger;
 
+	/** As "mãos": quebram blocos pelo caminho normal do jogador (Fase 3). */
+	private final BlockBreaker breaker;
+
+	/**
+	 * {@code true} enquanto o JNPC quebra um bloco pedido pelo comando de teste
+	 * (/istillhere debug break). Nesse tempo a tarefa do livro fica pausada e ele não anda.
+	 */
+	private boolean debugBreaking;
+
 	/**
 	 * @param jnpc  o JNPC
 	 * @param tasks as tarefas lidas do livro
@@ -74,6 +84,7 @@ public class JnpcBrain {
 		this.tasks = List.copyOf(tasks);
 		this.navigator = new JnpcNavigator(jnpc);
 		this.hunger = new JnpcHunger(jnpc);
+		this.breaker = new BlockBreaker(jnpc);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -101,6 +112,11 @@ public class JnpcBrain {
 	/** @return a fome do JNPC */
 	public JnpcHunger hunger() {
 		return this.hunger;
+	}
+
+	/** @return as "mãos" do JNPC */
+	public BlockBreaker breaker() {
+		return this.breaker;
 	}
 
 	/** @return a configuração do servidor */
@@ -276,10 +292,45 @@ public class JnpcBrain {
 	public void tick() {
 		// A fome vem primeiro: se a comida acabar neste tick, o comportamento já é o de "sem comida".
 		this.hunger.tick(this);
+		if (this.debugBreaking) {
+			this.tickDebugBreak();
+			return;
+		}
 		if (this.behavior != null) {
 			this.behavior.tick(this);
 		}
 		this.navigator.tick();
+		this.breaker.tick();
+	}
+
+	/**
+	 * Comando de teste: o JNPC para onde está e quebra um bloco ao alcance. A tarefa do livro
+	 * fica pausada até a quebra terminar (o resultado vai para o log).
+	 *
+	 * @param pos o bloco
+	 * @return {@code true} se começou; {@code false} se não dá (motivo em breaker().problem())
+	 */
+	public boolean debugBreak(BlockPos pos) {
+		this.navigator.stop();
+		if (!this.breaker.start(pos)) {
+			return false;
+		}
+		this.debugBreaking = true;
+		this.tickDebugBreak();
+		return true;
+	}
+
+	/** Um tick da quebra de teste; ao terminar, escreve o resultado no log e volta à tarefa. */
+	private void tickDebugBreak() {
+		this.breaker.tick();
+		this.navigator.tick();
+		if (this.breaker.isBusy()) {
+			return;
+		}
+		this.debugBreaking = false;
+		IStillHere.LOGGER.info("JNPC of {} debug break at {}: {}{}", this.jnpc.getPlainTextName(),
+				this.breaker.target() != null ? this.breaker.target().toShortString() : "?",
+				this.breaker.outcome(), this.breaker.problem().isEmpty() ? "" : " (" + this.breaker.problem() + ")");
 	}
 
 	/**
