@@ -10,10 +10,14 @@
  *   /istillhere debug starve <jogador>         -> o JNPC entra no "sem comida" agora
  *   /istillhere debug break <jogador> <x y z>  -> o JNPC quebra um bloco ao alcance (testa ferramenta,
  *                                                 proteção e captura dos drops; resultado no log)
- *   /istillhere debug bag <jogador>            -> mostra a bolsa de expedição e o XP guardado
+ *   /istillhere debug bag <jogador>            -> mostra a bolsa de expedição, o XP guardado e o
+ *                                                 Baú de Expedição do livro
+ *   /istillhere debug bag <jogador> deposit    -> o JNPC leva a bolsa ao Baú de Expedição agora
+ *                                                 e depois volta à tarefa em que estava
+ *   /istillhere debug depositfail <jogador>    -> o próximo depósito do JNPC falha (testa o aviso
+ *                                                 no login do dono)
  *   /istillhere debug overflow <jogador>       -> enche a bolsa de um JNPC com itens de teste; num
  *                                                 jogador real, cria um baú de sobra perto dele
- *   (depositfail e o depósito do "bag" chegam na etapa do Baú de Expedição.) TODO(fase3)
  * Os comandos de teste só funcionam em JNPCs com tarefas (os sem tarefas ficam congelados).
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
@@ -32,6 +36,7 @@ import com.mojang.brigadier.context.CommandContext;
 import dev.istillhere.ai.JnpcBrain;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.bag.OverflowChests;
+import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.jnpc.JnpcManager;
@@ -103,7 +108,12 @@ public final class IStillHereCommand {
 												.executes(IStillHereCommand::debugBreak))))
 						.then(Commands.literal("bag")
 								.then(anyPlayerArgument()
-										.executes(IStillHereCommand::debugBag)))
+										.executes(IStillHereCommand::debugBag)
+										.then(Commands.literal("deposit")
+												.executes(IStillHereCommand::debugDeposit))))
+						.then(Commands.literal("depositfail")
+								.then(jnpcArgument()
+										.executes(IStillHereCommand::debugDepositFail)))
 						.then(Commands.literal("overflow")
 								.then(anyPlayerArgument()
 										.executes(IStillHereCommand::debugOverflow)))));
@@ -194,8 +204,47 @@ public final class IStillHereCommand {
 		for (ItemStack stack : bag.items()) {
 			source.sendSuccess(() -> Component.literal("- " + stack.getCount() + "x " + stack.getHoverName().getString()), false);
 		}
-		// TODO(fase3): etapa 5, depositar a bolsa no Baú de Expedição na hora.
+		String chest = ToDoListBook.findExpeditionChest(player)
+				.map(pos -> pos.pos().toShortString() + " em " + pos.dimension().identifier())
+				.orElse("nenhum escolhido no livro");
+		source.sendSuccess(() -> Component.literal("Baú de Expedição: " + chest), false);
 		return bag.items().size();
+	}
+
+	/**
+	 * /istillhere debug bag &lt;jogador&gt; deposit: o JNPC leva a bolsa ao Baú de Expedição agora e
+	 * depois volta à mesma linha do livro em que estava (com sucesso ou não).
+	 *
+	 * @param context o contexto do comando
+	 * @return 1 se deu certo, 0 se não
+	 */
+	private static int debugDeposit(CommandContext<CommandSourceStack> context) {
+		JnpcBrain brain = findBrain(context);
+		if (brain == null) {
+			return 0;
+		}
+		brain.depositThen(brain.taskIndex(), brain.taskIndex());
+		context.getSource().sendSuccess(() -> Component.literal("JNPC de " + brain.jnpc().getPlainTextName()
+				+ ": " + brain.describe() + " (resultado no log)."), true);
+		return 1;
+	}
+
+	/**
+	 * /istillhere debug depositfail &lt;jogador&gt;: o próximo depósito do JNPC falha de propósito,
+	 * para testar o aviso que o dono recebe no login.
+	 *
+	 * @param context o contexto do comando
+	 * @return 1 se deu certo, 0 se não
+	 */
+	private static int debugDepositFail(CommandContext<CommandSourceStack> context) {
+		JnpcBrain brain = findBrain(context);
+		if (brain == null) {
+			return 0;
+		}
+		brain.debugFailNextDeposit();
+		context.getSource().sendSuccess(() -> Component.literal("O próximo depósito do JNPC de " + brain.jnpc().getPlainTextName()
+				+ " vai falhar."), true);
+		return 1;
 	}
 
 	/**

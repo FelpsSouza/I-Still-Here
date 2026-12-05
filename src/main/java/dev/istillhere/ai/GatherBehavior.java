@@ -18,8 +18,10 @@
  *  - Sem ferramenta adequada para nenhum bloco da tag, a tarefa não começa (tryStart). Se a
  *    ferramenta chegar ao limite de durabilidade no meio, a tarefa acaba e o JNPC passa para a
  *    próxima linha do livro.
- *  - Bolsa cheia: passa para a próxima linha. TODO(fase3): etapa 5, levar ao Baú de Expedição antes.
- *  - Nada mais ao alcance: a tarefa acaba e o JNPC passa para a próxima linha do livro.
+ *  - Bolsa cheia: o JNPC leva a bolsa ao Baú de Expedição e depois continua esta mesma tarefa. Sem
+ *    baú, ou se o depósito falhar (baú cheio, recusado...), passa para a próxima linha do livro.
+ *  - Nada mais ao alcance (ou sem ferramenta): a tarefa acaba; o JNPC leva a bolsa ao Baú de
+ *    Expedição, se houver, e passa para a próxima linha do livro.
  *  - Bloco recusado (área protegida, claim), inalcançável ou que não deu para ver: é anotado e não
  *    é tentado de novo enquanto esta tarefa durar.
  *  - Longe demais da base ou em outra dimensão: viagem para casa (igual à patrulha).
@@ -32,7 +34,7 @@
  * contar como quebrado, então troncos que sumiram sozinhos só saem da lista.
  *
  * CONEXÕES: criado por JnpcBrain (tarefa JnpcTask.Gather); usa BlockBreaker, JnpcNavigator,
- * HomePoint e ExpeditionBag.
+ * HomePoint e ExpeditionBag; pede o depósito com JnpcBrain.depositThen (DepositBehavior).
  */
 package dev.istillhere.ai;
 
@@ -212,9 +214,12 @@ public class GatherBehavior implements JnpcBehavior {
 		if (breaker.outcome() == BlockBreaker.Outcome.DONE) {
 			this.brokenCount++;
 			this.addExposedNeighbors(brain, done);
-			// Bolsa cheia depois deste bloco: não adianta continuar (o resto cairia no chão).
+			// Bolsa cheia depois deste bloco: esvazia no Baú de Expedição e volta a esta mesma tarefa
+			// (linha atual); se não der para guardar, segue para a próxima linha.
 			if (isBagFull(brain)) {
-				this.finish(brain, "a bolsa de expedição encheu");
+				IStillHere.LOGGER.info("JNPC of {}: expedition bag is full during \"{}\" ({} block(s))",
+						brain.jnpc().getPlainTextName(), this.task.describe(), this.brokenCount);
+				brain.depositThen(brain.taskIndex(), brain.taskIndex() + 1);
 			}
 			return;
 		}
@@ -309,7 +314,8 @@ public class GatherBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Encerra a tarefa e passa para a próxima linha do livro.
+	 * Encerra a tarefa: leva a bolsa ao Baú de Expedição (se houver) e passa para a próxima linha
+	 * do livro.
 	 *
 	 * @param brain  o cérebro
 	 * @param reason o motivo, para o log
@@ -317,7 +323,7 @@ public class GatherBehavior implements JnpcBehavior {
 	private void finish(JnpcBrain brain, String reason) {
 		IStillHere.LOGGER.info("JNPC of {} finished \"{}\" after {} block(s): {}", brain.jnpc().getPlainTextName(),
 				this.task.describe(), this.brokenCount, reason);
-		brain.resumeAt(brain.taskIndex() + 1);
+		brain.depositThen(brain.taskIndex() + 1, brain.taskIndex() + 1);
 	}
 
 	// ------------------------------------------------------------------------------------------

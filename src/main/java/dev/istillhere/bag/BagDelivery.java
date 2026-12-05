@@ -7,6 +7,7 @@
  *  - O que não couber vai para o baú de sobra (OverflowChests), perto dele.
  *  - O XP guardado é somado ao XP do dono.
  *  - A bolsa fica vazia (o attachment é apagado).
+ *  - Os avisos que o JNPC deixou (OwnerNotices, ex.: depósito recusado) aparecem no chat.
  *
  * POR QUE NO LOGIN E NÃO NA SAÍDA DO JNPC: quando o JNPC sai, o .dat é gravado com a bolsa dentro.
  * O jogador real lê esse mesmo .dat ao entrar, então a bolsa chega até ele sem cópia nenhuma. Só aí
@@ -16,7 +17,7 @@
  * são gravados juntos na gravação automática do servidor, então não forçamos gravação aqui.
  *
  * CONEXÕES: chamado pelo evento JOIN registrado em IStillHere (só para jogadores reais); usa
- * ExpeditionBag e OverflowChests.
+ * ExpeditionBag, OverflowChests e OwnerNotices.
  */
 package dev.istillhere.bag;
 
@@ -43,6 +44,11 @@ public final class BagDelivery {
 	 * @param player o jogador que entrou
 	 */
 	public static void onPlayerJoin(ServerPlayer player) {
+		// Avisos primeiro: valem mesmo quando a bolsa está vazia (ex.: tudo foi para o baú, mas um
+		// depósito anterior tinha sido recusado).
+		for (String notice : OwnerNotices.takeAll(player)) {
+			player.sendSystemMessage(Component.literal(notice).withStyle(style -> style.withColor(0xFFAA00)));
+		}
 		ExpeditionBag bag = ExpeditionBag.of(player);
 		if (bag.isEmpty()) {
 			return;

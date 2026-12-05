@@ -18,6 +18,8 @@ package dev.istillhere;
 
 import dev.istillhere.bag.BagDelivery;
 import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.bag.ExpeditionChest;
+import dev.istillhere.bag.OwnerNotices;
 import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
@@ -28,6 +30,7 @@ import dev.istillhere.task.TargetAliases;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -68,6 +71,7 @@ public class IStillHere implements ModInitializer {
 		ToDoListBook.init();
 		// Registra o attachment "bolsa de expedição" (Fase 3). Mesma regra: antes de qualquer mundo.
 		ExpeditionBag.init();
+		OwnerNotices.init();
 		// Arquivo de apelidos de minerar/coletar (data/<namespace>/jnpc_targets/*.json), lido ao abrir
 		// o mundo e a cada /reload. SERVER_DATA = arquivos de datapack (não de resource pack).
 		ResourceLoader.get(PackType.SERVER_DATA).registerReloader(TargetAliases.ID, new TargetAliases());
@@ -99,6 +103,11 @@ public class IStillHere implements ModInitializer {
 
 		// Fase 3: regras do baú de sobra (só o dono abre primeiro; ninguém quebra).
 		UseBlockCallback.EVENT.register(OverflowChests::onUseBlock);
+		// Escolha do Baú de Expedição (Shift + botão direito com o livro). FASE DE EVENTO: os
+		// listeners de um evento rodam em fases; addPhaseOrdering(A, B) diz "B roda depois de A".
+		// Nossa fase "late" roda depois da padrão, onde os mods de claim recusam cliques.
+		UseBlockCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, ExpeditionChest.LATE_PHASE);
+		UseBlockCallback.EVENT.register(ExpeditionChest.LATE_PHASE, ExpeditionChest::onUseBlock);
 		PlayerBlockBreakEvents.BEFORE.register(OverflowChests::onBreakBlock);
 
 		// Comandos de depuração /istillhere.

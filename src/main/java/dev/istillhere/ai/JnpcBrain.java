@@ -28,18 +28,22 @@
  * JNPC continuaria batendo num bloco que a tarefa nova não pediu.
  *
  * CONEXÕES: criado e chamado por JnpcPlayer (tick); cria PatrolBehavior, FollowBehavior,
- * GatherBehavior, ReturnHomeBehavior e StarvingBehavior; tem o JnpcHunger; avisa o JnpcManager (índice salvo,
+ * GatherBehavior, DepositBehavior, ReturnHomeBehavior e StarvingBehavior; tem o JnpcHunger; avisa o JnpcManager (índice salvo,
  * viagem para casa e saída por fome).
  */
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -80,6 +84,12 @@ public class JnpcBrain {
 	 * (/istillhere debug break). Nesse tempo a tarefa do livro fica pausada e ele não anda.
 	 */
 	private boolean debugBreaking;
+
+	/**
+	 * {@code true} para o próximo depósito falhar de propósito (comando de teste
+	 * /istillhere debug depositfail). Vale uma vez só.
+	 */
+	private boolean forceDepositFailure;
 
 	/**
 	 * @param jnpc  o JNPC
@@ -257,6 +267,46 @@ public class JnpcBrain {
 		this.breaker.cancel();
 		this.behavior = null;
 		JnpcManager.requestStarvationLeave(this.jnpc);
+	}
+
+	/**
+	 * Leva a bolsa ao Baú de Expedição e depois continua a lista de tarefas (Fase 3).
+	 *
+	 * <p>Sem Baú de Expedição escolhido no livro, ou com a bolsa sem itens, não há o que levar: o
+	 * JNPC vai direto para a linha certa (a de falha, se a bolsa tem itens; a de sucesso, se não).
+	 *
+	 * @param successIndex linha por onde continuar se guardar tudo
+	 * @param failIndex    linha por onde continuar se não conseguir guardar
+	 */
+	public void depositThen(int successIndex, int failIndex) {
+		boolean hasItems = !ExpeditionBag.of(this.jnpc).items().isEmpty();
+		// O baú é lido do livro na hora: o livro está no inventário do JNPC desde o logout.
+		Optional<GlobalPos> chest = ToDoListBook.findExpeditionChest(this.jnpc);
+		if (!hasItems || chest.isEmpty()) {
+			this.resumeAt(hasItems ? failIndex : successIndex);
+			return;
+		}
+		this.navigator.stop();
+		this.breaker.cancel();
+		this.behavior = new DepositBehavior(chest.get(), successIndex, failIndex);
+		IStillHere.LOGGER.info("JNPC of {} is taking the expedition bag to the chest at {}", this.jnpc.getPlainTextName(),
+				chest.get().pos().toShortString());
+	}
+
+	/** Comando de teste: o próximo depósito vai falhar de propósito (uma vez). */
+	public void debugFailNextDeposit() {
+		this.forceDepositFailure = true;
+	}
+
+	/**
+	 * Usado pelo DepositBehavior: diz se este depósito deve falhar de propósito e desliga a marca.
+	 *
+	 * @return {@code true} se o comando de teste pediu uma falha
+	 */
+	boolean consumeForcedDepositFailure() {
+		boolean forced = this.forceDepositFailure;
+		this.forceDepositFailure = false;
+		return forced;
 	}
 
 	/**

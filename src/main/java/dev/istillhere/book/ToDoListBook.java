@@ -6,6 +6,7 @@
  * O ITEM: é um Livro e Pena comum (minecraft:writable_book) com duas coisas a mais:
  *  - um nome próprio (componente CUSTOM_NAME), "To Do List";
  *  - uma marca escondida (componente CUSTOM_DATA) com: { i_still_here: { to_do_list: 1b, owner: "<uuid>" } }.
+ *    Com um Baú de Expedição escolhido (Fase 3), a marca ganha também chest_dimension e chest_pos.
  * COMPONENTE: desde a 1.20.5 cada item guarda seus dados em "componentes" (nome, encantamentos,
  * texto do livro...). CUSTOM_DATA é um componente livre, para mods e mapas guardarem o que quiserem.
  *
@@ -18,7 +19,8 @@
  * REPOSIÇÃO: receita sem código, em data/i_still_here/recipe/to_do_list.json (livro + pena + carne).
  *
  * CONEXÕES: IStillHere registra onPlayerJoin; o mixin BookEditMixin chama onBookEdited;
- * JnpcManager chama readTasks no nascimento do JNPC; usa TaskParser.
+ * JnpcManager chama readTasks no nascimento do JNPC; usa TaskParser. ExpeditionChest grava o Baú de
+ * Expedição no livro (setExpeditionChest) e o JnpcBrain o lê (getExpeditionChest).
  */
 package dev.istillhere.book;
 
@@ -30,6 +32,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.component.DataComponents;
@@ -145,7 +152,7 @@ public final class ToDoListBook {
 	 * @param stack o To Do List
 	 * @param owner UUID do dono
 	 */
-	private static void setOwner(ItemStack stack, UUID owner) {
+	public static void setOwner(ItemStack stack, UUID owner) {
 		CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
 			CompoundTag modData = root.getCompoundOrEmpty(DATA_KEY);
 			modData.putString(OWNER_KEY, owner.toString());
@@ -161,6 +168,66 @@ public final class ToDoListBook {
 	 */
 	private static CompoundTag modData(ItemStack stack) {
 		return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getCompoundOrEmpty(DATA_KEY);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Baú de Expedição (Fase 3)
+	// ------------------------------------------------------------------------------------------
+
+	/** Chave da marca com a dimensão do Baú de Expedição (ex.: "minecraft:overworld"). */
+	private static final String CHEST_DIMENSION_KEY = "chest_dimension";
+
+	/**
+	 * Chave da marca com a posição do Baú de Expedição. A posição é guardada como um número só
+	 * (BlockPos.asLong junta x, y e z num "long"), o jeito do próprio jogo de guardar posições.
+	 */
+	private static final String CHEST_POS_KEY = "chest_pos";
+
+	/**
+	 * Lê o Baú de Expedição gravado no livro.
+	 *
+	 * @param stack o To Do List
+	 * @return dimensão e posição do baú, ou vazio se nenhum foi escolhido (ou a marca está estragada)
+	 */
+	public static Optional<GlobalPos> getExpeditionChest(ItemStack stack) {
+		CompoundTag data = modData(stack);
+		Optional<String> dimension = data.getString(CHEST_DIMENSION_KEY);
+		Optional<Long> pos = data.getLong(CHEST_POS_KEY);
+		if (dimension.isEmpty() || pos.isEmpty()) {
+			return Optional.empty();
+		}
+		Identifier id = Identifier.tryParse(dimension.get());
+		if (id == null) {
+			return Optional.empty(); // marca editada à mão com um nome inválido
+		}
+		// ResourceKey: o "nome completo" de algo registrado no jogo; aqui, de uma dimensão.
+		ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, id);
+		return Optional.of(GlobalPos.of(key, BlockPos.of(pos.get())));
+	}
+
+	/**
+	 * Grava o Baú de Expedição no livro (troca o anterior, se houver).
+	 *
+	 * @param stack o To Do List
+	 * @param chest dimensão e posição do baú
+	 */
+	public static void setExpeditionChest(ItemStack stack, GlobalPos chest) {
+		CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
+			CompoundTag modData = root.getCompoundOrEmpty(DATA_KEY);
+			modData.putString(CHEST_DIMENSION_KEY, chest.dimension().identifier().toString());
+			modData.putLong(CHEST_POS_KEY, chest.pos().asLong());
+			root.put(DATA_KEY, modData);
+		});
+	}
+
+	/**
+	 * Atalho: o Baú de Expedição do livro do próprio jogador (ou JNPC), se houver.
+	 *
+	 * @param player o jogador
+	 * @return o baú, ou vazio se não há livro do dono ou baú escolhido
+	 */
+	public static Optional<GlobalPos> findExpeditionChest(Player player) {
+		return findOwnedBook(player).flatMap(ToDoListBook::getExpeditionChest);
 	}
 
 	// ------------------------------------------------------------------------------------------
