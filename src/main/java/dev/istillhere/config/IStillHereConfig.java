@@ -240,6 +240,30 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.IntValue RISK_UNKNOWN_REWARD_MULTIPLIER;
 
+	/** risk.death_bag_loss_min e max: fração da bolsa (itens e XP) perdida na morte sem keepInventory (60% a 80%). */
+	public static final ModConfigSpec.DoubleValue RISK_DEATH_BAG_LOSS_MIN;
+
+	/** Ver {@link #RISK_DEATH_BAG_LOSS_MIN}. */
+	public static final ModConfigSpec.DoubleValue RISK_DEATH_BAG_LOSS_MAX;
+
+	/**
+	 * risk.death_wear_min e max: fração da durabilidade que AINDA RESTA perdida na morte (75% a 90%),
+	 * sem quebrar: todo o inventário com keepInventory/lápide, só os equipados sem.
+	 */
+	public static final ModConfigSpec.DoubleValue RISK_DEATH_WEAR_MIN;
+
+	/** Ver {@link #RISK_DEATH_WEAR_MIN}. */
+	public static final ModConfigSpec.DoubleValue RISK_DEATH_WEAR_MAX;
+
+	/** risk.death_keep_xp_factor: com keepInventory/lápide, quanto do XP da bolsa sobra na morte (0,5 = metade). */
+	public static final ModConfigSpec.DoubleValue RISK_DEATH_KEEP_XP_FACTOR;
+
+	/**
+	 * risk.grave_mods: IDs de mods de lápide. Com algum deles carregado, a morte do JNPC segue a regra do
+	 * keepInventory (itens não se perdem). A lista padrão precisa ser conferida nos mods do All The Mods.
+	 */
+	public static final ModConfigSpec.ConfigValue<List<? extends String>> RISK_GRAVE_MODS;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -403,6 +427,24 @@ public final class IStillHereConfig {
 		RISK_UNKNOWN_REWARD_MULTIPLIER = register(builder
 				.comment("Terras desconhecidas: quantas vezes os drops (loot table) e o XP de cada monstro derrotado contam.")
 				.defineInRange("unknown_reward_multiplier", 2, 1, 10));
+		RISK_DEATH_BAG_LOSS_MIN = register(builder
+				.comment("Morte do JNPC sem keepInventory e sem mod de lápide: menor fração da bolsa de expedição (itens e XP) perdida.")
+				.defineInRange("death_bag_loss_min", 0.6, 0.0, 1.0));
+		RISK_DEATH_BAG_LOSS_MAX = register(builder
+				.comment("Morte sem keepInventory e sem lápide: maior fração da bolsa perdida.")
+				.defineInRange("death_bag_loss_max", 0.8, 0.0, 1.0));
+		RISK_DEATH_WEAR_MIN = register(builder
+				.comment("Morte do JNPC: menor fração da durabilidade que ainda resta perdida (sem quebrar). Todo o inventário com keepInventory ou lápide; só os itens equipados sem.")
+				.defineInRange("death_wear_min", 0.75, 0.0, 1.0));
+		RISK_DEATH_WEAR_MAX = register(builder
+				.comment("Morte do JNPC: maior fração da durabilidade restante perdida.")
+				.defineInRange("death_wear_max", 0.9, 0.0, 1.0));
+		RISK_DEATH_KEEP_XP_FACTOR = register(builder
+				.comment("Morte com keepInventory ou lápide: quanto do XP da bolsa sobra (0.5 = metade).")
+				.defineInRange("death_keep_xp_factor", 0.5, 0.0, 1.0));
+		RISK_GRAVE_MODS = register(builder
+				.comment("IDs de mods de lápide. Com algum deles instalado, a morte do JNPC segue a regra do keepInventory (itens não se perdem).")
+				.defineListAllowEmpty("grave_mods", List.of("gravestone", "tombstone", "yigd"), () -> "", value -> value instanceof String));
 		builder.pop();
 
 		SPEC = builder.build();

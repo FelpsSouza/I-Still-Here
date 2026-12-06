@@ -81,6 +81,13 @@ public class JnpcPlayer extends ServerPlayer {
 	private @Nullable HomePoint travelDestination;
 
 	/**
+	 * Base onde o DONO vai aparecer depois da morte do JNPC (Fase 4, etapa 5), ou {@code null}. Ligada
+	 * por {@link #markDead} logo antes de o JNPC sair do servidor; como a viagem, muda a posição gravada
+	 * no .dat (ver {@link #saveWithoutId}). Diferente da viagem, a ficha é apagada na saída.
+	 */
+	private @Nullable HomePoint deathHome;
+
+	/**
 	 * {@code true} quando o JNPC está saindo do mundo para virar "só dados" (Fase 4, ver
 	 * FarSimulation). Ligada logo antes de tirá-lo do mundo; diz ao JnpcManager para manter a ficha.
 	 */
@@ -151,6 +158,25 @@ public class JnpcPlayer extends ServerPlayer {
 	}
 
 	/**
+	 * Diz se o JNPC foi marcado como morto (etapa 5) e vai gravar a base como posição ao sair.
+	 *
+	 * @return {@code true} depois de {@link #markDead}
+	 */
+	public boolean isDeadHome() {
+		return this.deathHome != null;
+	}
+
+	/**
+	 * Marca o JNPC como morto (etapa 5): na saída, o .dat grava a base como posição, para o dono
+	 * "renascer" lá ao entrar.
+	 *
+	 * @param home a base do dono
+	 */
+	public void markDead(HomePoint home) {
+		this.deathHome = home;
+	}
+
+	/**
 	 * Diz se o JNPC está saindo do mundo para viajar até a base.
 	 *
 	 * @return {@code true} se há uma viagem marcada
@@ -201,7 +227,8 @@ public class JnpcPlayer extends ServerPlayer {
 	@Override
 	public void saveWithoutId(ValueOutput output) {
 		super.saveWithoutId(output);
-		HomePoint destination = this.travelDestination;
+		// Viagem para casa ou morte (etapa 5): nos dois casos o .dat grava a base como posição.
+		HomePoint destination = this.travelDestination != null ? this.travelDestination : this.deathHome;
 		if (destination != null) {
 			output.store(Entity.TAG_POS, Vec3.CODEC, destination.position());
 			output.store(Entity.TAG_ROTATION, Vec2.CODEC, new Vec2(destination.yaw(), 0.0F));

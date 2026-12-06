@@ -96,6 +96,21 @@ Decisões tomadas pelo Claude nesta etapa (**confirmar com o usuário**; valores
 - Drops que não cabem na bolsa se perdem (como itens no chão longe); a bolsa cheia por drops ainda não liga o "modo bolsa cheia" (`TODO(fase4)`).
 - A morte (fim `DEATH`) por enquanto só traz o JNPC de volta com 1 de vida; a morte de verdade é a etapa 5.
 
+### Etapa 5 concluída (morte e punição)
+
+**O que foi feito:** `JnpcDeath` (pacote `jnpc`). O golpe letal continua anulado (`CombatEvents`), mas agora vira a **morte do JNPC**: `JnpcBrain.onLethalHit(killer)` → `JnpcManager.requestDeath` → no fim do tick `processDeaths` aplica a punição, "renasce" o JNPC (vida, fome e saturação cheias, sem efeitos, fogo ou queda; o Mau Presságio também sai), marca a base como posição no `.dat` (`JnpcPlayer.markDead`, como a viagem) e tira o JNPC do servidor; a ficha é apagada. O JNPC não morre "pelo jogo" (não solta itens, não cria lápide, o dono não vê tela de morte). Punição: sem keepInventory e sem lápide, perde de 60% a 80% da bolsa (cada pilha e o XP; arredondamento sorteado) e os itens equipados (armadura e mãos) perdem de 75% a 90% da durabilidade restante; com keepInventory ou mod de lápide (lista `risk.grave_mods`), nada se perde, todo item com durabilidade do inventário perde de 75% a 90% da durabilidade restante e o XP da bolsa cai pela metade. O desgaste nunca quebra (sobra 1). Aviso ao dono pelo `OwnerNotices` ("Seu JNPC morreu na exploração (morto por ...)" com o que perdeu). Morte longe: o fim `DEATH` da etapa 4 passa pelo mesmo `requestDeath` quando o JNPC reaparece; se o dono entra com o JNPC morto longe, a `FarSimulation` pune o dono, "renasce" e o leva para a base. Config nova em `risk`: `death_bag_loss_min/max` (0,6/0,8), `death_wear_min/max` (0,75/0,9), `death_keep_xp_factor` (0,5), `grave_mods`.
+
+Testado com servidor + clientes Alice e Bob: morte ao vivo sem keepInventory (`damage Alice 1000`): bolsa 1728 → 523 itens, XP 50 → 15, 4 itens equipados desgastados (peitoral de ferro com 200 restantes ficou com 32), picareta guardada intacta; no login a Alice apareceu na base (23 120 23) com 20 de vida e o aviso no chat. Com keepInventory: bolsa inteira, XP 50 → 25, 6 itens desgastados. Morte longe (JNPC desarmado, meia-noite sem fim, relógio adiantado 230 min): 32 lutas, morto por zumbi, drops entraram e depois a bolsa perdeu 71%, JNPC saiu; de novo com creeper, e no login a Alice apareceu na base com o aviso.
+**Não testado:** o dono entrando com o JNPC morto longe (a volta no fim previsto sempre acontece antes: só ocorre se o dono entrar no mesmo segundo); mod de lápide de verdade.
+
+Decisões tomadas pelo Claude nesta etapa (**confirmar com o usuário**):
+- Sem keepInventory, os itens equipados levam o mesmo desgaste (75% a 90% do restante); "equipados" = armadura e as duas mãos (uma arma guardada no inventário não conta).
+- A perda da bolsa vale também para o XP da bolsa (mesma fração).
+- O JNPC que morre "renasce" com vida, fome e saturação cheias e sem efeitos (como um renascimento comum).
+- Lista padrão de mods de lápide: `gravestone`, `tombstone`, `yigd` (IDs a conferir nos mods do ATM).
+- O "morto por" usa o nome da entidade em inglês (idioma do servidor) ou o tipo do dano (ex.: `generic`, `fall`); traduzir fica para a Fase 7 (Diário de Expedição).
+- Se o dono entra no mesmo tick em que o JNPC morreu ao vivo, a morte não é aplicada (o JNPC já saiu).
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)

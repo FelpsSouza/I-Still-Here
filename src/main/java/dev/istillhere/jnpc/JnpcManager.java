@@ -121,6 +121,12 @@ public final class JnpcManager {
 	private static final Map<UUID, JnpcPlayer> STARVATION_LEAVES = new LinkedHashMap<>();
 
 	/**
+	 * Mortes pedidas neste tick (Fase 4, etapa 5): JNPC -> quem matou (texto). Processadas no fim do
+	 * tick, como as saídas por fome (tirar um jogador do mundo no meio de um evento de dano é arriscado).
+	 */
+	private static final Map<JnpcPlayer, String> DEATHS = new LinkedHashMap<>();
+
+	/**
 	 * Pedidos de saída por bolsa cheia sem baú (fim dos patrol.full_bag_patrol_time minutos, etapa
 	 * 6c). Mesmo motivo: executados no fim do tick do servidor.
 	 */
@@ -352,6 +358,7 @@ public final class JnpcManager {
 		MinecraftServer server = event.getServer();
 		processTravelRequests(server);
 		processStarvationLeaves(server);
+		processDeaths(server);
 		processFullBagLeaves(server);
 		if (server.getTickCount() % ARRIVAL_CHECK_INTERVAL_TICKS == 0) {
 			checkArrivals(server);
@@ -486,8 +493,14 @@ public final class JnpcManager {
 			// recebe os relógios calculados.
 			double starvingTicks = record.starvingTicks();
 			double fullBagTicks = record.fullBagTicks();
+			// Etapa 5: se a sessão longe acabou em morte, o JNPC entra no mundo normalmente (o resto deste
+			// método) e a morte é processada no fim do tick, pelo mesmo caminho da morte ao vivo.
+			String farKiller = null;
 			if (farRecord != null) {
 				Optional<FarClock.Result> caught = FarClock.catchUp(jnpc, farRecord, server.overworld().getGameTime());
+				if (caught.isPresent() && caught.get().end() == FarClock.End.DEATH) {
+					farKiller = JnpcDeath.killerName(caught.get().fights().killer());
+				}
 				if (caught.isPresent()) {
 					starvingTicks = caught.get().starvingTicks();
 					fullBagTicks = caught.get().fullBagTicks();
@@ -497,6 +510,7 @@ public final class JnpcManager {
 					data.get(record.uuid()).ifPresent(current -> data.put(current.withStarvingTicks(newStarving).withFullBagTicks(newFullBag)));
 				}
 			}
+
 
 			// Cookie: dados da conexão que o login passaria adiante. NEOFORGE combina com a conexão falsa,
 			// que se apresenta como um cliente NeoForge completo (ver JnpcConnection).
@@ -535,6 +549,9 @@ public final class JnpcManager {
 
 			IStillHere.LOGGER.info("JNPC created for {} at {} in {}",
 					record.name(), jnpc.blockPosition().toShortString(), level.dimension().identifier());
+			if (farKiller != null) {
+				requestDeath(jnpc, farKiller);
+			}
 			return true;
 		}
 	}
@@ -581,6 +598,45 @@ public final class JnpcManager {
 	 */
 	public static void requestStarvationLeave(JnpcPlayer jnpc) {
 		STARVATION_LEAVES.put(jnpc.getUUID(), jnpc);
+	}
+
+	/**
+	 * Pede a morte do JNPC (golpe letal ao vivo, ou sessão longe que acabou em morte). Executada no fim
+	 * do tick por {@link #processDeaths}.
+	 *
+	 * @param jnpc   o JNPC
+	 * @param killer quem matou, em texto (para o aviso ao dono)
+	 */
+	public static void requestDeath(JnpcPlayer jnpc, String killer) {
+		DEATHS.putIfAbsent(jnpc, killer);
+	}
+
+	/**
+	 * Executa as mortes: aplica a punição (JnpcDeath.punish), "renasce" o JNPC com vida e fome cheias,
+	 * marca a base como posição no .dat e tira o JNPC do servidor. A ficha é apagada (onJnpcRemoved):
+	 * o dono, ao entrar, aparece na base, sem tela de morte, e lê o aviso.
+	 *
+	 * @param server o servidor
+	 */
+	private static void processDeaths(MinecraftServer server) {
+		if (DEATHS.isEmpty()) {
+			return;
+		}
+		Map<JnpcPlayer, String> requests = new LinkedHashMap<>(DEATHS);
+		DEATHS.clear();
+		for (Map.Entry<JnpcPlayer, String> death : requests.entrySet()) {
+			JnpcPlayer jnpc = death.getKey();
+			if (jnpc.isRemoved()) {
+				continue; // o dono entrou neste mesmo tick: o JNPC já saiu (sem punição; ver PROXIMOS_PASSOS)
+			}
+			// ORDEM IMPORTA: a base é calculada antes de mexer no jogador, e a punição vem antes da saída
+			// (a saída grava o .dat com tudo já aplicado).
+			HomePoint home = HomePoint.of(jnpc);
+			JnpcDeath.punish(jnpc, death.getValue());
+			JnpcDeath.reviveLikeRespawn(jnpc);
+			jnpc.markDead(home);
+			remove(server, jnpc.getUUID(), Component.literal("Morreu na exploração"));
+		}
 	}
 
 	/**

@@ -561,13 +561,15 @@ public class JnpcBrain {
 	}
 
 	/**
-	 * Um golpe ia matar o JNPC (CombatEvents já anulou o dano). Até a Fase 4 não há morte: o JNPC
-	 * "viaja" para casa e, ao chegar, retoma a mesma linha do livro.
-	 * TODO(fase4): morte de verdade, com o cálculo dos gastos (DESIGN.md, "Morte do JNPC").
+	 * Um golpe ia matar o JNPC (CombatEvents já anulou o dano). Fase 4, etapa 5: é a morte do JNPC. A
+	 * punição (JnpcDeath) e a saída do servidor acontecem no fim do tick (JnpcManager.processDeaths).
+	 *
+	 * @param killer quem matou, em texto (para o aviso ao dono)
 	 */
-	public void onLethalHit() {
-		IStillHere.LOGGER.info("JNPC of {} took a lethal hit; the hit was cancelled and it is traveling home", this.jnpc.getPlainTextName());
-		this.travelHome(this.taskIndex);
+	public void onLethalHit(String killer) {
+		IStillHere.LOGGER.info("JNPC of {} took a lethal hit from {}: it dies", this.jnpc.getPlainTextName(), killer);
+		this.navigator().stop();
+		JnpcManager.requestDeath(this.jnpc, killer);
 	}
 
 	/**

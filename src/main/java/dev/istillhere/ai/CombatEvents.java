@@ -1,8 +1,9 @@
 /*
  * CombatEvents.java: o dano que o JNPC leva (eventos do NeoForge).
  *
- * Regra (DESIGN.md, "Dano no JNPC (até a Fase 4)"): o JNPC leva dano normal, inclusive de queda. Um
- * golpe que o mataria é anulado e ele faz a viagem para casa.
+ * Regra: o JNPC leva dano normal, inclusive de queda. Um golpe que o mataria é anulado e vira a MORTE
+ * do JNPC (Fase 4, etapa 5): a punição é aplicada pelo mod (JnpcDeath) e ele sai do servidor, sem
+ * morrer "pelo jogo" (que soltaria o inventário ou criaria uma lápide).
  *
  * O CAMINHO DO DANO NO NEOFORGE (LivingEntity.actuallyHurt, 26.1.2):
  *  1. o jogo calcula as reduções de armadura e encantamentos;
@@ -37,7 +38,7 @@ public final class CombatEvents {
 	}
 
 	/**
-	 * Antes de o dano ser aplicado: se ele mataria o JNPC, vira zero e o JNPC viaja para casa.
+	 * Antes de o dano ser aplicado: se ele mataria o JNPC, vira zero e o JNPC morre (etapa 5).
 	 *
 	 * <p>"Mataria" = dano maior ou igual a vida + absorção. Vale para qualquer fonte: mob, queda, lava,
 	 * vazio abaixo do mundo e até /kill (para tirar um JNPC do mundo, use /istillhere clear).
@@ -52,11 +53,15 @@ public final class CombatEvents {
 			return; // não mata: dano normal
 		}
 		event.setNewDamage(0.0F);
+		// Quem matou: o nome da entidade culpada (mob, jogador), ou o tipo do dano (queda, lava...).
+		String killer = event.getSource().getEntity() != null
+				? event.getSource().getEntity().getName().getString()
+				: event.getSource().type().msgId();
 		JnpcBrain brain = jnpc.brain();
 		if (brain != null) {
-			brain.onLethalHit();
+			brain.onLethalHit(killer);
 		} else {
-			JnpcManager.requestTravelHome(jnpc); // ainda sem cérebro (não deveria acontecer)
+			JnpcManager.requestDeath(jnpc, killer); // ainda sem cérebro (não deveria acontecer)
 		}
 	}
 

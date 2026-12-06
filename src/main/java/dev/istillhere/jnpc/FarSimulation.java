@@ -236,7 +236,16 @@ public final class FarSimulation {
 		MinecraftServer server = player.level().getServer();
 		JnpcSavedData.get(server).get(player.getUUID())
 				.filter(JnpcRecord::isFar)
-				.ifPresent(record -> FarClock.catchUp(player, record, server.overworld().getGameTime()));
+				.flatMap(record -> FarClock.catchUp(player, record, server.overworld().getGameTime()))
+				.filter(result -> result.end() == FarClock.End.DEATH)
+				.ifPresent(result -> {
+					// Etapa 5: o JNPC morreu longe antes de o dono entrar. Punição no próprio dono, vida e
+					// fome cheias e ele vai para a base (decisão do usuário: "renasce" na base, sem tela de
+					// morte). O aviso é mostrado logo depois, pelo login da bolsa (prioridade normal).
+					JnpcDeath.punish(player, JnpcDeath.killerName(result.fights().killer()));
+					JnpcDeath.reviveLikeRespawn(player);
+					JnpcDeath.sendHome(player);
+				});
 	}
 
 	/**
