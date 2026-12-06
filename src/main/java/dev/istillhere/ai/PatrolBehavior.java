@@ -20,10 +20,12 @@
  * BOLSA CHEIA (etapa 6c): a patrulha leva a bolsa ao Baú de Expedição e continua. Sem baú (ou se o
  * depósito falhar), entra no modo bolsa cheia do JnpcBrain: só patrulha, sem colher nem cortar
  * árvores, por patrol.full_bag_patrol_time minutos, e depois sai do servidor (ver checkFullBag).
- * TODO(fase3): caçar na patrulha ativa (etapa 7), entre o replantio e a patrulha.
+ * CAÇA (etapa 7b): só na patrulha ativa e com espaço na bolsa, o HuntWork escolhe um animal e o
+ * combate caça. Sem fome: colher → árvores → caçar → andar. Com fome (decisão do usuário): plantas de
+ * comida (e frutas) → caçar → o resto da colheita → andar.
  *
  * CONEXÕES: criado pelo JnpcBrain a partir de uma tarefa JnpcTask.Patrol (e pelo StarvingBehavior);
- * usa o JnpcNavigator e o HarvestWork; cria GatherBehavior (modo árvore).
+ * usa o JnpcNavigator, o HarvestWork e o HuntWork; cria GatherBehavior (modo árvore).
  */
 package dev.istillhere.ai;
 
@@ -79,6 +81,9 @@ public class PatrolBehavior implements JnpcBehavior {
 
 	/** A colheita e o replantio dentro do raio (um por patrulha). */
 	private final HarvestWork harvest = new HarvestWork();
+
+	/** A caça dentro do raio (só na patrulha ativa). */
+	private final HuntWork hunt = new HuntWork();
 
 	/**
 	 * Cria a patrulha.
@@ -138,6 +143,12 @@ public class PatrolBehavior implements JnpcBehavior {
 		if (fullBag == FullBag.HANDED_OFF) {
 			return;
 		}
+		// Com fome, a ordem do usuário: plantas de comida e frutas, depois a caça, depois o resto.
+		boolean starving = brain.hunger().isStarving();
+		if (fullBag == FullBag.OK && starving && (this.harvest.tick(brain, radius, true) || this.tickHunt(brain, radius))) {
+			this.pauseTicks = 0;
+			return;
+		}
 		// Colher e replantar vêm antes de andar a esmo. Se a colheita usou o tick, a pausa do ponto
 		// recomeça depois (o JNPC não fica parado à toa ao terminar uma planta).
 		if (fullBag == FullBag.OK && this.harvest.tick(brain, radius)) {
@@ -156,6 +167,11 @@ public class PatrolBehavior implements JnpcBehavior {
 				return;
 			}
 		}
+		// Sem planta nem árvore: um animal para caçar (com fome, já foi tentado lá em cima).
+		if (fullBag == FullBag.OK && !starving && this.tickHunt(brain, radius)) {
+			this.pauseTicks = 0;
+			return;
+		}
 		if (navigator.isMoving()) {
 			return; // ainda indo ao ponto atual
 		}
@@ -172,6 +188,17 @@ public class PatrolBehavior implements JnpcBehavior {
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Um tick da caça, só na patrulha ativa (a pacífica só ataca para se defender).
+	 *
+	 * @param brain  o cérebro
+	 * @param radius o raio da patrulha
+	 * @return {@code true} se começou uma caça
+	 */
+	private boolean tickHunt(JnpcBrain brain, int radius) {
+		return this.mode() == IStillHereConfig.PatrolMode.ACTIVE && this.hunt.tick(brain, radius);
 	}
 
 	/**
@@ -231,6 +258,7 @@ public class PatrolBehavior implements JnpcBehavior {
 	@Override
 	public String describe() {
 		String harvested = this.harvest.harvestedCount() > 0 ? ", " + this.harvest.harvestedCount() + " colhidas" : "";
-		return "patrulhando (raio " + this.task.radius() + ", " + JnpcTask.Patrol.modeName(this.mode()) + harvested + ")";
+		String hunted = this.hunt.huntedCount() > 0 ? ", " + this.hunt.huntedCount() + " caçados" : "";
+		return "patrulhando (raio " + this.task.radius() + ", " + JnpcTask.Patrol.modeName(this.mode()) + harvested + hunted + ")";
 	}
 }

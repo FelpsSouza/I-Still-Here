@@ -16,8 +16,12 @@
  * itens aparecerem no mundo, e diz QUEM quebrou. Se foi um JNPC, onBlockDrops manda tudo para a
  * bolsa dele. Isso vale para tudo que o JNPC quebra pelo caminho normal do jogador (minerar,
  * coletar e, a partir da etapa 6, a colheita da patrulha).
+ * MOBS (etapa 7b, decisão do usuário): os drops e o XP de QUALQUER mob que o JNPC mata (animal
+ * caçado, invasor, agressor) também vão para a bolsa, pelos eventos LivingDropsEvent e
+ * LivingExperienceDropEvent (onLivingDrops e onLivingExperienceDrop).
  *
- * CONEXÕES: attachment registrado em ModAttachments; onBlockDrops ligado em IStillHere; usada por
+ * CONEXÕES: attachment registrado em ModAttachments; onBlockDrops, onLivingDrops e
+ * onLivingExperienceDrop ligados em IStillHere; usada por
  * BagDelivery (login), pelos comandos de teste e, a partir da etapa 5, pelo depósito no baú.
  */
 package dev.istillhere.bag;
@@ -33,10 +37,15 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Conteúdo da bolsa: pilhas de itens (no máximo gather.bag_slots) e pontos de XP.
@@ -247,5 +256,63 @@ public record ExpeditionBag(List<ItemStack> items, int xp) {
 			addXp(jnpc, event.getDroppedExperience());
 			event.setDroppedExperience(0);
 		}
+	}
+
+	/**
+	 * Evento do NeoForge: um mob morreu e os itens que ele solta (loot table, equipamento) já foram
+	 * juntados numa lista, mas ainda não apareceram no mundo.
+	 *
+	 * <p>Se quem matou foi um JNPC (ver {@link #killerJnpc}): cada item vai para a bolsa dele; o que
+	 * couber sai da lista, o que não couber cai no chão (como em onBlockDrops). O evento não é
+	 * cancelado, para os outros mods continuarem vendo a morte normalmente.
+	 *
+	 * @param event o evento, com o mob, a causa da morte e a lista de itens
+	 */
+	public static void onLivingDrops(LivingDropsEvent event) {
+		JnpcPlayer jnpc = killerJnpc(event.getEntity(), event.getSource().getEntity(), event.isRecentlyHit());
+		if (jnpc == null) {
+			return;
+		}
+		Iterator<ItemEntity> drops = event.getDrops().iterator();
+		while (drops.hasNext()) {
+			ItemEntity drop = drops.next();
+			ItemStack stack = drop.getItem().copy();
+			insert(jnpc, stack);
+			if (stack.isEmpty()) {
+				drops.remove();
+			} else {
+				drop.setItem(stack);
+			}
+		}
+	}
+
+	/**
+	 * Evento do NeoForge: um mob morto vai soltar XP. O jogo só chega aqui se o XP vale (morto por um
+	 * jogador, gamerule de drops de mobs ligada), e "quem atacou" é o último jogador que o machucou.
+	 * Se for um JNPC, o XP vai para a bolsa e as bolinhas não aparecem.
+	 *
+	 * @param event o evento, com o XP e quem atacou
+	 */
+	public static void onLivingExperienceDrop(LivingExperienceDropEvent event) {
+		if (event.getAttackingPlayer() instanceof JnpcPlayer jnpc && event.getDroppedExperience() > 0) {
+			addXp(jnpc, event.getDroppedExperience());
+			event.setDroppedExperience(0);
+		}
+	}
+
+	/**
+	 * Descobre se um JNPC matou o mob: o golpe final veio dele, ou o mob morreu de outro jeito (queda,
+	 * fogo) logo depois de o JNPC machucá-lo (o mesmo critério do jogo para o "morto por jogador").
+	 *
+	 * @param dead        o mob morto
+	 * @param killer      quem causou o dano final (pode ser {@code null}: queda, lava)
+	 * @param recentlyHit {@code true} se um jogador machucou o mob há pouco
+	 * @return o JNPC, ou {@code null} se não foi um JNPC
+	 */
+	private static @Nullable JnpcPlayer killerJnpc(LivingEntity dead, @Nullable Entity killer, boolean recentlyHit) {
+		if (killer instanceof JnpcPlayer jnpc) {
+			return jnpc;
+		}
+		return recentlyHit && dead.getLastHurtByPlayer() instanceof JnpcPlayer jnpc ? jnpc : null;
 	}
 }

@@ -93,6 +93,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `ai/HarvestWork.java` | **Colheita e replantio** (Fase 3, etapa 6) dentro da patrulha: acha plantas maduras num cubo em volta da base, anda até elas, quebra e replanta com a semente da bolsa. Também impede o JNPC de pisotear a terra arada. |
 | `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão) para ganhar mudas e replanta com a muda que caiu **desta** árvore no lugar do tronco (4 mudas numa árvore 2x2). Depois volta à patrulha. |
 | `ai/HuntRules.java` | Regras da caça (etapa 7): quem pode ser caçado. Só animais da tag `jnpc_huntable`; nunca com nome, na guia, domesticado, selado ou filhote; nunca em cercado (teste de saída: anda pelos blocos como o animal andaria e vê se chega a `patrol.pen_radius` blocos); nunca deixando a espécie com `patrol.min_adults` adultos ou menos no raio. |
+| `ai/HuntWork.java` | A caça dentro da patrulha ativa (etapa 7b): a cada segundo procura o animal mais perto que o `HuntRules` libera (só com espaço na bolsa e passado o intervalo `patrol.hunt_interval`), entrega ao combate (`JnpcCombat.startHunt`) e, quando a luta acaba, vê se o animal morreu (conta e começa o intervalo) ou escapou (fica de lado por 1 min). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_huntable.json` | Animais caçáveis (vaca, porco, galinha, ovelha, coelho, coguvaca). O host muda por datapack. |
 | `ai/PlantPicking.java` | Colhe frutas doces e brilhantes com o botão direito e a mão vazia; as frutas que o jogo joga no chão vão direto para a bolsa (captura pelo `EntityJoinLevelEvent` só durante o clique). |
 | `ai/Planting.java` | Planta um item da bolsa (semente, muda) com o clique normal do jogador; usado pela colheita e pelo replantio de árvores. |
@@ -253,7 +254,10 @@ PatrolBehavior.tick (patrulha pacífica, ativa e a patrulha "sem comida")
        TreeReplantBehavior: folhas soltas ao alcance (enxada ou mão, nunca tesoura) → mudas na bolsa
          (sem mudas suficientes: outras folhas naturais em volta, só até ter as mudas)
          → planta a muda desta árvore no lugar do tronco (Planting) → volta à patrulha
+  └─ nada: patrulha ativa? caça (HuntWork → JnpcCombat motivo HUNT: corre atrás e bate sem escudo)
+       drops e XP de QUALQUER mob morto pelo JNPC → bolsa (ExpeditionBag.onLivingDrops / onLivingExperienceDrop)
   └─ nada: patrulha normal
+Com fome ("sem comida"): plantas de comida e frutas → caça → resto da colheita → patrulha normal
 ```
 
 ### Bolsa cheia na patrulha (Fase 3, etapa 6c)

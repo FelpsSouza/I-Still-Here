@@ -23,7 +23,9 @@
  * ORDEM (DESIGN.md, "Prioridade entre ações da patrulha"): a defesa vem antes (o combate roda antes
  * da patrulha, no JnpcBrain); depois colher e replantar; depois patrulhar. Com fome ("sem comida"),
  * primeiro as plantas da tag i_still_here:jnpc_food_plants (as que rendem comida).
- * TODO(fase3): a caça (etapa 7) entra entre o replantio e a patrulha.
+ * CAÇA (etapa 7b, decisão do usuário): com fome, a patrulha chama primeiro tick(..., foodOnly =
+ * true), que só pega plantas de comida (inclusive frutas doces e brilhantes); depois caça; só então
+ * o resto (tick com foodOnly = false). Sem fome, a caça vem depois da colheita e das árvores.
  *
  * COMO UM JOGADOR:
  *  - colhe pelo BlockBreaker (caminho normal de quebra: claims e proteção do spawn valem); os drops
@@ -153,6 +155,9 @@ public class HarvestWork {
 	/** Tempo do jogo em que a próxima busca pode começar. */
 	private long nextScanAt;
 
+	/** Tick do jogo do último passo da busca (no máximo um passo por tick; ver tick com foodOnly). */
+	private long lastScanStepTick = -1L;
+
 	/** Limites do cubo da busca atual. */
 	private int minX, minY, minZ, maxX, maxY, maxZ;
 
@@ -194,6 +199,24 @@ public class HarvestWork {
 	 *         há nada a colher agora
 	 */
 	public boolean tick(JnpcBrain brain, int radius) {
+		return this.tick(brain, radius, false);
+	}
+
+	/**
+	 * Um tick da colheita, podendo pegar só plantas de comida.
+	 *
+	 * <p>Com {@code foodOnly}, só COMEÇA plantas da tag jnpc_food_plants (uma planta já começada
+	 * continua até o fim). A busca avança nas duas chamadas, mas no máximo um passo por tick do jogo
+	 * (a patrulha faz as duas chamadas no mesmo tick quando está com fome).
+	 * ARMADILHA: se a busca só avançasse na chamada sem {@code foodOnly}, uma caça atrás da outra
+	 * (que pula essa chamada) deixaria a busca parada e as plantas de comida nunca seriam achadas.
+	 *
+	 * @param brain    o cérebro
+	 * @param radius   o raio da patrulha
+	 * @param foodOnly {@code true} para só plantas de comida
+	 * @return {@code true} se a colheita usou este tick
+	 */
+	public boolean tick(JnpcBrain brain, int radius, boolean foodOnly) {
 		JnpcPlayer jnpc = brain.jnpc();
 		if (ExpeditionBag.of(jnpc).isFull()) {
 			// A patrulha cuida do resto (PatrolBehavior.checkFullBag).
@@ -209,25 +232,29 @@ public class HarvestWork {
 				this.tickWalking(brain);
 				yield true;
 			}
-			case IDLE -> this.tickIdle(brain, radius);
+			case IDLE -> this.tickIdle(brain, radius, foodOnly);
 		};
 	}
 
 	/**
 	 * Sem planta escolhida: continua a busca, escolhe a próxima planta ou devolve o tick à patrulha.
 	 *
-	 * @param brain  o cérebro
-	 * @param radius o raio da patrulha
+	 * @param brain    o cérebro
+	 * @param radius   o raio da patrulha
+	 * @param foodOnly {@code true} para só plantas de comida (ver tick)
 	 * @return {@code true} se usou o tick
 	 */
-	private boolean tickIdle(JnpcBrain brain, int radius) {
+	private boolean tickIdle(JnpcBrain brain, int radius, boolean foodOnly) {
 		ServerLevel level = brain.jnpc().level();
 		if (this.scanning) {
-			this.continueScan(brain);
 			// A busca é feita "de fundo": a patrulha continua andando enquanto ela não termina.
+			if (level.getGameTime() != this.lastScanStepTick) {
+				this.lastScanStepTick = level.getGameTime();
+				this.continueScan(brain);
+			}
 			return false;
 		}
-		BlockPos next = this.takeBest(brain);
+		BlockPos next = foodOnly ? this.takeFood(brain) : this.takeBest(brain);
 		if (next != null) {
 			this.goTo(brain, next);
 			return true;
@@ -519,6 +546,38 @@ public class HarvestWork {
 		BlockPos best = this.takeBest(brain, this.candidates);
 		// As plantas extras só entram quando acabaram as outras (decisão do usuário: última prioridade).
 		return best != null ? best : this.takeBest(brain, this.extras);
+	}
+
+	/**
+	 * Tira das listas a planta de comida (tag jnpc_food_plants) mais próxima que ainda vale; as
+	 * outras ficam nas listas. Primeiro as plantas comuns, depois as extras (frutas doces e
+	 * brilhantes): a ordem do usuário é "plantas de comida, frutas, caça, o resto".
+	 *
+	 * @param brain o cérebro
+	 * @return a planta, ou {@code null} se não há planta de comida
+	 */
+	private @Nullable BlockPos takeFood(JnpcBrain brain) {
+		for (List<BlockPos> list : List.of(this.candidates, this.extras)) {
+			while (true) {
+				BlockPos best = null;
+				double bestDistance = Double.MAX_VALUE;
+				for (BlockPos pos : list) {
+					double distance = pos.distToCenterSqr(brain.jnpc().position());
+					if (distance < bestDistance && brain.jnpc().level().getBlockState(pos).is(FOOD_PLANTS)) {
+						best = pos;
+						bestDistance = distance;
+					}
+				}
+				if (best == null) {
+					break; // nenhuma de comida nesta lista
+				}
+				list.remove(best);
+				if (this.isTarget(brain, best)) {
+					return best;
+				}
+			}
+		}
+		return null;
 	}
 
 	/**

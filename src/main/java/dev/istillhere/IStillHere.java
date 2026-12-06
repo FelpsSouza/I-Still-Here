@@ -103,6 +103,9 @@ public final class IStillHere {
 		// Bolsa de expedição (Fase 3): o que o JNPC quebra vai para a bolsa; o dono a recebe no login;
 		// o que não couber vai para um baú de sobra, que só o dono abre primeiro e ninguém quebra.
 		NeoForge.EVENT_BUS.addListener(ExpeditionBag::onBlockDrops);
+		// Drops e XP dos mobs que o JNPC mata (etapa 7b): também para a bolsa.
+		NeoForge.EVENT_BUS.addListener(ExpeditionBag::onLivingDrops);
+		NeoForge.EVENT_BUS.addListener(ExpeditionBag::onLivingExperienceDrop);
 		NeoForge.EVENT_BUS.addListener(BagDelivery::onPlayerLoggedIn);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onRightClickBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onBreakBlock);

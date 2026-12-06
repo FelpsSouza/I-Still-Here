@@ -6,7 +6,9 @@
  *  - autodefesa, em qualquer tarefa (inclusive parado): um mob hostil o machucou;
  *  - seguir: um mob hostil machucou o jogador seguido (com o JNPC a até follow.defend_range blocos
  *    dele), ou o jogador seguido está atacando um mob hostil (follow.assist_attack);
- *  - patrulha ativa: um mob hostil (invasor) dentro do raio da patrulha.
+ *  - patrulha ativa: um mob hostil (invasor) dentro do raio da patrulha;
+ *  - caça (Fase 3, etapa 7b): o HuntWork escolhe um animal e chama startHunt. Qualquer outra luta
+ *    (autodefesa, invasor) passa na frente da caça.
  *
  * COMO LUTA:
  *  - corpo a corpo com a melhor arma do inventário, só com a barra de ataque cheia (golpe completo);
@@ -17,7 +19,7 @@
  *
  * QUANDO DESISTE: o inimigo morre ou some; o alvo seguido fica mais longe que follow.chase_limit; o
  * invasor sai do raio da patrulha; o agressor (autodefesa) fica a mais de 16 blocos; ou 10 s sem
- * conseguir acertar nada.
+ * conseguir acertar nada. Na caça: o animal sai do raio, a vida do JNPC fica baixa ou 10 s sem acertar.
  *
  * O dano que o JNPC leva e o "golpe que mataria" ficam em CombatEvents.
  * TODO(fase4): arma de longe como preferência geral; morte de verdade.
@@ -59,7 +61,9 @@ public class JnpcCombat {
 		/** O jogador seguido está atacando este mob. */
 		ASSIST,
 		/** Invasor dentro do raio da patrulha ativa. */
-		INVADER
+		INVADER,
+		/** Animal escolhido pelo HuntWork (caça). */
+		HUNT
 	}
 
 	/**
@@ -128,6 +132,9 @@ public class JnpcCombat {
 	/** Por que está lutando contra o inimigo atual. */
 	private Reason reason = Reason.SELF_DEFENSE;
 
+	/** Na caça: o raio (blocos, em volta da base) de onde o animal não pode sair. */
+	private int huntRadius;
+
 	/** Ticks desde o começo do combate atual. */
 	private int ticks;
 
@@ -167,7 +174,37 @@ public class JnpcCombat {
 		if (this.target == null) {
 			return null;
 		}
+		if (this.reason == Reason.HUNT) {
+			return "caçando " + this.target.getName().getString();
+		}
 		return (this.isLowHealth() ? "recuando de " : "lutando contra ") + this.target.getName().getString();
+	}
+
+	/**
+	 * Diz se o JNPC está livre para começar uma caça: sem luta e sem vida baixa.
+	 *
+	 * @return {@code true} se pode caçar
+	 */
+	public boolean canStartHunt() {
+		return this.target == null && !this.isLowHealth();
+	}
+
+	/**
+	 * Começa a caçar um animal (chamado pelo HuntWork, que já conferiu as regras do HuntRules). A
+	 * partir do próximo tick o combate controla o JNPC, como numa luta: aproxima, bate com a barra de
+	 * ataque cheia (sem escudo, para não andar devagar atrás do bicho que foge).
+	 *
+	 * @param prey   o animal
+	 * @param radius o raio em volta da base de onde o animal não pode sair (senão, desiste)
+	 * @return {@code true} se a caça começou; {@code false} se o JNPC já estava lutando
+	 */
+	public boolean startHunt(LivingEntity prey, int radius) {
+		if (!this.canStartHunt()) {
+			return false;
+		}
+		this.huntRadius = radius;
+		this.setTarget(prey, Reason.HUNT);
+		return true;
 	}
 
 	/**
@@ -269,7 +306,8 @@ public class JnpcCombat {
 	 * vira retirada).
 	 */
 	private void acquireTarget() {
-		if (this.target != null || this.isLowHealth()) {
+		// Caçando, ainda procura inimigos: um invasor passa na frente da caça.
+		if ((this.target != null && this.reason != Reason.HUNT) || this.isLowHealth()) {
 			return;
 		}
 		JnpcBehavior behavior = this.brain.behavior();
@@ -344,6 +382,12 @@ public class JnpcCombat {
 	 */
 	private boolean isStillValid(LivingEntity enemy) {
 		JnpcPlayer jnpc = this.brain.jnpc();
+		if (this.reason == Reason.HUNT) {
+			// Animal: as regras de CombatTargets (só hostis) não valem aqui. Com vida baixa, larga a caça
+			// em vez de "recuar" de uma vaca.
+			return enemy.isAlive() && !enemy.isRemoved() && enemy.level() == jnpc.level() && this.ticksWithoutHit <= GIVE_UP_TICKS
+					&& !this.isLowHealth() && this.brain.home().horizontalDistanceTo(enemy) <= this.huntRadius + INVADER_RADIUS_TOLERANCE;
+		}
 		if (!CombatTargets.isValidTarget(enemy) || enemy.level() != jnpc.level() || this.ticksWithoutHit > GIVE_UP_TICKS) {
 			return false;
 		}
@@ -360,6 +404,7 @@ public class JnpcCombat {
 			}
 			case INVADER -> this.brain.currentPatrol() instanceof PatrolBehavior patrol
 					&& this.brain.home().horizontalDistanceTo(enemy) <= patrol.radius() + INVADER_RADIUS_TOLERANCE;
+			case HUNT -> true; // já tratado acima
 		};
 	}
 
@@ -394,12 +439,14 @@ public class JnpcCombat {
 		}
 		double distance = jnpc.distanceTo(enemy);
 
+		// Na caça o escudo fica abaixado: segurar o escudo deixa o JNPC lento, e o animal foge.
+		boolean shieldAllowed = this.reason != Reason.HUNT;
 		// isWithinEntityInteractionRange: o mesmo teste de alcance que o jogo faz com um jogador real.
 		if (!jnpc.isWithinEntityInteractionRange(enemy, 0.0)) {
 			if (!navigator.isMoving() || this.ticks % REPATH_INTERVAL_TICKS == 0) {
 				navigator.moveTo(enemy.blockPosition(), 1, distance > SPRINT_DISTANCE);
 			}
-			this.setShield(distance < SHIELD_RAISE_DISTANCE);
+			this.setShield(shieldAllowed && distance < SHIELD_RAISE_DISTANCE);
 			return;
 		}
 		navigator.stop();
@@ -413,7 +460,7 @@ public class JnpcCombat {
 			jnpc.swing(InteractionHand.MAIN_HAND); // animação do braço para quem estiver vendo
 			this.ticksWithoutHit = 0;
 		} else {
-			this.setShield(true);
+			this.setShield(shieldAllowed);
 		}
 	}
 

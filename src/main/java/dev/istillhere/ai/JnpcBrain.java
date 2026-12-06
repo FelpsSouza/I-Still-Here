@@ -111,6 +111,14 @@ public class JnpcBrain {
 	/** {@code true} depois que a saída por bolsa cheia foi pedida (para não pedir duas vezes). */
 	private boolean leavingWithFullBag;
 
+	/**
+	 * Caça consciente (etapa 7b): o tick do jogo (getGameTime) a partir do qual o JNPC pode caçar o
+	 * próximo animal. Fica no cérebro, e não na patrulha, para valer também quando a tarefa muda (a
+	 * patrulha ativa e a tarefa "caçar" dividem o mesmo intervalo).
+	 * ARMADILHA: não é gravado na ficha; depois de um reinício do servidor o intervalo recomeça zerado.
+	 */
+	private long nextHuntTime;
+
 	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
 
@@ -687,6 +695,23 @@ public class JnpcBrain {
 					+ " min com a bolsa de expedição cheia, sem onde guardá-la, e saiu do servidor. A bolsa foi entregue a você.");
 			JnpcManager.requestFullBagLeave(this.jnpc);
 		}
+	}
+
+	/**
+	 * Diz se já passou o intervalo da caça consciente desde o último animal caçado.
+	 *
+	 * @return {@code true} se pode caçar agora
+	 */
+	public boolean isHuntReady() {
+		return this.jnpc.level().getGameTime() >= this.nextHuntTime;
+	}
+
+	/**
+	 * Um animal foi caçado: o próximo só depois de patrol.hunt_interval minutos (chamado pelo
+	 * HuntWork).
+	 */
+	void startHuntInterval() {
+		this.nextHuntTime = this.jnpc.level().getGameTime() + (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * TICKS_PER_MINUTE);
 	}
 
 	/**
