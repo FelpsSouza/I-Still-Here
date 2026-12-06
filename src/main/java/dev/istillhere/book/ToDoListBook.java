@@ -263,13 +263,21 @@ public final class ToDoListBook {
 
 	/**
 	 * Lê as tarefas do livro do próprio jogador. Sem livro (ou só com livros de outros), lista vazia.
+	 * As tarefas e as linhas recusadas vão para o log do servidor (o dono já viu os avisos no chat ao
+	 * fechar o livro; o log ajuda o host a entender o que o JNPC está fazendo).
 	 *
 	 * @param player o JNPC
 	 * @return as tarefas, na ordem do livro
 	 */
 	public static List<JnpcTask> readTasks(Player player) {
 		return findOwnedBook(player)
-				.map(book -> TaskParser.parse(readPages(book), player.getPlainTextName()).tasks())
+				.map(book -> {
+					TaskParser.Result result = TaskParser.parse(readPages(book), player.getPlainTextName());
+					IStillHere.LOGGER.info("JNPC of {} read {} task(s) from the book: {}{}", player.getPlainTextName(), result.tasks().size(),
+							result.tasks().stream().map(JnpcTask::describe).toList(),
+							result.problems().isEmpty() ? "" : "; refused lines: " + result.problems());
+					return result.tasks();
+				})
 				.orElse(List.of());
 	}
 

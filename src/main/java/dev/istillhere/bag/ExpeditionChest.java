@@ -95,6 +95,10 @@ public final class ExpeditionChest {
 	 * Evento "jogador clicou com o botão direito num bloco". Só age com Shift apertado e o To Do List
 	 * na mão; nos outros casos não faz nada e o jogo segue normal.
 	 *
+	 * <p>Com Shift e o livro, o clique é SEMPRE "segurado", em qualquer bloco: a tela do livro nunca
+	 * abre (decisão do usuário no fechamento da Fase 3). Num bloco que não guarda itens (terra, porta)
+	 * nada acontece, nem mensagem.
+	 *
 	 * <p>Cancelar o evento com {@code SUCCESS} quer dizer "já tratei este clique": o baú não abre e a
 	 * tela do livro também não. O braço balança como num clique normal.
 	 *
@@ -112,18 +116,15 @@ public final class ExpeditionChest {
 		Level level = event.getLevel();
 		BlockPos pos = event.getPos();
 		if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)) {
-			// Cliente: só "segura" o clique em blocos que podem ser armazenamentos (que têm
-			// BlockEntity, os dados extras de baús, fornalhas...), para a tela do livro não abrir.
-			// Quem decide é o servidor, que recebe o clique do mesmo jeito.
-			if (level.getBlockEntity(pos) != null) {
-				cancel(event);
-			}
+			// Cliente: só "segura" o clique, para a tela do livro não abrir. Quem decide é o
+			// servidor, que recebe o clique do mesmo jeito.
+			cancel(event);
 			return;
 		}
-		if (level.getBlockEntity(pos) == null) {
-			return; // nem pode ser um armazenamento: o clique segue normal (o livro abre)
-		}
 		cancel(event);
+		if (serverLevel.getCapability(Capabilities.Item.BLOCK, pos, null) == null) {
+			return; // não guarda itens: nada acontece (nem mensagem)
+		}
 		choose(serverPlayer, serverLevel, pos, book);
 	}
 

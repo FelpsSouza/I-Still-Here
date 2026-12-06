@@ -1213,9 +1213,14 @@ public class GatherBehavior implements JnpcBehavior {
 			return false; // segurança: areia ou cascalho cairiam no JNPC (a não ser que sejam o próprio alvo)
 		}
 		// Folhas pedidas pela tarefa: só as naturais (decisão do usuário na Fase 3).
-		// TODO(fase3): blocos de fungo do Nether não têm "persistent"; decidir com o usuário como
-		// separar os naturais dos colocados.
 		if (state.is(BlockTags.LEAVES) && !isNaturalLeaves(state)) {
+			return false;
+		}
+		// Blocos de fungo do Nether (tag minecraft:wart_blocks): não têm a marca "natural/colocado" das
+		// folhas, então o JNPC não teria como poupar os de construções. Decisão do usuário no fechamento
+		// da Fase 3: ignorados por enquanto, mesmo pedidos pela tarefa.
+		// TODO(futuro): regra própria para eles (ver "Atualizações futuras" no DESIGN.md).
+		if (state.is(BlockTags.WART_BLOCKS)) {
 			return false;
 		}
 		if (!BlockBreaker.canBreak(brain.jnpc(), state, true)) {

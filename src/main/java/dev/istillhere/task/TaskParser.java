@@ -271,6 +271,12 @@ public final class TaskParser {
 	 * então a linha é recusada já aqui, com aviso, em vez de o JNPC ficar procurando à toa. Para uma
 	 * tag, só conferimos que ela existe: os animais dela que não forem caçáveis são ignorados na hora.
 	 *
+	 * <p>PATRULHA PACÍFICA ANTES (decisão do usuário no fechamento da Fase 3): a patrulha pacífica não
+	 * caça. Um "caçar" escrito DEPOIS de uma linha "patrulhar" pacífica é recusado com aviso; escrito
+	 * antes, vale (a ordem das linhas é a prioridade). O modo considerado é o que vale agora (o do
+	 * livro ou, sem a palavra de modo, o padrão da config). Recusada aqui, a linha também não entra
+	 * na caça do "sem comida" (JnpcBrain.firstHuntTask só vê as tarefas válidas).
+	 *
 	 * @param words    as palavras da linha (a primeira é a palavra-chave)
 	 * @param where    página e linha, para os avisos
 	 * @param tasks    lista onde a tarefa válida é acrescentada
@@ -312,6 +318,13 @@ public final class TaskParser {
 		if (finalRadius > maxRadius) {
 			problems.add(where + ": raio " + finalRadius + " é maior que o máximo do servidor; usando " + maxRadius + ".");
 			finalRadius = maxRadius;
+		}
+		boolean afterPeacefulPatrol = tasks.stream().anyMatch(task -> task instanceof JnpcTask.Patrol patrol
+				&& patrol.effectiveMode() == IStillHereConfig.PatrolMode.PEACEFUL);
+		if (afterPeacefulPatrol) {
+			problems.add(where + ": \"" + verb + "\" vem depois de uma patrulha pacífica, que não caça. "
+					+ "Ponha esta linha antes do \"patrulhar\" ou use a patrulha ativa.");
+			return;
 		}
 		tasks.add(new JnpcTask.Hunt(verb, target, filter, finalRadius));
 	}
