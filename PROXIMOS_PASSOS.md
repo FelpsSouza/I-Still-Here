@@ -35,7 +35,7 @@ Antes de cada etapa, conferir nos fontes da 26.1.2 as classes usadas (listas de 
 4. **Combate esperado:** armadura (dureza, encantamentos) contra o DPS da melhor arma; dano recebido, encontros por hora, durabilidade gasta, drops na bolsa, sorteio em volta da média.
 5. **Morte e punição:** itens 6 a 9 acima, com lápide e keepInventory; sem cobrança dupla.
 6. **Resultados longe aplicados no mundo:** minerar/coletar e colheita de verdade ao reaparecer; caça e invasores por valor esperado com as regras dos animais protegidos.
-7. **Baú longe e viagem:** itens 10 e 11.
+7. **Baú longe e viagem:** itens 10 e 11. Mais a decisão do usuário de 2026-12-06: **JNPC encontrável no meio da viagem** (mesma dimensão): a posição dele nos dados avança a cada segundo numa linha reta da partida até a base, pela velocidade da viagem; um jogador real chegando perto desse ponto faz o JNPC reaparecer ali (no chão seguro mais próximo) e terminar o caminho a pé, visível. Entre dimensões continua aparecendo só na base.
 8. **Arma de longe ao vivo:** item 12.
 9. **Fechamento:** `DESIGN.md` (perguntar antes de commitar), `CLAUDE.md`, `GUIA_DO_CODIGO.md`, este arquivo, revisão dos comentários, testes com servidor e clientes.
 
