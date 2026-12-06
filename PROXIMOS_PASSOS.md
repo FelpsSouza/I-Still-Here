@@ -1,10 +1,10 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A próxima é a **Fase 4** (design novo, branch `neoforge-fase4`; decisões e plano na seção abaixo). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A **Fase 4** está em andamento (design novo, branch `neoforge-fase4`; decisões, plano e etapas feitas na seção abaixo). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
-## Fase 4 em NeoForge: decidida, a começar (branch `neoforge-fase4`)
+## Fase 4 em NeoForge: em andamento (branch `neoforge-fase4`)
 
 Fase de design novo (não existe na versão Fabric). Perguntas respondidas pelo usuário em 2026-12-06; **levar ao `DESIGN.md` no fechamento da fase** (perguntando antes de commitar).
 
@@ -23,7 +23,7 @@ Fase de design novo (não existe na versão Fabric). Perguntas respondidas pelo 
 11. **Viagem para casa:** gasta fome (custo de andar); risco só se a viagem passar de alguns minutos.
 12. **Arma de longe:** ao vivo, arco ou besta com munição com o alvo a mais de 5 blocos, espada perto; a conta do modo longe (DPS) usa a melhor das duas.
 
-Propostas do Claude (confirmar com o usuário no início da fase): área nova de config `risk` (ajustável por `/istillhere risk ...`) para os percentuais e tempos novos; teto de blocos aplicados por chunk carregado, com o resto entrando aos poucos nos ticks seguintes.
+Propostas do Claude **aceitas pelo usuário em 2026-12-06** (levar ao `DESIGN.md` no fechamento): duas áreas novas de config, **`far`** (simulação longe: fronteira perto/longe, teto de blocos, viagem) e **`risk`** (risco, morte e punição), ajustáveis por `/istillhere far ...` e `/istillhere risk ...`; **teto de 4 blocos aplicados por tick** ao reaparecer (configurável em `far`), com o resto entrando nos ticks seguintes.
 
 ### Plano proposto (um commit por etapa; esperar a confirmação do usuário antes da etapa 1)
 
@@ -38,6 +38,16 @@ Antes de cada etapa, conferir nos fontes da 26.1.2 as classes usadas (listas de 
 7. **Baú longe e viagem:** itens 10 e 11.
 8. **Arma de longe ao vivo:** item 12.
 9. **Fechamento:** `DESIGN.md` (perguntar antes de commitar), `CLAUDE.md`, `GUIA_DO_CODIGO.md`, este arquivo, revisão dos comentários, testes com servidor e clientes.
+
+### Etapa 1 concluída (fronteira perto/longe)
+
+**Achado nos fontes da 26.1.2:** todo jogador no mundo (o JNPC também) ganha do jogo, em `DistanceManager.addPlayer`, um ticket de carregamento com a distância de visão **do servidor** e um ticket de simulação (`PLAYER_SIMULATION`) com a distância de simulação do servidor, e conta para o spawn natural. O `JNPC_VIEW_DISTANCE = 2` da ficha só limita os chunks *enviados* a um cliente (comentário corrigido). Por isso o único jeito de o JNPC não carregar chunks é sair do mundo.
+
+**O que foi feito:** `FarSimulation` (pacote `jnpc`, chamada pelo `JnpcManager.onServerTick` a cada 1 s). "Perto" = jogador real (não JNPC, não espectador), na mesma dimensão, a até `PlayerList.getSimulationDistance()` chunks em distância de tabuleiro (a mesma conta do `ChunkTracker`: o ticket se espalha para os 8 vizinhos). Sem ninguém perto por `far.vanish_delay` segundos (padrão 5), a ficha vira "longe" (`far_pos` + `far_since`, relógio do mundo do Overworld, que para com o servidor desligado) e o JNPC sai pelo caminho normal (torre desfeita, `.dat` gravado, montaria junto, tickets apagados). Com um jogador real perto, nasce lendo o `.dat`, no lugar onde saiu. Viagem para casa: a ficha guarda a base em `far_pos`; na chegada sem ninguém perto, vira "longe" na base sem nascer. Início do servidor: fichas que estavam no mundo viram "longe" direto, na posição do `.dat` (só nasce quem tem torre de crash para desfazer). Dono entra com o JNPC longe: a ficha é apagada e ele aparece onde o JNPC saiu. `/istillhere list` mostra "longe, só dados, em x y z há N min". Área nova `far` na config e no comando. **Nesta etapa o tempo fica congelado longe** (`TODO(fase4)` na `FarSimulation.comeBack`).
+
+Testado com servidor + clientes Bob e Alice: início do servidor com o JNPC da Alice salvo → "restored as data", sem nascer; Bob entra perto → o JNPC volta; Bob vai a 600 blocos → sai do mundo em ~4 s e `execute if loaded` no chunk dele deu "Test failed" (descarregado); Bob volta → JNPC no mesmo lugar, inventário (3 leituras iguais), XP e posição idênticos; Alice entra com o JNPC longe → aparece no lugar dele, mesmo inventário, ficha apagada; Alice sai com o Bob longe → JNPC criado e logo vira dados; golpe letal com o Bob saindo → viagem para casa e chegada como dados ("arrived home with no real player nearby"), Bob volta → JNPC na base; golpe letal com o Bob perto → nasce na base normalmente; reinício com o JNPC longe → continua longe.
+**Não testado:** torre de crash no início do servidor (o caminho é o mesmo de antes); espectador perto (não conta).
+Decisões tomadas pelo Claude nesta etapa (confirmar): espectador não conta como "perto"; a contagem dos 5 s fica só na memória (um reinício a zera); o que só existe na memória do cérebro (lista de recusados do minerar, depósito em andamento) se perde na saída, como num reinício; o JNPC que **está no mundo** continua carregando chunks com a distância de visão do servidor (mudar exigiria mixin, e isso só acontece com um jogador real perto); o comando `debug far` previsto no plano não foi feito (os testes usam `/tp` do Bob e o `far.vanish_delay`).
 
 ---
 

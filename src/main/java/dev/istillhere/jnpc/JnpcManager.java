@@ -11,6 +11,9 @@
  *     .dat de novo; só então o jogador real é carregado, lendo o arquivo que o JNPC deixou.
  * Como nunca existem duas entidades com o mesmo UUID ao mesmo tempo, não há como duplicar itens.
  *
+ * FASE 4: a FarSimulation (chamada daqui a cada 1 s) tira do mundo o JNPC sem jogador real perto e o
+ * traz de volta quando alguém chega; nesse meio-tempo ele é "só dados" (a ficha fica na lista).
+ *
  * CONEXÕES: usa JnpcPlayer (o JNPC), JnpcConnection (conexão falsa), JnpcRecord/JnpcSavedData
  * (fichas salvas) e o access transformer (META-INF/accesstransformer.cfg) para ler quem está
  * no meio de um login.
@@ -52,6 +55,7 @@ import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.TagValueInput;
@@ -156,12 +160,18 @@ public final class JnpcManager {
 		TRAVEL_REQUESTS.clear();
 		STARVATION_LEAVES.clear();
 		FULL_BAG_LEAVES.clear();
+		FarSimulation.reset();
 	}
 
 	/**
-	 * Evento "servidor ligado" (mundo pronto, antes de qualquer jogador entrar): recria os JNPCs da
+	 * Evento "servidor ligado" (mundo pronto, antes de qualquer jogador entrar): retoma os JNPCs da
 	 * lista salva. Cobre o reinício normal e o crash: em ambos, o .dat de cada jogador tem o último
 	 * estado gravado do JNPC.
+	 *
+	 * <p>Fase 4: ninguém está online agora, então um JNPC que estava no mundo vira "só dados" direto,
+	 * no lugar gravado no .dat, sem nascer (nascer e sair logo depois só carregaria chunks à toa). Ele
+	 * volta quando um jogador real chegar perto (FarSimulation). A exceção é uma torre de blocos que
+	 * sobrou de um crash: o JNPC nasce para desfazê-la e sai sozinho alguns segundos depois.
 	 *
 	 * @param event evento do NeoForge, com o servidor
 	 */
@@ -174,8 +184,18 @@ public final class JnpcManager {
 		}
 		IStillHere.LOGGER.info("Restoring {} JNPC(s) from saved world data", records.size());
 		for (JnpcRecord record : records) {
-			if (record.isTraveling()) {
-				continue; // ainda "na estrada": reaparece quando a viagem acabar (checkArrivals)
+			if (record.isTraveling() || record.isFar()) {
+				continue; // na estrada (checkArrivals) ou já só dados (FarSimulation): nada a fazer agora
+			}
+			if (record.pillarBlocks().isEmpty()) {
+				Optional<GlobalPos> saved = savedPosition(server, record);
+				if (saved.isPresent()) {
+					data.put(record.withFar(saved.get(), server.overworld().getGameTime()));
+					IStillHere.LOGGER.info("JNPC of {} restored as data at {} (no player online yet)",
+							record.name(), saved.get().pos().toShortString());
+					continue;
+				}
+				// Sem posição legível no .dat: tenta nascer, que escreve o motivo no log e apaga a ficha.
 			}
 			if (!spawn(server, record)) {
 				data.remove(record.uuid());
@@ -244,14 +264,19 @@ public final class JnpcManager {
 			IStillHere.LOGGER.info("{} logged in: state restored from their JNPC (at {} in {})",
 					player.getPlainTextName(), player.blockPosition().toShortString(), player.level().dimension().identifier());
 		}
-		// O dono entrou enquanto o JNPC viajava: a viagem acaba aqui. O .dat já diz "na base" (ver
-		// JnpcPlayer.saveWithoutId), então o jogador aparece na base. Só falta apagar a ficha.
+		// O dono entrou enquanto o JNPC viajava ou era "só dados": não há JNPC no mundo para o jogo
+		// tirar, então só falta apagar a ficha. O .dat já diz onde o jogador aparece: na base (viagem,
+		// ver JnpcPlayer.saveWithoutId) ou onde o JNPC saiu do mundo (longe).
 		JnpcSavedData data = JnpcSavedData.get(player.level().getServer());
 		Optional<JnpcRecord> record = data.get(player.getUUID());
-		if (record.isPresent() && record.get().isTraveling()) {
+		if (record.isPresent() && (record.get().isTraveling() || record.get().isFar())) {
+			boolean traveling = record.get().isTraveling();
 			data.remove(player.getUUID());
 			saveNow(player.level().getServer());
-			IStillHere.LOGGER.info("{} logged in while their JNPC was traveling home; they start at their base", player.getPlainTextName());
+			IStillHere.LOGGER.info(traveling
+					? "{} logged in while their JNPC was traveling home; they start at their base"
+					: "{} logged in while their JNPC was far from players (data only); they start where it left the world",
+					player.getPlainTextName());
 		}
 	}
 
@@ -310,6 +335,9 @@ public final class JnpcManager {
 		processFullBagLeaves(server);
 		if (server.getTickCount() % ARRIVAL_CHECK_INTERVAL_TICKS == 0) {
 			checkArrivals(server);
+		}
+		if (!serverStopping && server.getTickCount() % FarSimulation.CHECK_INTERVAL_TICKS == 0) {
+			FarSimulation.tick(server);
 		}
 		if (PENDING.isEmpty()) {
 			return;
@@ -460,6 +488,30 @@ public final class JnpcManager {
 	}
 
 	/**
+	 * Lê no .dat do dono onde o JNPC está (dimensão e bloco), sem criá-lo. Usado no início do servidor
+	 * para transformar direto em "só dados" um JNPC que estava no mundo (Fase 4).
+	 *
+	 * @param server servidor
+	 * @param record ficha do JNPC
+	 * @return o lugar gravado, ou vazio se o .dat não existe ou não tem posição e dimensão
+	 */
+	static Optional<GlobalPos> savedPosition(MinecraftServer server, JnpcRecord record) {
+		Optional<CompoundTag> savedTag = server.getPlayerList().loadPlayerData(new NameAndId(record.profile()));
+		if (savedTag.isEmpty()) {
+			return Optional.empty();
+		}
+		try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(IStillHere.LOGGER)) {
+			ValueInput input = TagValueInput.create(reporter, server.registryAccess(), savedTag.get());
+			ServerPlayer.SavedPosition saved = input.read(ServerPlayer.SavedPosition.MAP_CODEC)
+					.orElse(ServerPlayer.SavedPosition.EMPTY);
+			if (saved.dimension().isEmpty() || saved.position().isEmpty()) {
+				return Optional.empty();
+			}
+			return Optional.of(GlobalPos.of(saved.dimension().get(), BlockPos.containing(saved.position().get())));
+		}
+	}
+
+	/**
 	 * Grava na ficha a tarefa atual do JNPC. Chamado pelo cérebro a cada troca de tarefa, para um
 	 * reinício do servidor retomar a mesma linha do livro.
 	 *
@@ -467,8 +519,8 @@ public final class JnpcManager {
 	 * @param index número da linha do livro (a partir de 0)
 	 */
 	public static void saveTaskIndex(JnpcPlayer jnpc, int index) {
-		if (jnpc.isTravelingHome()) {
-			return; // a ficha já foi gravada com a viagem; nada mais muda até a chegada
+		if (jnpc.keepsRecordOnLeave()) {
+			return; // a ficha já foi gravada antes da saída (viagem ou "longe"); nada mais muda até a volta
 		}
 		MinecraftServer server = jnpc.level().getServer();
 		JnpcSavedData data = JnpcSavedData.get(server);
@@ -487,8 +539,8 @@ public final class JnpcManager {
 	 * @param ticks ticks desde que a comida acabou
 	 */
 	public static void saveStarvingTicks(JnpcPlayer jnpc, double ticks) {
-		if (jnpc.isTravelingHome()) {
-			return; // a ficha já foi gravada com a viagem
+		if (jnpc.keepsRecordOnLeave()) {
+			return; // a ficha já foi gravada antes da saída (viagem ou "longe")
 		}
 		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
 		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withStarvingTicks(ticks)));
@@ -538,8 +590,8 @@ public final class JnpcManager {
 	 * @param ticks ticks patrulhando com a bolsa cheia, ou JnpcRecord.NOT_FULL_BAG
 	 */
 	public static void saveFullBagTicks(JnpcPlayer jnpc, double ticks) {
-		if (jnpc.isTravelingHome()) {
-			return; // a ficha já foi gravada com a viagem
+		if (jnpc.keepsRecordOnLeave()) {
+			return; // a ficha já foi gravada antes da saída (viagem ou "longe")
 		}
 		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
 		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withFullBagTicks(ticks)));
@@ -553,8 +605,8 @@ public final class JnpcManager {
 	 * @param pending a lista atual
 	 */
 	public static void savePendingReplants(JnpcPlayer jnpc, List<PendingReplant> pending) {
-		if (jnpc.isTravelingHome()) {
-			return; // a ficha já foi gravada com a viagem
+		if (jnpc.keepsRecordOnLeave()) {
+			return; // a ficha já foi gravada antes da saída (viagem ou "longe")
 		}
 		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
 		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withPendingReplants(pending)));
@@ -568,8 +620,8 @@ public final class JnpcManager {
 	 * @param readyAt tick do jogo a partir do qual pode caçar de novo
 	 */
 	public static void saveHuntReadyAt(JnpcPlayer jnpc, long readyAt) {
-		if (jnpc.isTravelingHome()) {
-			return; // a ficha já foi gravada com a viagem
+		if (jnpc.keepsRecordOnLeave()) {
+			return; // a ficha já foi gravada antes da saída (viagem ou "longe")
 		}
 		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
 		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withHuntReadyAt(readyAt)));
@@ -692,7 +744,10 @@ public final class JnpcManager {
 			double distance = travelDistance(jnpc, home);
 			double speed = IStillHereConfig.PATROL_TRAVEL_SPEED.get(); // blocos por segundo
 			long millis = Math.max(MIN_TRAVEL_MILLIS, (long) (distance / speed * 1000.0));
-			data.put(record.get().withArrivalAt(System.currentTimeMillis() + millis));
+			// A base também vira o "lugar" da ficha (farPos): é onde o JNPC estará ao chegar, e é ali
+			// que checkArrivals e a FarSimulation procuram jogadores por perto.
+			GlobalPos homePos = GlobalPos.of(home.level().dimension(), home.blockPos());
+			data.put(record.get().withArrivalAt(System.currentTimeMillis() + millis).withFar(homePos, 0L));
 			saveNow(server);
 			jnpc.stopRiding();
 			jnpc.setTravelDestination(home);
@@ -722,6 +777,9 @@ public final class JnpcManager {
 	 * Confere as viagens que terminaram e faz o JNPC reaparecer na base (lendo o .dat, que já diz
 	 * "na base"). Se o dono está online ou entrando, não faz nada: o login dele encerra a viagem.
 	 *
+	 * <p>Fase 4: se nenhum jogador real está perto da base na chegada, o JNPC não nasce: a ficha vira
+	 * "só dados" na base (a FarSimulation o traz quando alguém chegar perto).
+	 *
 	 * @param server servidor
 	 */
 	private static void checkArrivals(MinecraftServer server) {
@@ -735,6 +793,17 @@ public final class JnpcManager {
 				continue;
 			}
 			JnpcRecord arrived = record.withArrivalAt(0L);
+			Optional<GlobalPos> home = record.farPos();
+			ServerLevel homeLevel = home.map(pos -> server.getLevel(pos.dimension())).orElse(null);
+			if (home.isPresent() && homeLevel != null && !FarSimulation.hasRealPlayerNear(homeLevel,
+					ChunkPos.containing(home.get().pos()), server.getPlayerList().getSimulationDistance())) {
+				data.put(arrived.withFar(home.get(), server.overworld().getGameTime()));
+				saveNow(server);
+				IStillHere.LOGGER.info("JNPC of {} arrived home with no real player nearby: it stays as data", record.name());
+				continue;
+			}
+			// Ficha antiga (viagem começada antes da Fase 4, sem farPos) ou jogador perto: nasce na base.
+			arrived = arrived.withoutFar();
 			data.put(arrived);
 			if (spawn(server, arrived)) {
 				IStillHere.LOGGER.info("JNPC of {} arrived home", record.name());
@@ -780,9 +849,15 @@ public final class JnpcManager {
 	 */
 	static void onJnpcRemoved(JnpcPlayer jnpc, Component reason) {
 		MinecraftServer server = jnpc.level().getServer();
+		FarSimulation.forget(jnpc.getUUID());
 		if (jnpc.isTravelingHome()) {
 			// Saiu para viajar: a ficha fica (com a hora da chegada) e o JNPC volta em checkArrivals.
 			IStillHere.LOGGER.info("JNPC of {} left the world to travel home", jnpc.getPlainTextName());
+			return;
+		}
+		if (jnpc.isLeavingForFar()) {
+			// Virou "só dados" (Fase 4): a ficha fica (com o lugar) e o JNPC volta pela FarSimulation.
+			IStillHere.LOGGER.info("JNPC of {} left the world: it is now data only", jnpc.getPlainTextName());
 			return;
 		}
 		if (serverStopping) {
@@ -814,7 +889,7 @@ public final class JnpcManager {
 	 * @param uuid   UUID procurado
 	 * @return {@code true} se há uma conexão logando com esse UUID
 	 */
-	private static boolean isLoggingIn(MinecraftServer server, UUID uuid) {
+	static boolean isLoggingIn(MinecraftServer server, UUID uuid) {
 		ServerConnectionListener connectionListener = server.getConnection();
 		if (connectionListener == null) {
 			return false;
@@ -862,7 +937,7 @@ public final class JnpcManager {
 	 *
 	 * @param server servidor
 	 */
-	private static void saveNow(MinecraftServer server) {
+	static void saveNow(MinecraftServer server) {
 		if (!serverStopping) {
 			server.getDataStorage().scheduleSave();
 		}

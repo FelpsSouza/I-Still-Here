@@ -26,6 +26,8 @@
  * (ver IStillHereCommand). As áreas follow, potions, patrol, raids e hunger vêm do DESIGN.md
  * ("Configuração pelo usuário"). As áreas hunger (fome real) e gather (minerar, coletar e bolsa de
  * expedição) entraram na Fase 3; gather foi decidida pelo usuário no início da Fase 3 em NeoForge.
+ * Na Fase 4 (decisão do usuário, 2026-12-06) entram far (simulação longe: fronteira perto/longe e,
+ * mais adiante, o teto de blocos aplicados por tick) e risk (risco, morte e punição).
  *
  * CONEXÕES: registrada em IStillHere (registerConfig). Lida por todo o código que precisa de um
  * número ajustável, sempre com .get() (ex.: IStillHereConfig.FOLLOW_DEFEND_RANGE.get()).
@@ -204,6 +206,12 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.IntValue GATHER_MAX_PILLAR_HEIGHT;
 
+	/**
+	 * far.vanish_delay: segundos seguidos sem jogador real perto (na distância de simulação do
+	 * servidor) antes de o JNPC sair do mundo e virar "só dados" (Fase 4, ver FarSimulation).
+	 */
+	public static final ModConfigSpec.IntValue FAR_VANISH_DELAY;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -343,6 +351,12 @@ public final class IStillHereConfig {
 		GATHER_MAX_PILLAR_HEIGHT = register(builder
 				.comment("Altura máxima (blocos) da torre que o JNPC constrói embaixo de si para alcançar troncos, folhas e blocos altos (patrulha e coletar). Os blocos saem da bolsa de expedição (tag de item i_still_here:jnpc_pillar_blocks) e voltam para ela quando a torre é desmontada. 0 = nunca constrói.")
 				.defineInRange("max_pillar_height", 8, 0, 32));
+		builder.pop();
+
+		builder.comment("Simulação longe (Fase 4): sem jogador real na distância de simulação do servidor, o JNPC sai do mundo e vira só dados; volta quando um jogador chega perto.").push("far");
+		FAR_VANISH_DELAY = register(builder
+				.comment("Segundos seguidos sem jogador real perto antes de o JNPC sair do mundo e virar só dados. Evita que ele saia e volte quando alguém passa na beira da distância de simulação.")
+				.defineInRange("vanish_delay", 5, 1, 600));
 		builder.pop();
 
 		SPEC = builder.build();

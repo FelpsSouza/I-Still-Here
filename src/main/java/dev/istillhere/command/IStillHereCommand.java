@@ -551,6 +551,12 @@ public final class IStillHereCommand {
 					: record.isTraveling()
 							// Fora do mundo de propósito: reaparece na base quando a viagem acabar.
 							? "viajando para casa (chega em " + Math.max(0L, (record.arrivalAtMillis() - now) / 1000L) + " s)"
+					: record.isFar()
+							// Fase 4: só dados, longe de todos os jogadores; volta quando alguém chegar perto.
+							// Minutos pelo relógio do mundo (20 ticks por segundo, 1200 por minuto).
+							? "longe, só dados, em " + record.farPos().orElseThrow().pos().toShortString() + " em "
+									+ record.farPos().orElseThrow().dimension().identifier() + " há "
+									+ Math.max(0L, (server.overworld().getGameTime() - record.farSince()) / 1200L) + " min"
 							// Ficha sem JNPC no mundo: não deveria acontecer; use /istillhere clear para limpar.
 							: "registrado, mas fora do mundo";
 			String line = "- " + record.name() + " (" + record.uuid() + "): " + where + ", há " + minutes + " min";

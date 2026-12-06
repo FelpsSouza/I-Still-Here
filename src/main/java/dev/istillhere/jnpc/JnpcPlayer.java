@@ -81,6 +81,12 @@ public class JnpcPlayer extends ServerPlayer {
 	private @Nullable HomePoint travelDestination;
 
 	/**
+	 * {@code true} quando o JNPC está saindo do mundo para virar "só dados" (Fase 4, ver
+	 * FarSimulation). Ligada logo antes de tirá-lo do mundo; diz ao JnpcManager para manter a ficha.
+	 */
+	private boolean leavingForFar;
+
+	/**
 	 * Cria o JNPC. Não o coloca no mundo: isso é feito depois pelo JnpcManager, via
 	 * {@code PlayerList.placeNewPlayer}, como o jogo faz com qualquer jogador que entra.
 	 *
@@ -151,6 +157,34 @@ public class JnpcPlayer extends ServerPlayer {
 	 */
 	public boolean isTravelingHome() {
 		return this.travelDestination != null;
+	}
+
+	/**
+	 * Marca o JNPC como "saindo para virar só dados" (Fase 4). Chamado pela FarSimulation logo antes
+	 * de tirá-lo do mundo. Diferente da viagem, a posição gravada no .dat é a de verdade (ele sai
+	 * exatamente onde está).
+	 */
+	public void markLeavingForFar() {
+		this.leavingForFar = true;
+	}
+
+	/**
+	 * Diz se esta saída do mundo mantém a ficha na lista: viagem para casa ou "virar só dados".
+	 * Nesses casos a ficha já foi gravada antes da saída, com o que o JNPC precisa para voltar.
+	 *
+	 * @return {@code true} se o JNPC está saindo para voltar depois
+	 */
+	public boolean keepsRecordOnLeave() {
+		return this.travelDestination != null || this.leavingForFar;
+	}
+
+	/**
+	 * Diz se o JNPC está saindo do mundo para virar "só dados".
+	 *
+	 * @return {@code true} se marcado por {@link #markLeavingForFar}
+	 */
+	public boolean isLeavingForFar() {
+		return this.leavingForFar;
 	}
 
 	/**

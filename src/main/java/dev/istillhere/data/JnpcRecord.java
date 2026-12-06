@@ -6,6 +6,12 @@
  * vida, XP...) NÃO fica aqui: fica no arquivo do próprio jogador (playerdata/<uuid>.dat), que o JNPC
  * lê ao nascer e grava ao sair. Ver JnpcManager.
  *
+ * ESTADOS DE UMA FICHA (Fase 4, etapa 1):
+ *  - "no mundo": o JNPC existe como jogador falso (farPos vazio, arrivalAtMillis 0);
+ *  - "viajando para casa": fora do mundo até a hora da chegada (arrivalAtMillis > 0);
+ *  - "longe": fora do mundo porque nenhum jogador real está perto; só dados (farPos preenchido,
+ *    arrivalAtMillis 0). Volta ao mundo quando um jogador real chega perto (ver FarSimulation).
+ *
  * As fichas são guardadas em lista por JnpcSavedData.
  */
 package dev.istillhere.data;
@@ -14,6 +20,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ClientInformation;
@@ -31,7 +38,7 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  * @param mainHand mão principal do jogador (direita ou esquerda)
  * @param createdAtMillis quando o JNPC foi criado (relógio do computador, em milissegundos); usado no /istillhere list
  * @param taskIndex número (a partir de 0) da linha do livro que o JNPC está fazendo; sobrevive a reinícios
- * @param arrivalAtMillis 0 se o JNPC está no mundo; senão, a hora (relógio do computador, em
+ * @param arrivalAtMillis 0 se o JNPC não está viajando; senão, a hora (relógio do computador, em
  *                        milissegundos) em que ele termina a "viagem para casa" e reaparece na base
  * @param starvingTicks relógio do "sem comida" (Fase 3): ticks desde que a comida acabou, ou -1 se
  *                      ainda há comida. Gravado para um reinício continuar a contagem de onde parou
@@ -45,10 +52,16 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  * @param huntReadyAt tick do jogo (relógio do mundo, getGameTime) a partir do qual o JNPC pode caçar
  *                    o próximo animal (caça consciente, patrol.hunt_interval); 0 = já pode. Gravado
  *                    para o intervalo sobreviver a um reinício (fechamento da Fase 3)
+ * @param farPos onde o JNPC está enquanto é "só dados" (Fase 4): o lugar onde ele saiu do mundo, ou a
+ *               base durante e depois de uma viagem para casa. Vazio = no mundo. É o lugar que a
+ *               FarSimulation olha para saber se um jogador real chegou perto
+ * @param farSince relógio do mundo (getGameTime do Overworld) em que o JNPC virou "só dados". Esse
+ *                 relógio para com o servidor desligado: o tempo passado longe só conta com o
+ *                 servidor ligado. Usado a partir da etapa 2 para calcular o que ele fez longe
  */
 public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
 		int taskIndex, long arrivalAtMillis, double starvingTicks, double fullBagTicks, List<PendingReplant> pendingReplants,
-		List<GlobalPos> pillarBlocks, long huntReadyAt) {
+		List<GlobalPos> pillarBlocks, long huntReadyAt, Optional<GlobalPos> farPos, long farSince) {
 
 	/** Valor de {@link #starvingTicks} que quer dizer "ainda há comida" (igual a JnpcHunger.NOT_STARVING). */
 	public static final double NOT_STARVING = -1.0;
@@ -58,9 +71,13 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 
 	/**
 	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor, como um cliente pediria.
-	 * O jogo mantém carregados os chunks em volta de cada jogador conforme esse valor; 2 é o mínimo
-	 * aceito pelo jogo e evita que um JNPC parado carregue uma área grande à toa.
-	 * TODO(fase4): a simulação preguiçosa deve eliminar até isso.
+	 *
+	 * <p>ATENÇÃO (conferido nos fontes da 26.1.2 na Fase 4): este valor só limita quais chunks seriam
+	 * ENVIADOS a um cliente (que o JNPC nem tem). Ele NÃO diminui o que o JNPC mantém carregado: ao
+	 * entrar no mundo, todo jogador (o JNPC também) ganha do jogo um ticket de carregamento com a
+	 * distância de visão do servidor e um ticket de simulação com a distância de simulação do servidor
+	 * ({@code DistanceManager.addPlayer}). Por isso a Fase 4 tira o JNPC do mundo quando nenhum jogador
+	 * real está perto (ver FarSimulation): só assim ele deixa de carregar chunks. 2 é o mínimo aceito.
 	 */
 	public static final int JNPC_VIEW_DISTANCE = 2;
 
@@ -89,7 +106,11 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			// Campo novo da etapa 9e (torre de blocos). GlobalPos = posição + dimensão.
 			GlobalPos.CODEC.listOf().lenientOptionalFieldOf("pillar_blocks", List.of()).forGetter(JnpcRecord::pillarBlocks),
 			// Campo novo do fechamento da Fase 3: fichas antigas começam com a caça liberada.
-			Codec.LONG.optionalFieldOf("hunt_ready_at", 0L).forGetter(JnpcRecord::huntReadyAt)
+			Codec.LONG.optionalFieldOf("hunt_ready_at", 0L).forGetter(JnpcRecord::huntReadyAt),
+			// Campos novos da Fase 4: fichas antigas não os têm e começam "no mundo". Sem valor padrão,
+			// optionalFieldOf devolve um Optional (vazio quando o campo não está no arquivo).
+			GlobalPos.CODEC.optionalFieldOf("far_pos").forGetter(JnpcRecord::farPos),
+			Codec.LONG.optionalFieldOf("far_since", 0L).forGetter(JnpcRecord::farSince)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -102,7 +123,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
 		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING, NOT_FULL_BAG,
-				List.of(), List.of(), 0L);
+				List.of(), List.of(), 0L, Optional.empty(), 0L);
 	}
 
 	/**
@@ -113,7 +134,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withTaskIndex(int index) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis, this.starvingTicks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince);
 	}
 
 	/**
@@ -124,7 +145,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withArrivalAt(long arrivalAt) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt, this.starvingTicks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince);
 	}
 
 	/**
@@ -135,7 +156,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withStarvingTicks(double ticks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis, ticks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince);
 	}
 
 	/**
@@ -146,7 +167,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withFullBagTicks(double ticks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, ticks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt);
+				this.starvingTicks, ticks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince);
 	}
 
 	/**
@@ -157,7 +178,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withPendingReplants(List<PendingReplant> pending) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, List.copyOf(pending), this.pillarBlocks, this.huntReadyAt);
+				this.starvingTicks, this.fullBagTicks, List.copyOf(pending), this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince);
 	}
 
 	/**
@@ -168,7 +189,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withPillarBlocks(List<GlobalPos> blocks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, this.pendingReplants, List.copyOf(blocks), this.huntReadyAt);
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, List.copyOf(blocks), this.huntReadyAt, this.farPos, this.farSince);
 	}
 
 	/**
@@ -179,7 +200,30 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withHuntReadyAt(long readyAt) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, readyAt);
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, readyAt, this.farPos, this.farSince);
+	}
+
+	/**
+	 * Cópia da ficha marcada como "só dados" (longe) num lugar, desde um instante do relógio do mundo.
+	 * Também usada no começo de uma viagem para casa, com a base como lugar (ver JnpcManager).
+	 *
+	 * @param pos   onde o JNPC está (dimensão + bloco)
+	 * @param since relógio do mundo (getGameTime do Overworld) em que ele virou "só dados"
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withFar(GlobalPos pos, long since) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, Optional.of(pos), since);
+	}
+
+	/**
+	 * Cópia da ficha de volta ao estado "no mundo" (sem lugar de "só dados").
+	 *
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withoutFar() {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, Optional.empty(), 0L);
 	}
 
 	/**
@@ -189,6 +233,16 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public boolean isTraveling() {
 		return this.arrivalAtMillis > 0;
+	}
+
+	/**
+	 * Diz se o JNPC está "longe": fora do mundo, só dados, esperando um jogador real chegar perto.
+	 * Uma ficha viajando NÃO conta como longe, mesmo já tendo o lugar da base em {@link #farPos}.
+	 *
+	 * @return {@code true} se é só dados e não está viajando
+	 */
+	public boolean isFar() {
+		return this.farPos.isPresent() && !this.isTraveling();
 	}
 
 	/** @return UUID do jogador dono do JNPC (o JNPC usa o mesmo UUID) */
