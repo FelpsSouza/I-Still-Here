@@ -250,6 +250,21 @@ PatrolBehavior.tick (patrulha pacífica, ativa e a patrulha "sem comida")
   └─ nada: patrulha normal
 ```
 
+### Bolsa cheia na patrulha (Fase 3, etapa 6c)
+
+```
+PatrolBehavior.checkFullBag (a cada tick, antes da colheita; não na patrulha "sem comida")
+  ├─ já no modo bolsa cheia → JnpcBrain.tickFullBagMode: relógio +1 (gravado na ficha a cada segundo), só patrulha
+  │     passou patrol.full_bag_patrol_time (15 min) → aviso ao dono + JnpcManager.requestFullBagLeave
+  │     fim do tick: frase sorteada de patrol.full_bag_leave_messages ({nick} = nome) no chat, e o JNPC sai
+  ├─ bolsa com espaço → colhe, corta árvores e patrulha normalmente
+  └─ bolsa acabou de encher → entra no modo (relógio 0) ANTES de tentar guardar
+        sem baú no livro → aviso ao dono, só patrulha
+        com baú → depositThen(esta patrulha): deu certo → modo acaba, a mesma patrulha continua
+                                              falhou → aviso ao dono, a patrulha recomeça já no modo (sem tentar de novo)
+Login do dono: avisos e bolsa entregues (BagDelivery), como sempre
+```
+
 ### Seguir e portais
 
 1. O alvo atravessa um portal: o NeoForge dispara `PlayerChangedDimensionEvent` → `JnpcManager.onPlayerChangedDimension` avisa o cérebro de cada JNPC.
@@ -303,6 +318,8 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Distância máxima até o Baú de Expedição | config `gather.chest_max_distance` (padrão 64) |
 | Plantas que a patrulha colhe | datapack: tags `jnpc_crops`, `jnpc_tall_plants`, `jnpc_stem_fruits` (e `jnpc_food_plants` para a prioridade com fome) |
 | Ferramenta das folhas não pedidas (hoje: enxada sem Toque Suave, senão a mão) | `BlockBreaker.isFoliageTool` |
+| Tempo só patrulhando com a bolsa cheia sem baú (padrão 15 min) | config `patrol.full_bag_patrol_time` |
+| Frases da saída por bolsa cheia | config `patrol.full_bag_leave_messages` (só no arquivo; `{nick}` = o nome) |
 | Altura e largura das folhas procuradas para mudas | `TreeReplantBehavior.LEAF_MAX_HEIGHT` e `LEAF_SPREAD` |
 | Frequência e tamanho da busca de plantas | constantes no topo de `HarvestWork` (`SCAN_INTERVAL_TICKS`, `SCAN_BLOCKS_PER_TICK`...) |
 | Quantos avisos guardar para o dono | `OwnerNotices.MAX_NOTICES` (10, decidido no `DESIGN.md`) |

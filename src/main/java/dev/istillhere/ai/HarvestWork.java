@@ -33,8 +33,8 @@
  * folhas para mudas e replanta (TreeReplantBehavior). Com fome ("sem comida"), árvores ficam de fora:
  * a prioridade é a comida.
  *
- * BOLSA CHEIA: por enquanto, a colheita simplesmente para (o JNPC só patrulha).
- * TODO(fase3): etapa 6c, levar ao Baú de Expedição e a patrulha de 15 min sem baú.
+ * BOLSA CHEIA: a colheita para; quem decide o resto (levar ao baú, ou o modo bolsa cheia de 15 min
+ * só patrulhando) é a PatrolBehavior.checkFullBag (etapa 6c).
  *
  * CONEXÕES: criado pela PatrolBehavior (um por patrulha); usa BlockReach, BlockBreaker, ExpeditionBag e
  * DropClaims; onFarmlandTrample ligado em IStillHere.
@@ -177,7 +177,7 @@ public class HarvestWork {
 	public boolean tick(JnpcBrain brain, int radius) {
 		JnpcPlayer jnpc = brain.jnpc();
 		if (ExpeditionBag.of(jnpc).isFull()) {
-			// TODO(fase3): etapa 6c (levar ao baú; sem baú, 15 min só patrulhando e saída).
+			// A patrulha cuida do resto (PatrolBehavior.checkFullBag).
 			this.reset(brain);
 			return false;
 		}
@@ -374,6 +374,15 @@ public class HarvestWork {
 		this.skipped.put(pos, brain.jnpc().level().getGameTime() + SKIP_TICKS);
 		IStillHere.LOGGER.info("JNPC of {} skipped plant at {} during patrol: {}", brain.jnpc().getPlainTextName(),
 				pos.toShortString(), reason);
+	}
+
+	/**
+	 * Para a colheita em andamento (chamado pela patrulha quando a bolsa enche).
+	 *
+	 * @param brain o cérebro
+	 */
+	public void stop(JnpcBrain brain) {
+		this.reset(brain);
 	}
 
 	/**

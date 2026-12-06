@@ -122,6 +122,16 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue PATROL_VANISH_TIMEOUT;
 	/** Velocidade da viagem para casa (blocos por segundo); 4.317 é a de um jogador andando. */
 	public static final ModConfigSpec.DoubleValue PATROL_TRAVEL_SPEED;
+	/**
+	 * Bolsa cheia na patrulha sem conseguir guardar no Baú de Expedição (sem baú, baú cheio, recusado):
+	 * minutos só patrulhando (sem colher nem cortar árvores) antes de sair do servidor de vez.
+	 */
+	public static final ModConfigSpec.DoubleValue PATROL_FULL_BAG_PATROL_TIME;
+	/**
+	 * Frases que aparecem no chat quando o JNPC sai com a bolsa cheia ({nick} = o nome). Só no arquivo,
+	 * pelo mesmo motivo de hunger.starvation_messages.
+	 */
+	public static final ModConfigSpec.ConfigValue<List<? extends String>> PATROL_FULL_BAG_LEAVE_MESSAGES;
 
 	// ---------------------------------------------------------------------------------------------
 	// raids: pillagers
@@ -194,6 +204,17 @@ public final class IStillHereConfig {
 			"Meu estômago desistiu antes de mim. Fui.",
 			"Trabalhei até a última caloria. Agora preciso descansar... bem longe daqui.");
 
+	/**
+	 * Frases padrão da saída por bolsa cheia (decisão do usuário na Fase 3: a primeira é a frase dele;
+	 * as outras, variações). {nick} vira o nome do jogador.
+	 */
+	private static final List<String> DEFAULT_FULL_BAG_LEAVE_MESSAGES = List.of(
+			"{nick} saiu em busca de materiais em terras distantes para criar um lugar onde pudesse guardar seus pertences.",
+			"{nick} partiu com a bolsa abarrotada, jurando voltar com um baú do tamanho de uma montanha.",
+			"{nick} não tinha mais onde guardar nada e foi atrás de madeira para construir o próprio baú.",
+			"Com a bolsa quase estourando, {nick} seguiu para terras distantes em busca de um lugar seguro para seus tesouros.",
+			"{nick} cansou de carregar tudo nas costas e foi procurar um canto para guardar suas coisas.");
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -261,6 +282,14 @@ public final class IStillHereConfig {
 		PATROL_TRAVEL_SPEED = register(builder
 				.comment("Velocidade da viagem para casa (blocos por segundo). 4.317 = jogador andando.")
 				.defineInRange("travel_speed", 4.317, 0.1, 100.0));
+		PATROL_FULL_BAG_PATROL_TIME = register(builder
+				.comment("Bolsa cheia na patrulha sem conseguir guardar no Baú de Expedição (sem baú, baú cheio ou recusado): minutos só patrulhando, sem colher, antes de sair do servidor de vez.")
+				.defineInRange("full_bag_patrol_time", 15.0, 0.0, 1440.0));
+		// Sem register(): fica fora do comando (ver o Javadoc do campo).
+		PATROL_FULL_BAG_LEAVE_MESSAGES = builder
+				.comment("Frases no chat quando o JNPC sai com a bolsa cheia (uma sorteada; {nick} = o nome do jogador). Lista vazia = sai calado.")
+				.defineListAllowEmpty("full_bag_leave_messages", DEFAULT_FULL_BAG_LEAVE_MESSAGES, () -> "...",
+						value -> value instanceof String);
 		builder.pop();
 
 		builder.comment("Pillagers e raids: o JNPC foge deles e só se defende se encurralado.").push("raids");

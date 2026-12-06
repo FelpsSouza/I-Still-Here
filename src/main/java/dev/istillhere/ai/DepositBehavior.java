@@ -3,8 +3,9 @@
  * abre e guarda tudo (ExpeditionChest.deposit). Depois volta ao que estava fazendo.
  *
  * QUANDO ACONTECE (DESIGN.md, "Regras da bolsa e do Baú de Expedição"): quando a bolsa enche no meio
- * de minerar/coletar (depois do depósito, a MESMA tarefa continua, do ponto onde parou) e ao terminar
- * cada minerar/coletar (depois, a linha seguinte do livro). Quem pede é o JnpcBrain.depositThen.
+ * de minerar/coletar (depois do depósito, a MESMA tarefa continua, do ponto onde parou), ao terminar
+ * cada minerar/coletar (depois, a linha seguinte do livro) e quando a bolsa enche na patrulha (etapa
+ * 6c: depois, a mesma patrulha continua). Quem pede é o JnpcBrain.depositThen.
  *
  * FALHAS: baú cheio, destruído, recusado (tranca, claim) ou fora de alcance → o JNPC passa para a
  * próxima tarefa, e o dono recebe um aviso no chat no próximo login (OwnerNotices). O que não coube
@@ -142,6 +143,8 @@ public class DepositBehavior implements JnpcBehavior {
 			this.fail(brain, "o baú encheu; " + result.left() + " itens ficaram na bolsa");
 			return;
 		}
+		// A bolsa foi guardada: se a patrulha estava no modo bolsa cheia, ele acaba (etapa 6c).
+		brain.endFullBagMode();
 		if (this.resumeWith != null) {
 			brain.resumeBehavior(this.resumeWith);
 		} else {

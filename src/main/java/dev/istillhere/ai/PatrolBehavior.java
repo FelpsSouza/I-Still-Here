@@ -17,6 +17,9 @@
  * ÁRVORES (etapa 6b): sem planta pronta, a patrulha corta uma árvore natural da área por vez
  * (GatherBehavior.forPatrolTree), quebra as folhas soltas para mudas e replanta (TreeReplantBehavior);
  * depois volta a esta mesma patrulha. Não na patrulha do "sem comida".
+ * BOLSA CHEIA (etapa 6c): a patrulha leva a bolsa ao Baú de Expedição e continua. Sem baú (ou se o
+ * depósito falhar), entra no modo bolsa cheia do JnpcBrain: só patrulha, sem colher nem cortar
+ * árvores, por patrol.full_bag_patrol_time minutos, e depois sai do servidor (ver checkFullBag).
  * TODO(fase3): caçar na patrulha ativa (etapa 7), entre o replantio e a patrulha.
  *
  * CONEXÕES: criado pelo JnpcBrain a partir de uma tarefa JnpcTask.Patrol (e pelo StarvingBehavior);
@@ -24,6 +27,8 @@
  */
 package dev.istillhere.ai;
 
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.task.JnpcTask;
 import net.minecraft.core.BlockPos;
@@ -61,6 +66,16 @@ public class PatrolBehavior implements JnpcBehavior {
 
 	/** {@code true} enquanto está voltando para dentro do círculo. */
 	private boolean returningInside;
+
+	/** Resposta de checkFullBag: o que a patrulha faz neste tick. */
+	private enum FullBag {
+		/** Bolsa com espaço: colher, cortar árvores e patrulhar normalmente. */
+		OK,
+		/** Modo bolsa cheia: só patrulhar. */
+		ONLY_PATROL,
+		/** O cérebro trocou para o depósito: este tick acabou. */
+		HANDED_OFF
+	}
 
 	/** A colheita e o replantio dentro do raio (um por patrulha). */
 	private final HarvestWork harvest = new HarvestWork();
@@ -119,9 +134,13 @@ public class PatrolBehavior implements JnpcBehavior {
 		}
 		this.returningInside = false;
 
+		FullBag fullBag = this.checkFullBag(brain);
+		if (fullBag == FullBag.HANDED_OFF) {
+			return;
+		}
 		// Colher e replantar vêm antes de andar a esmo. Se a colheita usou o tick, a pausa do ponto
 		// recomeça depois (o JNPC não fica parado à toa ao terminar uma planta).
-		if (this.harvest.tick(brain, radius)) {
+		if (fullBag == FullBag.OK && this.harvest.tick(brain, radius)) {
 			this.pauseTicks = 0;
 			return;
 		}
@@ -129,7 +148,7 @@ public class PatrolBehavior implements JnpcBehavior {
 		// as folhas para mudas e replanta (TreeReplantBehavior); no fim, volta a ESTA patrulha.
 		// Só a patrulha comum: a do "sem comida" (StarvingBehavior) não corta árvores (takeTree devolve
 		// null com fome), porque trocar de comportamento a tiraria do "sem comida".
-		BlockPos tree = this.harvest.takeTree(brain);
+		BlockPos tree = fullBag == FullBag.OK ? this.harvest.takeTree(brain) : null;
 		if (tree != null) {
 			GatherBehavior cutting = GatherBehavior.forPatrolTree(brain, tree, radius, this);
 			if (cutting != null) {
@@ -171,6 +190,42 @@ public class PatrolBehavior implements JnpcBehavior {
 		double angle = random.nextDouble() * Math.PI * 2.0;
 		BlockPos center = home.blockPos();
 		return center.offset((int) Math.round(Math.cos(angle) * distance), 0, (int) Math.round(Math.sin(angle) * distance));
+	}
+
+	/**
+	 * Bolsa cheia na patrulha (etapa 6c), nesta ordem:
+	 * <ol>
+	 *   <li>sem comida: nada aqui (o relógio da fome manda; a colheita já para sozinha com a bolsa
+	 *       cheia);</li>
+	 *   <li>já no modo bolsa cheia: avança o relógio (que pede a saída no fim) e só patrulha;</li>
+	 *   <li>a bolsa acabou de encher: entra no modo ANTES de tentar guardar. Com baú, pede o depósito
+	 *       (depois dele, esta mesma patrulha continua e o modo acaba); se o depósito falhar, a
+	 *       patrulha recomeça já no modo e não tenta de novo. Sem baú, avisa o dono e só patrulha.</li>
+	 * </ol>
+	 *
+	 * @param brain o cérebro
+	 * @return o que fazer neste tick
+	 */
+	private FullBag checkFullBag(JnpcBrain brain) {
+		if (brain.hunger().isStarving()) {
+			return FullBag.OK;
+		}
+		if (brain.isFullBagMode()) {
+			brain.tickFullBagMode();
+			return FullBag.ONLY_PATROL;
+		}
+		if (!ExpeditionBag.of(brain.jnpc()).isFull()) {
+			return FullBag.OK;
+		}
+		this.harvest.stop(brain);
+		brain.startFullBagMode();
+		if (ToDoListBook.findExpeditionChest(brain.jnpc()).isEmpty()) {
+			brain.noticeFullBagWithoutChest();
+			return FullBag.ONLY_PATROL;
+		}
+		// Linha de sucesso e de falha: a desta mesma patrulha (só usada se o depósito falhar).
+		brain.depositThen(this, brain.taskIndex(), brain.taskIndex());
+		return FullBag.HANDED_OFF;
 	}
 
 	@Override

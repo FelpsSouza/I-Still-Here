@@ -24,6 +24,12 @@
  * pede depositThen; o cérebro troca para o DepositBehavior, que leva a bolsa ao baú e depois devolve
  * o controle (ao mesmo comportamento, que continua de onde parou, ou a uma linha do livro).
  *
+ * BOLSA CHEIA NA PATRULHA (Fase 3, etapa 6c): a patrulha leva a bolsa cheia ao baú (depositThen) e
+ * continua. Se não der para guardar (sem baú, baú cheio, recusado), entra no "modo bolsa cheia": só
+ * patrulha, sem colher, por patrol.full_bag_patrol_time minutos, e então sai do servidor com uma
+ * frase dramática. O relógio desse modo fica aqui e na ficha (JnpcRecord.fullBagTicks), como o do
+ * "sem comida". Só um depósito que dá certo (bolsa vazia) encerra o modo.
+ *
  * CONEXÕES: criado pelo JnpcManager quando o JNPC nasce; o JnpcPlayer chama tick(); os
  * comportamentos (pacote ai) usam os métodos de acesso e pedem trocas de tarefa.
  */
@@ -37,6 +43,7 @@ import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -88,6 +95,21 @@ public class JnpcBrain {
 
 	/** {@code true} depois do /istillhere debug depositfail: o próximo depósito falha de propósito (uma vez). */
 	private boolean forceDepositFailure;
+
+	/** Valor do relógio da bolsa cheia que quer dizer "fora do modo" (igual a JnpcRecord.NOT_FULL_BAG). */
+	public static final double NOT_FULL_BAG = -1.0;
+
+	/** Ticks num minuto (20 por segundo). */
+	private static final double TICKS_PER_MINUTE = 20.0 * 60.0;
+
+	/** De quantos em quantos ticks o relógio da bolsa cheia é gravado na ficha. 20 ticks = 1 s. */
+	private static final int FULL_BAG_SAVE_INTERVAL = 20;
+
+	/** Relógio do modo bolsa cheia: ticks nesse modo, ou {@link #NOT_FULL_BAG}. */
+	private double fullBagTicks = NOT_FULL_BAG;
+
+	/** {@code true} depois que a saída por bolsa cheia foi pedida (para não pedir duas vezes). */
+	private boolean leavingWithFullBag;
 
 	/** Base calculada (guardada para não recalcular a cada tick); {@code null} = recalcular. */
 	private @Nullable HomePoint home;
@@ -350,7 +372,7 @@ public class JnpcBrain {
 	 * Bolsa cheia e nenhum Baú de Expedição no livro: deixa um aviso para o dono (decisão da etapa 5).
 	 * Avisos iguais seguidos não se repetem (OwnerNotices).
 	 */
-	private void noticeFullBagWithoutChest() {
+	void noticeFullBagWithoutChest() {
 		IStillHere.LOGGER.info("JNPC of {}: expedition bag is full and there is no expedition chest", this.jnpc.getPlainTextName());
 		OwnerNotices.add(this.jnpc, "Seu personagem encheu a bolsa de expedição, mas não tem Baú de Expedição. "
 				+ "Escolha um com Shift + botão direito segurando o To Do List.");
@@ -591,7 +613,87 @@ public class JnpcBrain {
 		String task = this.behavior != null ? this.behavior.describe() : "parado";
 		String fight = this.raiders.describe() != null ? this.raiders.describe() : this.combat.describe();
 		String doing = fight != null ? fight + " (" + task + ")" : task;
-		return doing + ", " + this.hunger.describe();
+		String fullBag = this.isFullBagMode() ? ", sem onde guardar a bolsa há " + (long) this.fullBagMinutes() + " min" : "";
+		return doing + ", " + this.hunger.describe() + fullBag;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Bolsa cheia na patrulha (etapa 6c)
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Devolve o relógio da bolsa cheia gravado na ficha (chamado pelo JnpcManager ao criar o JNPC,
+	 * antes de resumeAt).
+	 *
+	 * @param ticks o valor da ficha
+	 */
+	public void restoreFullBagTicks(double ticks) {
+		this.fullBagTicks = ticks;
+	}
+
+	/**
+	 * @return {@code true} no modo bolsa cheia (só patrulha, sem colher)
+	 */
+	public boolean isFullBagMode() {
+		return this.fullBagTicks >= 0.0;
+	}
+
+	/**
+	 * Entra no modo bolsa cheia (o relógio começa do zero). Chamado pela patrulha quando a bolsa
+	 * enche, ANTES de tentar o depósito: se o depósito falhar, a patrulha recomeça já nesse modo e não
+	 * tenta de novo; se der certo, o DepositBehavior chama {@link #endFullBagMode}.
+	 */
+	void startFullBagMode() {
+		if (this.isFullBagMode()) {
+			return;
+		}
+		this.fullBagTicks = 0.0;
+		JnpcManager.saveFullBagTicks(this.jnpc, this.fullBagTicks);
+		IStillHere.LOGGER.info("JNPC of {}: expedition bag is full during patrol", this.jnpc.getPlainTextName());
+	}
+
+	/**
+	 * Sai do modo bolsa cheia (a bolsa foi guardada no baú). Sem efeito fora do modo.
+	 */
+	void endFullBagMode() {
+		if (!this.isFullBagMode()) {
+			return;
+		}
+		this.fullBagTicks = NOT_FULL_BAG;
+		JnpcManager.saveFullBagTicks(this.jnpc, this.fullBagTicks);
+		IStillHere.LOGGER.info("JNPC of {}: expedition bag stored, back to normal patrol", this.jnpc.getPlainTextName());
+	}
+
+	/**
+	 * Um tick no modo bolsa cheia (chamado pela patrulha): avança o relógio, grava na ficha a cada
+	 * segundo e, passado patrol.full_bag_patrol_time, pede a saída de vez.
+	 */
+	void tickFullBagMode() {
+		if (!this.isFullBagMode() || this.leavingWithFullBag) {
+			return;
+		}
+		this.fullBagTicks++;
+		if ((long) this.fullBagTicks % FULL_BAG_SAVE_INTERVAL == 0) {
+			JnpcManager.saveFullBagTicks(this.jnpc, this.fullBagTicks);
+		}
+		if (this.fullBagMinutes() >= IStillHereConfig.PATROL_FULL_BAG_PATROL_TIME.get()) {
+			this.leavingWithFullBag = true;
+			this.stopBreaking();
+			this.combat.clear();
+			this.navigator().stop();
+			// Número sem zeros sobrando: "15" em vez de "15.0"; "0.5" continua "0.5".
+			String minutes = BigDecimal.valueOf(IStillHereConfig.PATROL_FULL_BAG_PATROL_TIME.get()).stripTrailingZeros().toPlainString();
+			OwnerNotices.add(this.jnpc, "Seu personagem passou " + minutes
+					+ " min com a bolsa de expedição cheia, sem onde guardá-la, e saiu do servidor. A bolsa foi entregue a você.");
+			JnpcManager.requestFullBagLeave(this.jnpc);
+		}
+	}
+
+	/**
+	 * @return minutos no modo bolsa cheia (0 fora dele)
+	 */
+	public double fullBagMinutes() {
+		return Math.max(0.0, this.fullBagTicks) / TICKS_PER_MINUTE;
 	}
 
 	// ------------------------------------------------------------------------------------------

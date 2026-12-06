@@ -385,7 +385,8 @@ public class GatherBehavior implements JnpcBehavior {
 				// comportamento (continua de onde parou, sem esquecer os blocos já recusados); se não
 				// der para guardar, segue para a próxima linha.
 				if (ExpeditionBag.of(brain.jnpc()).isFull() && this.treeReturn != null) {
-					// TODO(fase3): etapa 6c (bolsa cheia na patrulha: levar ao baú e continuar).
+					// Modo árvore: para de cortar, replanta e volta à patrulha, que leva a bolsa ao baú
+					// (PatrolBehavior.checkFullBag, etapa 6c).
 					this.finish(brain, "a bolsa encheu");
 					return;
 				}

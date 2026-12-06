@@ -33,12 +33,18 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  *                        milissegundos) em que ele termina a "viagem para casa" e reaparece na base
  * @param starvingTicks relógio do "sem comida" (Fase 3): ticks desde que a comida acabou, ou -1 se
  *                      ainda há comida. Gravado para um reinício continuar a contagem de onde parou
+ * @param fullBagTicks relógio da "bolsa cheia sem baú" (Fase 3, etapa 6c): ticks patrulhando com a
+ *                     bolsa cheia sem conseguir guardá-la, ou -1 fora desse modo. Gravado pelo mesmo
+ *                     motivo do starvingTicks
  */
 public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
-		int taskIndex, long arrivalAtMillis, double starvingTicks) {
+		int taskIndex, long arrivalAtMillis, double starvingTicks, double fullBagTicks) {
 
 	/** Valor de {@link #starvingTicks} que quer dizer "ainda há comida" (igual a JnpcHunger.NOT_STARVING). */
 	public static final double NOT_STARVING = -1.0;
+
+	/** Valor de {@link #fullBagTicks} que quer dizer "fora do modo bolsa cheia" (igual a JnpcBrain.NOT_FULL_BAG). */
+	public static final double NOT_FULL_BAG = -1.0;
 
 	/**
 	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor, como um cliente pediria.
@@ -64,7 +70,9 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			Codec.INT.optionalFieldOf("task_index", 0).forGetter(JnpcRecord::taskIndex),
 			Codec.LONG.optionalFieldOf("arrival_at", 0L).forGetter(JnpcRecord::arrivalAtMillis),
 			// Campo novo da Fase 3: fichas antigas não o têm e começam "com comida".
-			Codec.DOUBLE.optionalFieldOf("starving_ticks", NOT_STARVING).forGetter(JnpcRecord::starvingTicks)
+			Codec.DOUBLE.optionalFieldOf("starving_ticks", NOT_STARVING).forGetter(JnpcRecord::starvingTicks),
+			// Campo novo da etapa 6c: fichas antigas não o têm e começam fora do modo bolsa cheia.
+			Codec.DOUBLE.optionalFieldOf("full_bag_ticks", NOT_FULL_BAG).forGetter(JnpcRecord::fullBagTicks)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -76,7 +84,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
-		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING);
+		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING, NOT_FULL_BAG);
 	}
 
 	/**
@@ -86,7 +94,8 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 * @return a ficha nova
 	 */
 	public JnpcRecord withTaskIndex(int index) {
-		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis, this.starvingTicks);
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis, this.starvingTicks,
+				this.fullBagTicks);
 	}
 
 	/**
@@ -96,7 +105,8 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 * @return a ficha nova
 	 */
 	public JnpcRecord withArrivalAt(long arrivalAt) {
-		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt, this.starvingTicks);
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt, this.starvingTicks,
+				this.fullBagTicks);
 	}
 
 	/**
@@ -106,7 +116,19 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 * @return a ficha nova
 	 */
 	public JnpcRecord withStarvingTicks(double ticks) {
-		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis, ticks);
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis, ticks,
+				this.fullBagTicks);
+	}
+
+	/**
+	 * Cópia da ficha com outro valor no relógio da bolsa cheia.
+	 *
+	 * @param ticks ticks patrulhando com a bolsa cheia, ou {@link #NOT_FULL_BAG}
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withFullBagTicks(double ticks) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
+				this.starvingTicks, ticks);
 	}
 
 	/**

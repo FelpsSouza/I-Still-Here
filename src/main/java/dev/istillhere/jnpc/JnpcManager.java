@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
@@ -107,11 +108,20 @@ public final class JnpcManager {
 	 */
 	private static final Map<UUID, JnpcPlayer> TRAVEL_REQUESTS = new LinkedHashMap<>();
 
+	/** Marca, nas frases de patrol.full_bag_leave_messages, onde entra o nome do jogador. */
+	public static final String NICK_PLACEHOLDER = "{nick}";
+
 	/**
 	 * Pedidos de saída por fome (fim do "sem comida"), executados no fim do tick do servidor, pelo
 	 * mesmo motivo da viagem: tirar um jogador do mundo no meio do tick dele é arriscado.
 	 */
 	private static final Map<UUID, JnpcPlayer> STARVATION_LEAVES = new LinkedHashMap<>();
+
+	/**
+	 * Pedidos de saída por bolsa cheia sem baú (fim dos patrol.full_bag_patrol_time minutos, etapa
+	 * 6c). Mesmo motivo: executados no fim do tick do servidor.
+	 */
+	private static final Map<UUID, JnpcPlayer> FULL_BAG_LEAVES = new LinkedHashMap<>();
 
 	/** {@code true} do evento "servidor desligando" em diante: ninguém vira JNPC no desligamento. */
 	private static boolean serverStopping;
@@ -146,6 +156,7 @@ public final class JnpcManager {
 		RECENTLY_REMOVED.clear();
 		TRAVEL_REQUESTS.clear();
 		STARVATION_LEAVES.clear();
+		FULL_BAG_LEAVES.clear();
 	}
 
 	/**
@@ -187,8 +198,9 @@ public final class JnpcManager {
 		PENDING.clear();
 		TRAVEL_REQUESTS.clear();
 		// Um JNPC que ia sair por fome no desligamento fica na lista e volta no próximo início, com o
-		// relógio gravado: sai logo depois.
+		// relógio gravado: sai logo depois. O mesmo vale para a saída por bolsa cheia.
 		STARVATION_LEAVES.clear();
+		FULL_BAG_LEAVES.clear();
 	}
 
 	/**
@@ -296,6 +308,7 @@ public final class JnpcManager {
 		MinecraftServer server = event.getServer();
 		processTravelRequests(server);
 		processStarvationLeaves(server);
+		processFullBagLeaves(server);
 		if (server.getTickCount() % ARRIVAL_CHECK_INTERVAL_TICKS == 0) {
 			checkArrivals(server);
 		}
@@ -427,6 +440,8 @@ public final class JnpcManager {
 			// ORDEM IMPORTA: o relógio do "sem comida" volta ANTES de resumeAt, que olha se o JNPC
 			// está sem comida para escolher entre a tarefa do livro e o StarvingBehavior.
 			brain.hunger().restoreStarving(record.starvingTicks());
+			// O relógio da bolsa cheia também volta antes: a patrulha olha esse modo no primeiro tick.
+			brain.restoreFullBagTicks(record.fullBagTicks());
 			jnpc.setBrain(brain);
 			if (!tasks.isEmpty()) {
 				brain.resumeAt(record.taskIndex());
@@ -508,6 +523,64 @@ public final class JnpcManager {
 			}
 			IStillHere.LOGGER.info("JNPC of {} is leaving the server: out of food", jnpc.getPlainTextName());
 			remove(server, jnpc.getUUID(), Component.literal("Saiu do servidor por falta de comida"));
+		}
+	}
+
+	// ------------------------------------------------------------------
+	// Bolsa cheia sem baú (Fase 3, etapa 6c): relógio e saída de vez
+	// ------------------------------------------------------------------
+
+	/**
+	 * Grava na ficha o relógio da bolsa cheia (chamado pelo JnpcBrain a cada segundo nesse modo, e ao
+	 * entrar e sair dele). Só muda a memória; o arquivo é gravado na próxima gravação automática.
+	 *
+	 * @param jnpc  o JNPC
+	 * @param ticks ticks patrulhando com a bolsa cheia, ou JnpcRecord.NOT_FULL_BAG
+	 */
+	public static void saveFullBagTicks(JnpcPlayer jnpc, double ticks) {
+		if (jnpc.isTravelingHome()) {
+			return; // a ficha já foi gravada com a viagem
+		}
+		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
+		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withFullBagTicks(ticks)));
+	}
+
+	/**
+	 * Pede a saída de vez do JNPC por bolsa cheia sem baú. Executada no fim do tick.
+	 *
+	 * @param jnpc o JNPC
+	 */
+	public static void requestFullBagLeave(JnpcPlayer jnpc) {
+		FULL_BAG_LEAVES.put(jnpc.getUUID(), jnpc);
+	}
+
+	/**
+	 * Executa as saídas por bolsa cheia: uma frase sorteada de patrol.full_bag_leave_messages (com
+	 * {nick} trocado pelo nome) aparece no chat de todos, em amarelo como as mensagens de entrada e
+	 * saída, e o JNPC sai pelo mesmo caminho do /istillhere clear. A bolsa e os avisos ficam no
+	 * arquivo do dono e são entregues no próximo login (BagDelivery).
+	 *
+	 * @param server o servidor
+	 */
+	private static void processFullBagLeaves(MinecraftServer server) {
+		if (FULL_BAG_LEAVES.isEmpty()) {
+			return;
+		}
+		List<JnpcPlayer> requests = List.copyOf(FULL_BAG_LEAVES.values());
+		FULL_BAG_LEAVES.clear();
+		List<? extends String> messages = IStillHereConfig.PATROL_FULL_BAG_LEAVE_MESSAGES.get();
+		for (JnpcPlayer jnpc : requests) {
+			if (jnpc.isRemoved()) {
+				continue; // o dono entrou neste mesmo tick
+			}
+			if (!messages.isEmpty()) {
+				String message = messages.get(jnpc.getRandom().nextInt(messages.size()))
+						.replace(NICK_PLACEHOLDER, jnpc.getPlainTextName());
+				server.getPlayerList().broadcastSystemMessage(Component.literal(message).withStyle(ChatFormatting.YELLOW), false);
+			}
+			IStillHere.LOGGER.info("JNPC of {} is leaving the server: expedition bag full with nowhere to store it",
+					jnpc.getPlainTextName());
+			remove(server, jnpc.getUUID(), Component.literal("Saiu do servidor com a bolsa cheia"));
 		}
 	}
 
