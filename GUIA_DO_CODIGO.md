@@ -45,6 +45,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/tags/entity_type/jnpc_flee_from.json` | Tag dos mobs dos quais o JNPC foge: `#minecraft:illager` + ravager (a bruxa fica fora). O host muda por datapack. |
 | `resources/data/i_still_here/tags/potion/jnpc_blocked.json` | Tag das poções que o JNPC nunca joga (vazia por padrão). O host acrescenta por datapack. |
 | `resources/data/i_still_here/tags/block/jnpc_crops.json`, `jnpc_tall_plants.json`, `jnpc_stem_fruits.json` | Plantas que a patrulha colhe: plantações por idade (trigo, cenoura, batata, beterraba, verruga do Nether), plantas altas cortadas a partir do 2º bloco (cana, bambu, cacto) e frutos de caule (melão, abóbora, só quando presos a um caule). O host muda por datapack. |
+| `resources/data/i_still_here/tags/block/jnpc_extra_plants.json`, `jnpc_pickable_plants.json` | Plantas extras, colhidas por último e sem replantio: quebradas (cacau maduro; flor-tocha e jarro só em terra arada) e colhidas com o botão direito (frutas doces e brilhantes, a planta fica). O host muda por datapack. |
 | `resources/data/i_still_here/tags/block/jnpc_food_plants.json` | Quais dessas plantas dão comida: com o JNPC sem comida, elas vêm primeiro na colheita. |
 | `resources/data/i_still_here/tags/block/jnpc_chest_refused.json` | Tag dos blocos com inventário que **não** servem de Baú de Expedição (fornalhas, funil, suporte de poções, ejetor, compostor, estantes...). O host muda por datapack. |
 
@@ -91,6 +92,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia (ou passa para a próxima linha, se falhar). |
 | `ai/HarvestWork.java` | **Colheita e replantio** (Fase 3, etapa 6) dentro da patrulha: acha plantas maduras num cubo em volta da base, anda até elas, quebra e replanta com a semente da bolsa. Também impede o JNPC de pisotear a terra arada. |
 | `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão) para ganhar mudas e replanta com a muda que caiu **desta** árvore no lugar do tronco (4 mudas numa árvore 2x2). Depois volta à patrulha. |
+| `ai/PlantPicking.java` | Colhe frutas doces e brilhantes com o botão direito e a mão vazia; as frutas que o jogo joga no chão vão direto para a bolsa (captura pelo `EntityJoinLevelEvent` só durante o clique). |
 | `ai/Planting.java` | Planta um item da bolsa (semente, muda) com o clique normal do jogador; usado pela colheita e pelo replantio de árvores. |
 | `ai/BlockReach.java` | Contas de "alcançar um bloco" usadas por minerar/coletar e pela colheita: face aberta, pontos de mira, onde ficar de pé para quebrar. |
 | `bag/DropClaims.java` | "Reserva" por 5 s as posições acima de uma cana/bambu/cacto cortado: os pedaços de cima caem sozinhos (sem "quem quebrou" no evento) e, com a reserva, vão para a bolsa do JNPC. |
@@ -242,6 +244,8 @@ PatrolBehavior.tick (patrulha pacífica, ativa e a patrulha "sem comida")
        anda até ficar ao alcance → BlockBreaker quebra (caminho normal do jogador: claims e logs)
        drops → bolsa (BlockDropsEvent; a coluna de cana/bambu/cacto pela reserva do DropClaims)
        plantação → replant: pega a semente da bolsa, põe na mão, "clica" no solo (useItemOn), devolve a mão
+       (sem plantas comuns: plantas extras, por último: cacau, flor-tocha e jarro quebrados; frutas doces e brilhantes
+        colhidas com o botão direito pelo PlantPicking, que manda as frutas soltas para a bolsa)
   └─ sem planta pronta: árvore natural na área? (HarvestWork.takeTree; não na patrulha "sem comida")
        GatherBehavior.forPatrolTree: corta UMA árvore, começando pelo tronco de baixo e seguindo os troncos ligados
        TreeReplantBehavior: folhas soltas ao alcance (enxada ou mão, nunca tesoura) → mudas na bolsa
@@ -316,6 +320,7 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Poções que o JNPC nunca joga | datapack: `data/i_still_here/tags/potion/jnpc_blocked.json` |
 | Blocos recusados como Baú de Expedição | datapack: `data/i_still_here/tags/block/jnpc_chest_refused.json` |
 | Distância máxima até o Baú de Expedição | config `gather.chest_max_distance` (padrão 64) |
+| Plantas extras (última prioridade) | datapack: tags `jnpc_extra_plants` e `jnpc_pickable_plants` |
 | Plantas que a patrulha colhe | datapack: tags `jnpc_crops`, `jnpc_tall_plants`, `jnpc_stem_fruits` (e `jnpc_food_plants` para a prioridade com fome) |
 | Ferramenta das folhas não pedidas (hoje: enxada sem Toque Suave, senão a mão) | `BlockBreaker.isFoliageTool` |
 | Tempo só patrulhando com a bolsa cheia sem baú (padrão 15 min) | config `patrol.full_bag_patrol_time` |

@@ -11,6 +11,14 @@
  *    reserva essas posições para os drops irem para a bolsa;
  *  - i_still_here:jnpc_stem_fruits: melão e abóbora, só os que estão presos a um caule (o caule
  *    "preso" aponta para o fruto). Um melão de decoração, sem caule, fica intacto. O caule fica.
+ *  - PLANTAS EXTRAS (etapa 6d, decisão do usuário: "por último, sem replantio por enquanto"):
+ *     - i_still_here:jnpc_extra_plants (cacau, flor-tocha, jarro): quebradas. O cacau só maduro
+ *       (idade máxima); flor-tocha e jarro, que não têm idade, só quando estão em terra arada (sinal
+ *       de que alguém plantou para colher; uma flor de enfeite no jardim fica);
+ *     - i_still_here:jnpc_pickable_plants (frutas doces, frutas brilhantes): colhidas com o botão
+ *       direito, sem quebrar (PlantPicking), quando têm fruta. A planta fica e dá fruta de novo.
+ *    Elas só entram quando não há nenhuma planta das três tags acima para colher.
+ *    TODO(futuro): replantar as plantas extras (decisão do usuário: fica para um update futuro).
  *
  * ORDEM (DESIGN.md, "Prioridade entre ações da patrulha"): a defesa vem antes (o combate roda antes
  * da patrulha, no JnpcBrain); depois colher e replantar; depois patrulhar. Com fome ("sem comida"),
@@ -59,7 +67,9 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.AttachedStemBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -78,6 +88,12 @@ public class HarvestWork {
 
 	/** Melão e abóbora: quebra o fruto preso ao caule. Arquivo: .../jnpc_stem_fruits.json. */
 	public static final TagKey<Block> STEM_FRUITS = tag("jnpc_stem_fruits");
+
+	/** Plantas extras quebradas (cacau, flor-tocha, jarro). Arquivo: .../jnpc_extra_plants.json. */
+	public static final TagKey<Block> EXTRA_PLANTS = tag("jnpc_extra_plants");
+
+	/** Plantas extras colhidas com o botão direito (frutas doces e brilhantes). Arquivo: .../jnpc_pickable_plants.json. */
+	public static final TagKey<Block> PICKABLE_PLANTS = tag("jnpc_pickable_plants");
 
 	/** Plantas que rendem comida: colhidas primeiro quando o JNPC está "sem comida". Arquivo: .../jnpc_food_plants.json. */
 	public static final TagKey<Block> FOOD_PLANTS = tag("jnpc_food_plants");
@@ -121,6 +137,9 @@ public class HarvestWork {
 
 	/** Plantas achadas na última busca (conferidas de novo antes do uso). */
 	private final List<BlockPos> candidates = new ArrayList<>();
+
+	/** Plantas extras achadas na última busca: só quando {@link #candidates} está vazia. */
+	private final List<BlockPos> extras = new ArrayList<>();
 
 	/** Troncos de baixo de árvores naturais achados na última busca (ver takeTree). */
 	private final List<BlockPos> treeBases = new ArrayList<>();
@@ -236,7 +255,7 @@ public class HarvestWork {
 		JnpcPlayer jnpc = brain.jnpc();
 		if (BlockReach.canHit(jnpc, pos)) {
 			navigator.stop();
-			this.startBreaking(brain, pos);
+			this.harvestNow(brain, pos);
 			return;
 		}
 		this.walkTicks++;
@@ -288,7 +307,7 @@ public class HarvestWork {
 	private void goTo(JnpcBrain brain, BlockPos pos) {
 		JnpcPlayer jnpc = brain.jnpc();
 		if (BlockReach.canHit(jnpc, pos)) {
-			this.startBreaking(brain, pos);
+			this.harvestNow(brain, pos);
 			return;
 		}
 		BlockPos standNear = BlockReach.approachPoint(jnpc.level(), pos);
@@ -363,6 +382,27 @@ public class HarvestWork {
 	}
 
 	/**
+	 * Ao alcance da planta: colhe com o botão direito (frutas doces e brilhantes) ou começa a quebrar
+	 * (todas as outras).
+	 *
+	 * @param brain o cérebro
+	 * @param pos   a planta
+	 */
+	private void harvestNow(JnpcBrain brain, BlockPos pos) {
+		if (!brain.jnpc().level().getBlockState(pos).is(PICKABLE_PLANTS)) {
+			this.startBreaking(brain, pos);
+			return;
+		}
+		this.target = null;
+		this.phase = Phase.IDLE;
+		if (PlantPicking.pick(brain.jnpc(), pos)) {
+			this.harvestedCount++;
+		} else {
+			this.skip(brain, pos, "o clique não colheu (área protegida?)");
+		}
+	}
+
+	/**
 	 * Anota uma planta que deu errado: ela não é tentada de novo por SKIP_TICKS. O motivo vai para o
 	 * log do servidor.
 	 *
@@ -399,6 +439,7 @@ public class HarvestWork {
 		this.targetState = null;
 		this.scanning = false;
 		this.candidates.clear();
+		this.extras.clear();
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -425,6 +466,7 @@ public class HarvestWork {
 		this.cursorY = this.minY;
 		this.cursorZ = this.minZ;
 		this.candidates.clear();
+		this.extras.clear();
 		this.treeBases.clear();
 		this.skipped.values().removeIf(until -> until <= now);
 		this.scanning = true;
@@ -450,6 +492,8 @@ public class HarvestWork {
 			if (state != null && (state.is(CROPS) || state.is(TALL_PLANTS) || state.is(STEM_FRUITS))
 					&& this.isTarget(brain, pos)) {
 				this.candidates.add(pos.immutable());
+			} else if (state != null && (state.is(EXTRA_PLANTS) || state.is(PICKABLE_PLANTS)) && this.isTarget(brain, pos)) {
+				this.extras.add(pos.immutable());
 			} else if (state != null && state.is(BlockTags.LOGS) && this.isTreeBase(level, pos)) {
 				this.treeBases.add(pos.immutable());
 			}
@@ -465,20 +509,34 @@ public class HarvestWork {
 
 	/**
 	 * Tira da lista a melhor planta: com fome, a mais próxima entre as que rendem comida; senão (ou se
-	 * não houver nenhuma assim), a mais próxima de todas. Só devolve o que ainda vale.
+	 * não houver nenhuma assim), a mais próxima de todas. Só devolve o que ainda vale. As plantas
+	 * extras só quando não sobrou nenhuma das outras.
 	 *
 	 * @param brain o cérebro
 	 * @return a planta, ou {@code null} se a lista acabou
 	 */
 	private @Nullable BlockPos takeBest(JnpcBrain brain) {
+		BlockPos best = this.takeBest(brain, this.candidates);
+		// As plantas extras só entram quando acabaram as outras (decisão do usuário: última prioridade).
+		return best != null ? best : this.takeBest(brain, this.extras);
+	}
+
+	/**
+	 * Tira de uma lista a melhor planta (ver takeBest(JnpcBrain)).
+	 *
+	 * @param brain o cérebro
+	 * @param list  a lista
+	 * @return a planta, ou {@code null} se a lista acabou
+	 */
+	private @Nullable BlockPos takeBest(JnpcBrain brain, List<BlockPos> list) {
 		JnpcPlayer jnpc = brain.jnpc();
 		boolean foodFirst = brain.hunger().isStarving();
-		while (!this.candidates.isEmpty()) {
+		while (!list.isEmpty()) {
 			int bestIndex = -1;
 			double bestDistance = Double.MAX_VALUE;
 			boolean bestIsFood = false;
-			for (int i = 0; i < this.candidates.size(); i++) {
-				BlockPos pos = this.candidates.get(i);
+			for (int i = 0; i < list.size(); i++) {
+				BlockPos pos = list.get(i);
 				boolean food = foodFirst && jnpc.level().getBlockState(pos).is(FOOD_PLANTS);
 				double distance = pos.distToCenterSqr(jnpc.position());
 				// Comida ganha de não comida; entre iguais, a mais perto.
@@ -488,7 +546,7 @@ public class HarvestWork {
 					bestIsFood = food;
 				}
 			}
-			BlockPos best = this.candidates.remove(bestIndex);
+			BlockPos best = list.remove(bestIndex);
 			if (this.isTarget(brain, best)) {
 				return best;
 			}
@@ -564,7 +622,11 @@ public class HarvestWork {
 		if (state == null || this.skipped.getOrDefault(pos, 0L) > level.getGameTime()) {
 			return false;
 		}
-		return isReady(level, pos, state) && BlockReach.hasOpenFace(level, pos) && BlockBreaker.canBreak(brain.jnpc(), state);
+		if (!isReady(level, pos, state) || !BlockReach.hasOpenFace(level, pos)) {
+			return false;
+		}
+		// Colhidas com o botão direito não precisam de ferramenta (não são quebradas).
+		return state.is(PICKABLE_PLANTS) || BlockBreaker.canBreak(brain.jnpc(), state);
 	}
 
 	/**
@@ -573,7 +635,9 @@ public class HarvestWork {
 	 * <ul>
 	 *   <li>plantação: idade no máximo (sem a propriedade "age", não é reconhecida: ignorada);</li>
 	 *   <li>cana, bambu, cacto: é o segundo bloco (o de baixo é a mesma planta e o de baixo dele não);</li>
-	 *   <li>melão, abóbora: algum caule preso ao lado aponta para ele.</li>
+	 *   <li>melão, abóbora: algum caule preso ao lado aponta para ele;</li>
+	 *   <li>frutas doces e brilhantes: têm fruta (idade máxima ou "berries");</li>
+	 *   <li>cacau: idade máxima; flor-tocha e jarro: em terra arada.</li>
 	 * </ul>
 	 *
 	 * @param level o mundo
@@ -582,6 +646,19 @@ public class HarvestWork {
 	 * @return {@code true} se está pronta
 	 */
 	static boolean isReady(ServerLevel level, BlockPos pos, BlockState state) {
+		if (state.is(PICKABLE_PLANTS)) {
+			// Videira com frutas brilhantes: "berries=true"; arbusto de frutas doces: idade máxima.
+			return state.hasProperty(BlockStateProperties.BERRIES) ? state.getValue(BlockStateProperties.BERRIES) : isMaxAge(state);
+		}
+		if (state.is(EXTRA_PLANTS)) {
+			if (hasAge(state)) {
+				return isMaxAge(state); // cacau
+			}
+			// Sem idade (flor-tocha, jarro): só em terra arada. O jarro tem duas metades; só a de baixo
+			// está sobre a terra arada, então só ela vale (quebrá-la derruba a planta inteira).
+			BlockState below = BlockReach.loadedState(level, pos.below());
+			return below != null && below.getBlock() instanceof FarmlandBlock;
+		}
 		if (state.is(CROPS)) {
 			return isMaxAge(state);
 		}
@@ -598,6 +675,21 @@ public class HarvestWork {
 						&& neighbor.getValue(AttachedStemBlock.FACING) == side.getOpposite()) {
 					return true;
 				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Diz se o bloco tem a propriedade de idade ("age").
+	 *
+	 * @param state o bloco
+	 * @return {@code true} se tem
+	 */
+	private static boolean hasAge(BlockState state) {
+		for (Property<?> property : state.getProperties()) {
+			if (property instanceof IntegerProperty && AGE_PROPERTY.equals(property.getName())) {
+				return true;
 			}
 		}
 		return false;

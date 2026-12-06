@@ -12,6 +12,7 @@ package dev.istillhere;
 import com.mojang.logging.LogUtils;
 import dev.istillhere.ai.CombatEvents;
 import dev.istillhere.ai.HarvestWork;
+import dev.istillhere.ai.PlantPicking;
 import dev.istillhere.bag.BagDelivery;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.bag.ExpeditionChest;
@@ -111,6 +112,8 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ExpeditionChest::onRightClickBlock);
 		// Colheita da patrulha: o JNPC não pisoteia a terra arada.
 		NeoForge.EVENT_BUS.addListener(HarvestWork::onFarmlandTrample);
+		// Frutas colhidas com o botão direito vão para a bolsa (ver PlantPicking).
+		NeoForge.EVENT_BUS.addListener(PlantPicking::onEntityJoinLevel);
 		// Arquivo de apelidos de minerar/coletar ("carvão" = #c:ores/coal), lido com os dados do
 		// mundo e de novo a cada /reload.
 		NeoForge.EVENT_BUS.addListener(TargetAliases::onAddReloadListeners);
