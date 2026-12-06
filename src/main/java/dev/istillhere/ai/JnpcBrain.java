@@ -810,6 +810,36 @@ public class JnpcBrain {
 	}
 
 	/**
+	 * Tempo de trabalho da patrulha longe que ainda falta aplicar no mundo (Fase 4, etapa 6c), em ticks.
+	 * Dado pelo JnpcManager quando o JNPC volta ao mundo e gasto pela patrulha (FarCatchUp). Só na
+	 * memória: num reinício no meio, o resto se perde (como o trabalho de um JNPC parado).
+	 */
+	private double farCatchUpTicks;
+
+	/**
+	 * Entrega o tempo de trabalho da patrulha longe a aplicar (chamado pelo JnpcManager ao criar o JNPC).
+	 *
+	 * @param ticks o tempo (FarClock.Result.taskTicks)
+	 */
+	public void setFarCatchUpTicks(double ticks) {
+		this.farCatchUpTicks = Math.max(0.0, ticks);
+	}
+
+	/** @return o tempo de trabalho longe que ainda falta aplicar, em ticks (0 = nada) */
+	public double farCatchUpTicks() {
+		return this.farCatchUpTicks;
+	}
+
+	/**
+	 * Gasta parte do tempo de trabalho longe (FarCatchUp).
+	 *
+	 * @param ticks quanto gastar
+	 */
+	public void spendFarCatchUpTicks(double ticks) {
+		this.farCatchUpTicks = Math.max(0.0, this.farCatchUpTicks - ticks);
+	}
+
+	/**
 	 * @return {@code true} no modo bolsa cheia (só patrulha, sem colher)
 	 */
 	public boolean isFullBagMode() {

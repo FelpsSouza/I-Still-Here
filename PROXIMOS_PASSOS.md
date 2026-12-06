@@ -142,6 +142,18 @@ Decisões tomadas pelo Claude na etapa 6b (**confirmar com o usuário**):
 - Intervalo mínimo de 30 s entre caças longe, para o caso de `patrol.hunt_interval` = 0.
 - **Limitação conhecida:** quando o JNPC volta ao mundo depois de caçar longe, o intervalo da caça ao vivo não é reiniciado (ele pode caçar logo na volta).
 
+**Etapa 6c concluída (colheita e árvores da patrulha, de verdade na volta).** `FarCatchUp` (pacote `ai`, dentro da `PatrolBehavior`, antes da colheita normal): quando o JNPC volta ao mundo, o `JnpcManager` entrega ao cérebro o tempo de trabalho da patrulha longe (`FarClock` `taskTicks`, só se a linha anotada é patrulhar e a sessão não acabou). No primeiro tick, uma busca de uma vez no cubo da patrulha (seções sem planta nem tronco puladas) acha as plantas prontas (regras da `HarvestWork.isReady`) e as árvores naturais (tronco de baixo sobre terra ligado a folhas naturais); plantas primeiro, depois árvores, da mais perto da base. Cada uma custa `far.walk_seconds_per_block` + o tempo de quebra de cada bloco (conta do jogo, `FarWork.digTicks`); sem multiplicador (é trabalho de verdade). Quebra acelerada nova `BlockBreaker.breakInstantly` (ferramenta da mão + `gameMode.destroyBlock`: evento de quebra, loot, desgaste e drops na bolsa valem; não espera a rachadura nem confere o alcance), no máximo `far.blocks_per_tick` (padrão 4) blocos por tick, sem o JNPC andar. Plantações replantadas (`HarvestWork.replantCrop`, agora estático); cana, bambu e cacto com a coluna reservada; frutas pelo botão direito. Árvore: troncos ligados (com diagonais), depois as folhas naturais da copa (folha a folha a partir dos troncos, até 6 passos, sem passar para folhas encostadas no tronco de outra árvore); a árvore inteira é paga antes de começar (nunca fica pela metade); a muda é a que mais caiu das folhas e é plantada no lugar do tronco de baixo (2x2 precisa de 4). Com fome, só plantas. Config nova em `far`: `blocks_per_tick` (4).
+
+Testado com servidor + clientes Alice e Bob ("patrulhar 16 pacifico", machado de ferro, 4 sementes): com o JNPC longe, 16 trigos maduros em terra arada, 1 bétula e 2 carvalhos colocados; 30 min adiantados e o Bob chegando → "1836 s of work: 14 targets", em 2 s: 11 plantas (5 trigos tinham caído antes, a terra arada da montagem secou: artefato do teste), 3 árvores, 195 blocos; trigo replantado (idade 0) e as 3 mudas plantadas no lugar dos troncos.
+**Não testado:** árvore 2x2; bolsa cheia no meio; claim recusando a quebra; o tempo acabando antes da lista.
+
+Decisões tomadas pelo Claude na etapa 6c (**confirmar com o usuário**):
+- Na entrada do DONO (o JNPC não volta ao mundo), a colheita e as árvores da patrulha longe não acontecem: as plantas e as árvores ficam para ele.
+- Na volta só para sair (fim previsto por fome ou bolsa cheia), também não acontecem (o JNPC sai logo).
+- Árvore 2x2 com menos de 4 mudas na volta: não planta (as mudas ficam na bolsa); a reserva de replantio (PendingReplant) é só ao vivo.
+- O tempo que sobra depois da lista se perde (decisão B); a patrulha continua normal depois.
+- A quebra acelerada não dispara o evento de clique esquerdo (LeftClickBlock), só o de quebra (BreakBlockEvent); mods de claim que só olham o clique não recusam. Ao vivo continua o caminho completo.
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)

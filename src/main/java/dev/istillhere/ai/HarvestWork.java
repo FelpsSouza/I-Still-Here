@@ -389,7 +389,18 @@ public class HarvestWork {
 	 * @param crop  como ela era antes de colhida
 	 */
 	private void replant(JnpcBrain brain, BlockPos pos, BlockState crop) {
-		JnpcPlayer jnpc = brain.jnpc();
+		replantCrop(brain.jnpc(), pos, crop);
+	}
+
+	/**
+	 * Igual a {@link #replant}, sem o cérebro (usado também pela colheita acelerada da volta ao mundo,
+	 * FarCatchUp, Fase 4).
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  onde estava a plantação
+	 * @param crop como ela era antes de colhida
+	 */
+	static void replantCrop(JnpcPlayer jnpc, BlockPos pos, BlockState crop) {
 		ServerLevel level = jnpc.level();
 		if (!level.getBlockState(pos).isAir()) {
 			return; // algo ocupou o lugar (ou a colheita não tirou a planta)

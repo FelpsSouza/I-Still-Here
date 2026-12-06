@@ -87,6 +87,12 @@ public class PatrolBehavior implements JnpcBehavior {
 	/** A colheita e o replantio dentro do raio (um por patrulha). */
 	private final HarvestWork harvest = new HarvestWork();
 
+	/**
+	 * A colheita e as árvores da patrulha longe, aplicadas de verdade na volta ao mundo (Fase 4, etapa
+	 * 6c). Só trabalha enquanto o cérebro tiver tempo de trabalho longe para gastar.
+	 */
+	private final FarCatchUp farCatchUp = new FarCatchUp();
+
 	/** A caça dentro do raio (só na patrulha ativa). */
 	private final HuntWork hunt = new HuntWork(HuntTarget.ANY);
 
@@ -172,6 +178,12 @@ public class PatrolBehavior implements JnpcBehavior {
 		// Com fome, a ordem do usuário: plantas de comida e frutas, depois a caça, depois o resto. Se o
 		// livro tem uma linha "caçar", essa caça vem antes de tudo (e vale em qualquer modo).
 		boolean starving = brain.hunger().isStarving();
+		// Fase 4, etapa 6c: o trabalho da patrulha longe vem primeiro, na volta ao mundo (rápido: no
+		// máximo far.blocks_per_tick blocos por tick, até o tempo de trabalho longe acabar).
+		if (fullBag == FullBag.OK && this.farCatchUp.tick(brain, radius)) {
+			this.pauseTicks = 0;
+			return;
+		}
 		if (fullBag == FullBag.OK && starving && this.bookHunt != null && this.bookHunt.tick(brain, this.bookHuntRadius)) {
 			this.pauseTicks = 0;
 			return;

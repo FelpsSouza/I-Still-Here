@@ -141,8 +141,12 @@ public final class FarWork {
 		if ((task instanceof JnpcTask.Hunt || task instanceof JnpcTask.Patrol) && !work.animals().isEmpty()) {
 			return applyHunts(player, record, work, taskTicks);
 		}
-		IStillHere.LOGGER.info("Far work of {}: line {} changed in the book or has nothing to do ({})", player.getPlainTextName(),
-				work.line(), task.describe());
+		// Patrulha sem animal anotado (pacífica, ou nenhum animal na área): normal, nada a dizer. A
+		// colheita e as árvores dela são feitas de verdade na volta ao mundo (FarCatchUp, etapa 6c).
+		if (!(task instanceof JnpcTask.Patrol)) {
+			IStillHere.LOGGER.info("Far work of {}: line {} changed in the book or has nothing to do ({})", player.getPlainTextName(),
+					work.line(), task.describe());
+		}
 		return null;
 	}
 
@@ -345,7 +349,7 @@ public final class FarWork {
 	 * @param tool   a ferramenta ({@link ItemStack#EMPTY} = a mão)
 	 * @return os ticks, ou -1 se o bloco é inquebrável
 	 */
-	private static double digTicks(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state, ItemStack tool) {
+	public static double digTicks(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state, ItemStack tool) {
 		float hardness = state.getDestroySpeed(level, pos);
 		if (hardness < 0.0F) {
 			return -1.0; // inquebrável (ex.: rocha-mãe)

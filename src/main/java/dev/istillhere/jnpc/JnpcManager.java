@@ -251,6 +251,19 @@ public final class JnpcManager {
 	}
 
 	/**
+	 * Diz se a linha anotada para o trabalho longe (WorkProfile.line) é uma patrulha: só ela tem colheita
+	 * e árvores aplicadas de verdade na volta ao mundo (etapa 6c).
+	 *
+	 * @param jnpc o JNPC (o livro)
+	 * @param line a linha anotada, ou -1
+	 * @return {@code true} se é patrulhar
+	 */
+	private static boolean isPatrolLine(JnpcPlayer jnpc, int line) {
+		List<JnpcTask> tasks = ToDoListBook.readTasksQuietly(jnpc);
+		return line >= 0 && line < tasks.size() && tasks.get(line) instanceof JnpcTask.Patrol;
+	}
+
+	/**
 	 * Evento "jogador saiu". Anota um pedido de criação de JNPC; a criação em si fica para o fim do tick.
 	 *
 	 * <p><b>Por que não criar aqui (ordem de execução):</b> no NeoForge este evento dispara no COMEÇO de
@@ -498,8 +511,13 @@ public final class JnpcManager {
 			// Etapa 5: se a sessão longe acabou em morte, o JNPC entra no mundo normalmente (o resto deste
 			// método) e a morte é processada no fim do tick, pelo mesmo caminho da morte ao vivo.
 			String farKiller = null;
+			// Etapa 6c: tempo de trabalho da patrulha longe, aplicado de verdade pela patrulha (FarCatchUp).
+			long farPatrolTicks = 0L;
 			if (farRecord != null) {
 				Optional<FarClock.Result> caught = FarClock.catchUp(jnpc, farRecord, server.overworld().getGameTime());
+				if (caught.isPresent() && caught.get().end() == FarClock.End.NONE && isPatrolLine(jnpc, farRecord.work().line())) {
+					farPatrolTicks = caught.get().taskTicks();
+				}
 				if (caught.isPresent() && caught.get().end() == FarClock.End.DEATH) {
 					farKiller = JnpcDeath.killerName(caught.get().fights().killer());
 				}
@@ -541,6 +559,7 @@ public final class JnpcManager {
 			brain.restorePendingReplants(record.pendingReplants());
 			// O intervalo da caça continua de onde parou (o relógio do mundo também foi gravado).
 			brain.restoreHuntReadyAt(record.huntReadyAt());
+			brain.setFarCatchUpTicks(farPatrolTicks);
 			jnpc.setBrain(brain);
 			// Torre de blocos que sobrou de um crash (etapa 9e): desfeita agora, com o JNPC já no mundo
 			// (os blocos voltam para a bolsa e o JNPC desce para a base da torre).

@@ -423,7 +423,17 @@ public class BlockBreaker {
 	 * @param slot o espaço escolhido ou {@link #HAND}
 	 */
 	private void equip(int slot) {
-		Inventory inventory = this.jnpc.getInventory();
+		equip(this.jnpc, slot);
+	}
+
+	/**
+	 * Igual a {@link #equip(int)}, para qualquer JNPC (usado pela quebra acelerada, breakInstantly).
+	 *
+	 * @param jnpc o JNPC
+	 * @param slot o espaço escolhido ou {@link #HAND}
+	 */
+	private static void equip(JnpcPlayer jnpc, int slot) {
+		Inventory inventory = jnpc.getInventory();
 		if (slot == HAND) {
 			if (!inventory.getSelectedItem().isDamageableItem()) {
 				return;
@@ -444,6 +454,43 @@ public class BlockBreaker {
 		ItemStack inHand = inventory.getItem(selected);
 		inventory.setItem(selected, inventory.getItem(slot));
 		inventory.setItem(slot, inHand);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Quebra acelerada (Fase 4, etapa 6c)
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Quebra um bloco NA HORA, sem esperar a rachadura e sem conferir o alcance do braço. Usado só na
+	 * volta do JNPC ao mundo, para aplicar de uma vez o trabalho da patrulha longe (FarCatchUp: colheita
+	 * e árvores; decisão do usuário: "sem simular toda a quebra, em ritmo acelerado").
+	 *
+	 * <p>CAMINHO: a mesma ferramenta de start() (chooseTool), posta na mão, e
+	 * {@code gameMode.destroyBlock}: é o passo final do caminho normal (handleBlockBreakAction o chama
+	 * quando o jogador termina de quebrar). Valem o evento BreakBlockEvent do NeoForge (mods de claim e
+	 * de log), a loot table com a ferramenta, o desgaste e o BlockDropsEvent (drops na bolsa). NÃO
+	 * passam o tempo de quebra e o evento de clique esquerdo (LeftClickBlock), que só existem para o
+	 * jogador segurando o botão.
+	 *
+	 * @param jnpc       o JNPC
+	 * @param pos        o bloco
+	 * @param keepLeaves {@code true} só se a tarefa pediu folhas (ver chooseTool)
+	 * @return {@code true} se o bloco saiu (ou mudou)
+	 */
+	public static boolean breakInstantly(JnpcPlayer jnpc, BlockPos pos, boolean keepLeaves) {
+		ServerLevel level = jnpc.level();
+		BlockState state = level.getBlockState(pos);
+		if (state.isAir() || state.getDestroySpeed(level, pos) < 0.0F) {
+			return false;
+		}
+		int slot = chooseTool(jnpc, state, keepLeaves);
+		if (slot == NONE) {
+			return false;
+		}
+		equip(jnpc, slot);
+		jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
+		jnpc.gameMode.destroyBlock(pos);
+		return level.getBlockState(pos) != state;
 	}
 
 	// ------------------------------------------------------------------------------------------
