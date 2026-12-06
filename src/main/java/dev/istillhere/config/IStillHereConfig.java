@@ -190,8 +190,8 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue GATHER_ACCESS_BLOCKS;
 	/**
 	 * Distância máxima (blocos, em linha reta) do JNPC até o Baú de Expedição para ele ir guardar a
-	 * bolsa a pé. Mais longe (ou noutra dimensão), o depósito falha e o dono recebe um aviso.
-	 * TODO(fase4): baú longe ou noutra dimensão pela simulação da caminhada.
+	 * bolsa a pé. Mais longe, na mesma dimensão: "viagem de depósito" (Fase 4, etapa 7c; ver
+	 * DepositBehavior). Noutra dimensão, o depósito falha, o dono recebe um aviso e a bolsa fica para o login.
 	 */
 	public static final ModConfigSpec.IntValue GATHER_CHEST_MAX_DISTANCE;
 	/**
@@ -429,7 +429,7 @@ public final class IStillHereConfig {
 				.comment("Blocos de acesso (tag i_still_here:jnpc_diggable ou folhas naturais) que o JNPC pode quebrar para alcançar cada bloco escondido de um veio já começado ou um tronco atrás de folhas. 0 = nunca quebra um bloco só para chegar a outro.")
 				.defineInRange("access_blocks", 2, 0, 8));
 		GATHER_CHEST_MAX_DISTANCE = register(builder
-				.comment("Distância máxima (blocos, em linha reta) do JNPC até o Baú de Expedição para ir guardar a bolsa a pé. Mais longe ou noutra dimensão, o que coletou fica na bolsa.")
+				.comment("Distância máxima (blocos, em linha reta) do JNPC até o Baú de Expedição para ir guardar a bolsa a pé. Mais longe, na mesma dimensão, ele some, guarda e volta depois do tempo de ida e volta. Noutra dimensão, o que coletou fica na bolsa.")
 				.defineInRange("chest_max_distance", 64, 4, 256));
 		GATHER_MAX_TEMPORARY_CHESTS = register(builder
 				.comment("Baú de Expedição cheio, quebrado ou recusado: o JNPC cria um baú temporário ao lado dele e guarda ali. Máximo de baús temporários por jogador (somem quando ficam vazios). 0 = nunca cria.")

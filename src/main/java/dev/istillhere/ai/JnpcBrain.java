@@ -386,6 +386,23 @@ public class JnpcBrain {
 	}
 
 	/**
+	 * Some do mundo numa "viagem de depósito" (Fase 4, etapa 7c): a bolsa já foi guardada no Baú de
+	 * Expedição longe; o JNPC volta a este mesmo lugar depois do tempo de ida e volta e retoma o livro
+	 * na linha {@code resumeIndex}. Quem tira do mundo é o JnpcManager, no fim do tick.
+	 *
+	 * @param resumeIndex linha do livro a retomar na volta
+	 * @param millis      duração da ida e volta, em milissegundos
+	 */
+	public void depositTrip(int resumeIndex, long millis) {
+		this.stopBreaking();
+		this.combat.clear();
+		this.navigator().stop();
+		this.setTaskIndex(resumeIndex);
+		this.behavior = null;
+		JnpcManager.requestDepositTrip(this.jnpc, millis);
+	}
+
+	/**
 	 * Leva a bolsa de expedição ao Baú de Expedição e depois continua: se o depósito der certo, volta
 	 * ao comportamento {@code resumeWith} (que continua de onde parou) ou, sem ele, à linha
 	 * {@code afterDeposit}; se falhar, vai para a linha {@code ifFailed}. Usado pelo minerar/coletar

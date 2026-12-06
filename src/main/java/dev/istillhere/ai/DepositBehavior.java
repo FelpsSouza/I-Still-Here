@@ -17,8 +17,13 @@
  * → o JNPC passa para a linha de falha do livro, e o dono recebe um aviso no chat no próximo login
  * (OwnerNotices). O que não coube continua na bolsa e é entregue ao dono no login (BagDelivery).
  *
- * LIMITES DESTA FASE: só a pé, na mesma dimensão e a até gather.chest_max_distance blocos (64).
- * TODO(fase4): baú em outra dimensão ou longe (simulação da caminhada, chunk carregado à força).
+ * BAÚ LONGE (Fase 4, etapa 7c; decisão do usuário: "viagem de depósito"): na mesma dimensão e a mais
+ * de gather.chest_max_distance blocos, o JNPC anda na direção do baú enquanto alguém o vê (até
+ * patrol.vanish_timeout segundos); depois guarda a bolsa com o clique normal, com o chunk do baú
+ * carregado só naquele instante, e some numa viagem de ida e volta (JnpcBrain.depositTrip): volta ao
+ * mesmo lugar depois do tempo de caminhada (patrol.travel_speed). Se o depósito falha, é uma falha
+ * comum (sem baús temporários: ele não está ao lado do baú).
+ * Baú em OUTRA dimensão: o JNPC não conhece portais; é uma falha comum e a bolsa fica para o login.
  *
  * CONEXÕES: criado pelo JnpcBrain.depositThen; usa ExpeditionChest, OwnerNotices e JnpcNavigator.
  */
@@ -35,6 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -54,6 +60,9 @@ public class DepositBehavior implements JnpcBehavior {
 	 * chega em cerca de 15 s; o resto é folga para desvios.
 	 */
 	private static final int TIMEOUT_TICKS = 1200;
+
+	/** Baú longe (etapa 7c): tamanho (blocos) de cada passo pedido ao andar na direção dele. */
+	private static final double TRIP_WALK_STEP = 24.0;
 
 	/** O baú (dimensão e posição), lido do livro. */
 	private final GlobalPos chest;
@@ -102,12 +111,14 @@ public class DepositBehavior implements JnpcBehavior {
 		JnpcPlayer jnpc = brain.jnpc();
 		BlockPos pos = this.chest.pos();
 		if (!jnpc.level().dimension().equals(this.chest.dimension())) {
-			this.fail(brain, "o baú está em outra dimensão"); // TODO(fase4): levar até lá
+			// Sem portal conhecido: a bolsa fica para o login (decisão do usuário, etapa 7c).
+			this.fail(brain, "o baú está em outra dimensão");
 			return;
 		}
 		int maxDistance = IStillHereConfig.GATHER_CHEST_MAX_DISTANCE.get();
 		if (jnpc.position().distanceTo(Vec3.atCenterOf(pos)) > maxDistance) {
-			this.fail(brain, "o baú está longe demais (mais de " + maxDistance + " blocos)"); // TODO(fase4)
+			this.ticks++;
+			this.depositTrip(brain);
 			return;
 		}
 		// Ao alcance do braço: guarda agora (não precisa chegar "colado" no baú). O 0.0 é a folga
@@ -130,6 +141,52 @@ public class DepositBehavior implements JnpcBehavior {
 			this.pathAttempts++;
 			brain.navigator().moveTo(pos, APPROACH_ACCURACY, false);
 		}
+	}
+
+	/**
+	 * Baú longe, na mesma dimensão (etapa 7c): anda na direção dele enquanto um jogador real o vê; depois
+	 * guarda a bolsa de longe e some numa viagem de ida e volta.
+	 *
+	 * <p>ORDEM IMPORTA: o depósito acontece ANTES de sumir, com o JNPC ainda no mundo (o clique normal
+	 * precisa da conexão falsa dele). Só um depósito completo vira viagem; um que falha (ou que deixa
+	 * itens na bolsa) é uma falha comum, e o JNPC nem sai do lugar.
+	 *
+	 * @param brain o cérebro
+	 */
+	private void depositTrip(JnpcBrain brain) {
+		JnpcPlayer jnpc = brain.jnpc();
+		BlockPos pos = this.chest.pos();
+		ServerPlayer watcher = brain.nearestRealPlayer();
+		if (watcher != null && this.ticks <= IStillHereConfig.PATROL_VANISH_TIMEOUT.get() * 20) {
+			// Alguém vê: anda para o baú (passos de TRIP_WALK_STEP blocos) e tenta de novo a cada segundo.
+			if (!brain.navigator().isMoving() || this.ticks % 20 == 0) {
+				Vec3 here = jnpc.position();
+				Vec3 direction = Vec3.atCenterOf(pos).subtract(here);
+				direction = new Vec3(direction.x, 0.0, direction.z).normalize();
+				brain.navigator().moveTo(BlockPos.containing(here.add(direction.scale(TRIP_WALK_STEP))), APPROACH_ACCURACY, false);
+			}
+			return;
+		}
+		brain.navigator().stop();
+		if (brain.consumeForcedDepositFailure()) {
+			this.fail(brain, "depósito recusado (teste: /istillhere debug depositfail)");
+			return;
+		}
+		// Carrega o chunk do baú só agora (sem ticket: o jogo o descarrega sozinho depois).
+		jnpc.level().getChunk(pos);
+		ExpeditionChest.Result result = ExpeditionChest.deposit(jnpc, pos, false, brain.reservedSaplings());
+		if (result.problem() != null || result.left() > 0) {
+			this.fail(brain, result.problem() != null ? result.problem()
+					: "o baú encheu; " + result.left() + " itens ficaram na bolsa");
+			return;
+		}
+		double distance = jnpc.position().distanceTo(Vec3.atCenterOf(pos));
+		long millis = (long) (2.0 * distance / IStillHereConfig.PATROL_TRAVEL_SPEED.get() * 1000.0);
+		IStillHere.LOGGER.info("JNPC of {} deposited {} item(s) in the far expedition chest at {} ({} blocks away)",
+				jnpc.getPlainTextName(), result.deposited(), pos.toShortString(), (long) distance);
+		brain.endFullBagMode();
+		// Volta à mesma tarefa (resumeWith: a mesma linha, recomeçada) ou à linha de sucesso.
+		brain.depositTrip(this.resumeWith != null ? brain.taskIndex() : this.successIndex, millis);
 	}
 
 	/**

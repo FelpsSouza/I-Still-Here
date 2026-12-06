@@ -5,7 +5,9 @@
  *  1. ESCOLHA: Shift + botão direito num baú (ou outro armazenamento) segurando o To Do List grava
  *     o baú no livro (onRightClickBlock).
  *  2. DEPÓSITO: o JNPC abre o baú pelo caminho normal do jogador e passa a bolsa de expedição para
- *     dentro dele (deposit). Quem anda até o baú é o DepositBehavior.
+ *     dentro dele (deposit). Quem anda até o baú é o DepositBehavior. No cálculo longe (Fase 4,
+ *     etapa 7c, FarDeposit), quem guarda pode ser o dono ou o JNPC ainda sem conexão: aí o mod só
+ *     dispara o evento de clique, sem abrir a tela (depositByEvent).
  *
  * REGRAS (DESIGN.md, "Regras da bolsa e do Baú de Expedição", e decisões da etapa 5 da Fase 3):
  *  - vale qualquer bloco com a capability de itens do NeoForge (baú, barril, caixa de shulker, baús
@@ -56,6 +58,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.TriState;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -69,6 +72,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
@@ -317,47 +321,101 @@ public final class ExpeditionChest {
 
 		try {
 			// Pega o inventário de novo, depois de abrir: é o "da hora" que vale.
-			ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, pos, face);
-			if (handler == null) {
-				handler = level.getCapability(Capabilities.Item.BLOCK, pos, null); // o bloco inteiro
-			}
-			if (handler == null) {
-				return new Result("o baú não aceita itens", 0, 0);
-			}
-			ExpeditionBag bag = ExpeditionBag.of(jnpc);
-			List<ItemStack> left = new ArrayList<>();
-			int deposited = 0;
-			int kept = 0;
-			Map<Item, Integer> toKeep = new HashMap<>(keep);
-			// try-with-resources: a transação é fechada sozinha no fim; sem commit(), tudo é desfeito.
-			try (Transaction transaction = Transaction.openRoot()) {
-				for (ItemStack original : bag.items()) {
-					// Parte reservada desta pilha: fica na bolsa sem tentar o baú.
-					int hold = Math.min(original.getCount(), toKeep.getOrDefault(original.getItem(), 0));
-					if (hold > 0) {
-						toKeep.merge(original.getItem(), -hold, Integer::sum);
-						left.add(original.copyWithCount(hold));
-						kept += hold;
-						if (hold == original.getCount()) {
-							continue;
-						}
-					}
-					ItemStack stack = original.copyWithCount(original.getCount() - hold);
-					// ItemResource: "qual item" (tipo + componentes, como encantamentos), sem a quantidade.
-					// insertStacking completa primeiro as pilhas iguais que já estão no baú.
-					int inserted = ResourceHandlerUtil.insertStacking(handler, ItemResource.of(stack), stack.getCount(), transaction);
-					deposited += inserted;
-					if (inserted < stack.getCount()) {
-						left.add(stack.copyWithCount(stack.getCount() - inserted));
-					}
-				}
-				transaction.commit();
-			}
-			ExpeditionBag.set(jnpc, new ExpeditionBag(left, bag.xp()));
-			int leftCount = left.stream().mapToInt(ItemStack::getCount).sum() - kept;
-			return new Result(null, deposited, leftCount);
+			return moveBag(jnpc, level, pos, face, keep);
 		} finally {
 			jnpc.closeContainer();
 		}
+	}
+
+	/**
+	 * Depósito SEM o clique de verdade, para quando quem "guarda" é o dono que acabou de entrar (Fase 4,
+	 * etapa 7c: o JNPC era só dados e o rendimento longe é calculado no dono). Um jogador real não pode
+	 * clicar no baú pelo servidor sem abrir a tela dele no cliente; por isso (decisão do usuário em
+	 * 2026-12-06) o mod dispara para ele o MESMO evento de clique com o botão direito que os mods de
+	 * claim escutam (CommonHooks.onRightClickBlock), sem abrir nada. Se ninguém cancelar nem negar o uso
+	 * do bloco, a bolsa passa pela capability, como no depósito do JNPC.
+	 *
+	 * <p>Também confere o que o jogo conferiria antes do clique: o bloco ainda serve, a proteção da
+	 * área (mayInteract) e a tranca (canOpen, com o item da mão principal do dono).
+	 *
+	 * <p>ARMADILHA: o ouvinte de escolha do baú deste mod (onRightClickBlock) também recebe o evento;
+	 * ele só age com Shift apertado e o livro na mão, o que um jogador entrando no servidor não tem.
+	 *
+	 * @param player o dono
+	 * @param level  a dimensão do baú (o chunk precisa estar carregado)
+	 * @param pos    o baú
+	 * @param keep   itens que ficam na bolsa: item → quantos (as mudas reservadas)
+	 * @return o resultado
+	 */
+	public static Result depositByEvent(ServerPlayer player, ServerLevel level, BlockPos pos, Map<Item, Integer> keep) {
+		String problem = storageProblem(level, pos);
+		if (problem != null) {
+			return new Result("o Baú de Expedição não existe mais (" + problem + ")", 0, 0);
+		}
+		String access = accessProblem(player, level, pos);
+		if (access != null) {
+			return new Result(access, 0, 0);
+		}
+		Vec3 center = Vec3.atCenterOf(pos);
+		Direction face = Direction.UP; // longe não há "lado virado para ele": entra por cima, como num funil
+		BlockHitResult hit = new BlockHitResult(center.add(0.0, 0.5, 0.0), face, pos, false);
+		PlayerInteractEvent.RightClickBlock event = CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit);
+		// Cancelado (mod de claim) ou "não use o bloco" (TriState.FALSE): recusado.
+		if (event.isCanceled() || event.getUseBlock() == TriState.FALSE) {
+			return new Result("o clique no baú foi recusado (área protegida ou bloqueado)", 0, 0);
+		}
+		return moveBag(player, level, pos, face, keep);
+	}
+
+	/**
+	 * Passa a bolsa para o baú (a parte comum dos dois depósitos), numa transação só.
+	 *
+	 * @param player dono da bolsa (o JNPC ou o dono)
+	 * @param level  a dimensão do baú
+	 * @param pos    o baú
+	 * @param face   por qual face os itens entram (se o bloco recusar, tenta pelo bloco inteiro)
+	 * @param keep   itens que ficam na bolsa: item → quantos
+	 * @return o resultado
+	 */
+	private static Result moveBag(ServerPlayer player, ServerLevel level, BlockPos pos, Direction face, Map<Item, Integer> keep) {
+		ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, pos, face);
+		if (handler == null) {
+			handler = level.getCapability(Capabilities.Item.BLOCK, pos, null); // o bloco inteiro
+		}
+		if (handler == null) {
+			return new Result("o baú não aceita itens", 0, 0);
+		}
+		ExpeditionBag bag = ExpeditionBag.of(player);
+		List<ItemStack> left = new ArrayList<>();
+		int deposited = 0;
+		int kept = 0;
+		Map<Item, Integer> toKeep = new HashMap<>(keep);
+		// try-with-resources: a transação é fechada sozinha no fim; sem commit(), tudo é desfeito.
+		try (Transaction transaction = Transaction.openRoot()) {
+			for (ItemStack original : bag.items()) {
+				// Parte reservada desta pilha: fica na bolsa sem tentar o baú.
+				int hold = Math.min(original.getCount(), toKeep.getOrDefault(original.getItem(), 0));
+				if (hold > 0) {
+					toKeep.merge(original.getItem(), -hold, Integer::sum);
+					left.add(original.copyWithCount(hold));
+					kept += hold;
+					if (hold == original.getCount()) {
+						continue;
+					}
+				}
+				ItemStack stack = original.copyWithCount(original.getCount() - hold);
+				// ItemResource: "qual item" (tipo + componentes, como encantamentos), sem a quantidade.
+				// insertStacking completa primeiro as pilhas iguais que já estão no baú.
+				int inserted = ResourceHandlerUtil.insertStacking(handler, ItemResource.of(stack), stack.getCount(), transaction);
+				deposited += inserted;
+				if (inserted < stack.getCount()) {
+					left.add(stack.copyWithCount(stack.getCount() - inserted));
+				}
+			}
+			transaction.commit();
+		}
+		ExpeditionBag.set(player, new ExpeditionBag(left, bag.xp()));
+		int leftCount = left.stream().mapToInt(ItemStack::getCount).sum() - kept;
+		return new Result(null, deposited, leftCount);
 	}
 }

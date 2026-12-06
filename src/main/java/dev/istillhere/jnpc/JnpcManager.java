@@ -116,6 +116,13 @@ public final class JnpcManager {
 	private static final Map<UUID, JnpcPlayer> TRAVEL_REQUESTS = new LinkedHashMap<>();
 
 	/**
+	 * Viagens de depósito (Fase 4, etapa 7c) pedidas neste tick: UUID → duração da ida e volta (ms). Um
+	 * pedido aqui também está em {@link #TRAVEL_REQUESTS}; a diferença é o destino (o próprio lugar do
+	 * JNPC, para onde ele volta depois de guardar a bolsa) e a duração.
+	 */
+	private static final Map<UUID, Long> DEPOSIT_TRIP_MILLIS = new LinkedHashMap<>();
+
+	/**
 	 * Pedidos de saída por fome (fim do "sem comida"), executados no fim do tick do servidor, pelo
 	 * mesmo motivo da viagem: tirar um jogador do mundo no meio do tick dele é arriscado.
 	 */
@@ -166,6 +173,7 @@ public final class JnpcManager {
 		PENDING.clear();
 		RECENTLY_REMOVED.clear();
 		TRAVEL_REQUESTS.clear();
+		DEPOSIT_TRIP_MILLIS.clear();
 		STARVATION_LEAVES.clear();
 		FULL_BAG_LEAVES.clear();
 		FarSimulation.reset();
@@ -216,6 +224,7 @@ public final class JnpcManager {
 		saveLiveJnpcsAsFar(event.getServer());
 		PENDING.clear();
 		TRAVEL_REQUESTS.clear();
+		DEPOSIT_TRIP_MILLIS.clear();
 		// Um JNPC que ia sair por fome no desligamento fica na lista e volta no próximo início, com o
 		// relógio gravado: sai logo depois. O mesmo vale para a saída por bolsa cheia.
 		STARVATION_LEAVES.clear();
@@ -826,6 +835,21 @@ public final class JnpcManager {
 	}
 
 	/**
+	 * Pede uma "viagem de depósito" (Fase 4, etapa 7c; decisão do usuário): o JNPC já guardou a bolsa no
+	 * Baú de Expedição longe; agora some e volta ao MESMO lugar depois do tempo de ida e volta. Usa o
+	 * mesmo caminho da viagem para casa (ficha "viajando", fome de andar, risco depois de
+	 * far.travel_safe_minutes), mas sem ponto de partida na ficha: no meio do caminho ele está no baú,
+	 * e não pode ser encontrado (etapa 7b).
+	 *
+	 * @param jnpc   o JNPC
+	 * @param millis duração da ida e volta, em milissegundos
+	 */
+	public static void requestDepositTrip(JnpcPlayer jnpc, long millis) {
+		DEPOSIT_TRIP_MILLIS.put(jnpc.getUUID(), millis);
+		TRAVEL_REQUESTS.put(jnpc.getUUID(), jnpc);
+	}
+
+	/**
 	 * Faz as viagens pedidas neste tick.
 	 *
 	 * <p>Ordem (importa):
@@ -852,8 +876,15 @@ public final class JnpcManager {
 		JnpcSavedData data = JnpcSavedData.get(server);
 		for (JnpcPlayer jnpc : requests) {
 			Optional<JnpcRecord> record = data.get(jnpc.getUUID());
+			Long depositMillis = DEPOSIT_TRIP_MILLIS.remove(jnpc.getUUID());
 			if (jnpc.isRemoved() || record.isEmpty()) {
 				continue; // já saiu (dono entrou, /istillhere clear...)
+			}
+			if (depositMillis != null) {
+				// Viagem de depósito (etapa 7c): destino = o próprio lugar; sem partida (não é encontrável).
+				startTrip(server, data, jnpc, record.get(), new HomePoint(jnpc.level(), jnpc.position(), jnpc.getYRot()),
+						Math.max(MIN_TRAVEL_MILLIS, depositMillis), false);
+				continue;
 			}
 			HomePoint home = HomePoint.of(jnpc);
 			// Com Mau Presságio e a base numa vila: o destino vira o ponto mais perto fora da vila
@@ -867,29 +898,51 @@ public final class JnpcManager {
 			double distance = travelDistance(jnpc, home);
 			double speed = IStillHereConfig.PATROL_TRAVEL_SPEED.get(); // blocos por segundo
 			long millis = Math.max(MIN_TRAVEL_MILLIS, (long) (distance / speed * 1000.0));
-			// A base também vira o "lugar" da ficha (farPos): é onde o JNPC estará ao chegar, e é ali
-			// que checkArrivals e a FarSimulation procuram jogadores por perto.
-			GlobalPos homePos = GlobalPos.of(home.level().dimension(), home.blockPos());
-			// A sessão longe começa agora, na partida (etapa 7): a viagem gasta fome (FarClock). 50 ms = 1 tick.
-			long now = System.currentTimeMillis();
-			long departureTick = server.overworld().getGameTime();
-			TravelInfo travel = new TravelInfo(now + millis, now,
-					Optional.of(GlobalPos.of(jnpc.level().dimension(), jnpc.blockPosition())), millis / 50L);
-			// Perigo da área (etapa 3) e rendimento possível (etapa 6): a área da tarefa fica em volta da
-			// base, que pode estar descarregada agora (o JNPC está longe dela). Aí o perigo sai
-			// "desconhecido" (terras desconhecidas, etapa 4) e a lista de blocos sai vazia (nada rende
-			// longe nesta sessão; a próxima saída, já na base, anota de novo).
-			JnpcRecord traveling = record.get().withTravel(travel).withFar(homePos, departureTick)
-					.withDanger(DangerScanner.scan(jnpc, record.get().taskIndex()))
-					.withWork(WorkScanner.scan(jnpc, record.get().taskIndex()));
-			data.put(traveling.withFarEndsAt(FarClock.predictEnd(jnpc, traveling, departureTick)));
-			saveNow(server);
-			jnpc.stopRiding();
-			jnpc.setTravelDestination(home);
-			IStillHere.LOGGER.info("JNPC of {} is traveling home ({} blocks, {} s)",
-					jnpc.getPlainTextName(), (long) distance, millis / 1000L);
-			jnpc.connection.disconnect(Component.literal("Viajando para casa"));
+			startTrip(server, data, jnpc, record.get(), home, millis, true);
 		}
+	}
+
+	/**
+	 * Começa uma viagem: grava a ficha "viajando" e tira o JNPC do mundo (ver a ordem em
+	 * {@link #processTravelRequests}).
+	 *
+	 * @param server    servidor
+	 * @param data      a lista de fichas
+	 * @param jnpc      o JNPC
+	 * @param record    a ficha atual dele
+	 * @param home      o destino (a base, ou o próprio lugar numa viagem de depósito)
+	 * @param millis    duração, em milissegundos
+	 * @param meetable  {@code true} = guarda o ponto de partida, e o JNPC pode ser encontrado no
+	 *                  caminho (etapa 7b); {@code false} na viagem de depósito
+	 */
+	private static void startTrip(MinecraftServer server, JnpcSavedData data, JnpcPlayer jnpc, JnpcRecord record, HomePoint home,
+			long millis, boolean meetable) {
+		// A base também vira o "lugar" da ficha (farPos): é onde o JNPC estará ao chegar, e é ali
+		// que checkArrivals e a FarSimulation procuram jogadores por perto.
+		GlobalPos homePos = GlobalPos.of(home.level().dimension(), home.blockPos());
+		// A sessão longe começa agora, na partida (etapa 7): a viagem gasta fome (FarClock). 50 ms = 1 tick.
+		long now = System.currentTimeMillis();
+		long departureTick = server.overworld().getGameTime();
+		TravelInfo travel = new TravelInfo(now + millis, now,
+				meetable ? Optional.of(GlobalPos.of(jnpc.level().dimension(), jnpc.blockPosition())) : Optional.empty(), millis / 50L);
+		// Perigo da área (etapa 3) e rendimento possível (etapa 6): a área da tarefa fica em volta da
+		// base, que pode estar descarregada agora (o JNPC está longe dela). Aí o perigo sai
+		// "desconhecido" (terras desconhecidas, etapa 4) e a lista de blocos sai vazia (nada rende
+		// longe nesta sessão; a próxima saída, já na base, anota de novo).
+		JnpcRecord traveling = record.withTravel(travel).withFar(homePos, departureTick)
+				.withDanger(DangerScanner.scan(jnpc, record.taskIndex()))
+				.withWork(WorkScanner.scan(jnpc, record.taskIndex()));
+		data.put(traveling.withFarEndsAt(FarClock.predictEnd(jnpc, traveling, departureTick)));
+		saveNow(server);
+		jnpc.stopRiding();
+		jnpc.setTravelDestination(home);
+		if (meetable) {
+			IStillHere.LOGGER.info("JNPC of {} is traveling home ({} blocks, {} s)",
+					jnpc.getPlainTextName(), (long) travelDistance(jnpc, home), millis / 1000L);
+		} else {
+			IStillHere.LOGGER.info("JNPC of {} is traveling to its expedition chest and back ({} s)", jnpc.getPlainTextName(), millis / 1000L);
+		}
+		jnpc.connection.disconnect(Component.literal("Viajando para casa"));
 	}
 
 	/**

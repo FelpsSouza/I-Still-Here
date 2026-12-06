@@ -86,7 +86,8 @@ public final class WorkScanner {
 	 * Anota o rendimento possível da tarefa atual do JNPC. Escolhe a linha do livro pela mesma regra do
 	 * FarClock e do DangerScanner (a primeira, a partir da atual, que seja patrulhar, caçar ou
 	 * minerar/coletar). Minerar/coletar rende blocos; caçar e a patrulha ativa rendem animais.
-	 * TODO(fase4): etapa 6c (colheita e árvores da patrulha, de verdade na volta).
+	 * A colheita e as árvores da patrulha não são anotadas aqui: são feitas de verdade na volta ao
+	 * mundo (FarCatchUp, etapa 6c).
 	 *
 	 * @param jnpc      o JNPC (ainda no mundo)
 	 * @param taskIndex a linha atual do livro (ficha)

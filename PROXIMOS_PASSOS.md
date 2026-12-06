@@ -177,6 +177,31 @@ Testado com servidor + clientes Alice e Bob:
 
 **Não testado:** Nether (busca com teto); nenhum chão seguro em volta (a viagem segue).
 
+**Etapa 7c concluída (Baú de Expedição longe).** Três casos:
+- **Bolsa cheia no cálculo longe (`FarWork`, minerar/coletar e caça).** A classe nova `FarDeposit` (pacote `jnpc`) acha o baú no livro. Se ele está na mesma dimensão, carrega o chunk do baú na hora (`level.getChunk`, sem ticket), guarda a bolsa e desconta do tempo de trabalho a ida e volta (`2 x distância / patrol.travel_speed`). O trabalho continua depois, e o que não coube no último bloco entra na bolsa após o depósito. Baú em outra dimensão, sem baú, recusado ou cheio: para como antes ("bag full"). A permissão é o evento de clique sem abrir a tela (`ExpeditionChest.depositByEvent`, novo), com as checagens de bloco, área (`mayInteract`) e tranca (`canOpen`).
+- **Dono entrando:** o mesmo `depositByEvent`, disparado para o dono (decisão do usuário).
+- **Ao vivo, baú na mesma dimensão a mais de `gather.chest_max_distance` (64) blocos: viagem de depósito (decisão do usuário).** O JNPC anda na direção do baú enquanto um jogador real o vê (até `patrol.vanish_timeout`). Depois guarda a bolsa com o clique normal, ainda no mundo, com o chunk do baú carregado só naquele instante, e some (`JnpcBrain.depositTrip` → `JnpcManager.requestDepositTrip`). Volta ao mesmo lugar depois do tempo de ida e volta, pelo caminho da viagem para casa: ficha "viajando", fome de andar, risco depois de `far.travel_safe_minutes`. Ele não pode ser encontrado no meio do caminho, porque está no baú. Baú em outra dimensão: falha comum, e a bolsa fica para o login.
+
+Ajustes no código desta etapa:
+- `JnpcManager.processTravelRequests` foi dividido; a partida das duas viagens fica em `startTrip`.
+- `ExpeditionChest.deposit` foi dividido; a passagem da bolsa para o baú ficou em `moveBag`.
+- Correção achada no teste: o `FarWork` dizia "no target left" quando parava por falta de ferramenta (a picareta tinha chegado ao limite). Agora diz "no usable tool left".
+
+Testado com servidor + clientes Alice e Bob (`gather.bag_slots` 1 ou 2 e `patrol.vanish_timeout` 10 só no teste):
+- **JNPC voltando ao mundo:** "minerar carvão 8", Baú de Expedição a 7 blocos, 30 min adiantados e o Bob chegando → 1 ida ao baú (65 itens guardados), 67 blocos.
+- **Dono entrando:** 60 min adiantados e a Alice entrando → 3 idas ao baú pelo evento (64 itens cada), 194 blocos, e o baú com os carvões.
+- **Ao vivo:** "patrulhar 8 pacifico", baú a 173 blocos num chunk descarregado, `debug fillbag` com o Bob perto → andou 10 s, guardou 128 itens, viagem de 80 s. Voltou ao mesmo lugar (26, 117, 26) com a patrulha retomada e a bolsa 0/2; o baú longe ficou com os 128 pedregulhos.
+
+**Não testado:** mod de claim recusando (não há um no ambiente de teste); baú cheio ou trancado longe; baú em outra dimensão; bolsa cheia na caça longe (mesmo `FarDeposit`).
+
+Decisões tomadas pelo Claude na etapa 7c (**confirmar com o usuário**):
+- **JNPC voltando ao mundo:** no cálculo longe ele também usa o evento de clique, e não o clique de verdade, porque nesse momento do spawn ele ainda não tem conexão (o clique abre a tela e manda pacotes). O clique de verdade só é usado ao vivo.
+- **Tempo de ida e volta ao baú:** usa `patrol.travel_speed`, sem o freio anti-farm (`far.work_time_multiplier`), porque andar não é trabalho.
+- **Baús temporários:** longe e na viagem de depósito não há baús temporários (o JNPC não está ao lado do baú). Baú cheio ou recusado = falha comum, e a bolsa fica.
+- **Volta da viagem de depósito no meio de minerar/coletar:** a mesma linha recomeça (o progresso da busca é refeito), em vez de continuar exatamente de onde parou.
+- **Tranca, quando quem guarda é o dono:** vale o item da mão principal dele ao entrar (mesma regra da escolha do baú).
+- **Caça longe:** o que não coube na bolsa no último animal antes do depósito se perde (o sorteio da loot table não guarda o que sobrou).
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)

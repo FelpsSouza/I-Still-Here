@@ -16,10 +16,14 @@
  * O multiplicador (padrão 3) é o FREIO ANTI-FARM decidido pelo usuário: como os blocos reais continuam
  * no mundo, a próxima sessão longe pode "minerar" os mesmos de novo.
  *
+ * BOLSA CHEIA (etapa 7c): o JNPC "vai" ao Baú de Expedição (FarDeposit): a ida e volta sai do tempo
+ * de trabalho, a bolsa é guardada de verdade e o trabalho continua. O que não coube na bolsa no
+ * último bloco entra nela depois do depósito.
+ *
  * QUANDO PARA: acabou o tempo; acabou a lista (a sobra se perde: o tempo longe conta só para a linha
- * atual, decisão B do usuário); a bolsa encheu (o que não coube se perde, como drops no chão longe;
- * TODO(fase4): etapa 7, ida ao baú longe); ou não há mais ferramenta para nenhum bloco da lista (a
- * ferramenta chegou ao limite gather.min_tool_durability, como ao vivo).
+ * atual, decisão B do usuário); a bolsa encheu e não deu para guardar (sem baú, baú em outra dimensão,
+ * recusado ou cheio: o que não coube se perde, como drops no chão longe); ou não há mais ferramenta
+ * para nenhum bloco da lista (a ferramenta chegou ao limite gather.min_tool_durability, como ao vivo).
  *
  * CAÇA (etapa 6b; decisão do usuário: só valor esperado): na linha "caçar" e na patrulha ativa, a cada
  * patrol.hunt_interval x far.hunt_interval_multiplier minutos de trabalho (o freio anti-farm: os
@@ -93,6 +97,9 @@ public final class FarWork {
 	 */
 	private static final long MIN_HUNT_TICKS = 600L;
 
+	/** Motivo de parada "nenhuma ferramenta serve mais" (todas chegaram ao limite de durabilidade). */
+	private static final String NO_TOOL = "no usable tool left";
+
 	/**
 	 * O que o rendimento longe deu, para o log.
 	 *
@@ -136,7 +143,7 @@ public final class FarWork {
 		}
 		JnpcTask task = tasks.get(work.line());
 		if (task instanceof JnpcTask.Gather && !work.blocks().isEmpty()) {
-			return applyBlocks(player, work, taskTicks);
+			return applyBlocks(player, record, work, taskTicks);
 		}
 		if ((task instanceof JnpcTask.Hunt || task instanceof JnpcTask.Patrol) && !work.animals().isEmpty()) {
 			return applyHunts(player, record, work, taskTicks);
@@ -154,11 +161,12 @@ public final class FarWork {
 	 * Minerar/coletar longe: gasta o tempo bloco a bloco (ver o cabeçalho).
 	 *
 	 * @param player    quem recebe
+	 * @param record    a ficha (para o depósito: mudas reservadas)
 	 * @param work      a anotação (com os blocos)
 	 * @param taskTicks ticks de trabalho
 	 * @return o resumo
 	 */
-	private static Summary applyBlocks(ServerPlayer player, WorkProfile work, long taskTicks) {
+	private static Summary applyBlocks(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
 		ServerLevel level = player.level();
 		BlockPos pos = player.blockPosition(); // só para a loot table (ORIGIN) e o sorteio do XP
 		RandomSource random = player.getRandom();
@@ -180,11 +188,15 @@ public final class FarWork {
 		int items = 0;
 		int xp = 0;
 		double budget = taskTicks;
+		int deposits = 0;
 		String reason = "time over";
 		while (true) {
 			int remaining = left.stream().mapToInt(Integer::intValue).sum();
 			if (remaining <= 0) {
-				reason = "no target left in the area";
+				// Sem ferramenta para os tipos que sobraram, o motivo continua sendo a ferramenta.
+				if (!reason.equals(NO_TOOL)) {
+					reason = "no target left in the area";
+				}
 				break;
 			}
 			// Sorteia o tipo de bloco pelo tamanho da pilha: num veio de 30 carvões e 2 diamantes, o
@@ -201,7 +213,7 @@ public final class FarWork {
 			if (digTicks < 0.0) {
 				// Sem ferramenta (ou a ferramenta chegou ao limite) ou bloco inquebrável: este tipo sai da conta.
 				left.set(index, 0);
-				reason = "no usable tool left";
+				reason = NO_TOOL;
 				continue;
 			}
 			double cost = (digTicks + walkTicks) * multiplier;
@@ -213,13 +225,15 @@ public final class FarWork {
 			left.set(index, left.get(index) - 1);
 
 			// Drops pela loot table do bloco, como Block.getDrops ao quebrar (com quem quebrou e a ferramenta).
-			boolean bagFull = false;
+			List<ItemStack> overflow = new ArrayList<>();
 			if (blockDrops) {
 				for (ItemStack drop : Block.getDrops(state, level, pos, null, player, tool)) {
 					int count = drop.getCount();
 					ExpeditionBag.insert(player, drop); // diminui "drop" no que coube
 					items += count - drop.getCount();
-					bagFull |= !drop.isEmpty();
+					if (!drop.isEmpty()) {
+						overflow.add(drop); // não coube: espera o depósito
+					}
 				}
 				// XP: o mesmo cálculo do BlockDropsEvent do NeoForge (XP do bloco + efeitos de encantamento).
 				int blockXp = EnchantmentHelper.processBlockExperience(level, tool, state.getExpDrop(level, pos, null, player, tool));
@@ -232,10 +246,24 @@ public final class FarWork {
 				});
 			}
 			mined.merge(BuiltInRegistries.BLOCK.getKey(state.getBlock()), 1, Integer::sum);
-			if (bagFull) {
-				reason = "bag full"; // TODO(fase4): etapa 7 (levar ao Baú de Expedição longe)
-				break;
+			if (!overflow.isEmpty()) {
+				// Bolsa cheia (etapa 7c): ida ao Baú de Expedição; sem ela, para aqui.
+				long trip = FarDeposit.tryDeposit(player, record);
+				if (trip == FarDeposit.NOT_DEPOSITED) {
+					reason = "bag full";
+					break;
+				}
+				budget -= trip;
+				deposits++;
+				for (ItemStack drop : overflow) {
+					int count = drop.getCount();
+					ExpeditionBag.insert(player, drop);
+					items += count - drop.getCount(); // o resto (bolsa cheia de novo de cara) se perde
+				}
 			}
+		}
+		if (deposits > 0) {
+			reason += ", after " + deposits + " trip(s) to the expedition chest";
 		}
 		Summary summary = new Summary(mined, items, xp, reason);
 		IStillHere.LOGGER.info("Far work of {}: {} block(s) {} -> {} item(s) and {} XP in the bag; stopped: {}",
@@ -267,6 +295,7 @@ public final class FarWork {
 			left.add(entry.count());
 		}
 		Map<Identifier, Integer> hunted = new LinkedHashMap<>();
+		int deposits = 0;
 		int items = 0;
 		int xp = 0;
 		String reason = "time over";
@@ -302,9 +331,19 @@ public final class FarWork {
 			xp += Math.max(0, foe.xp());
 			hunted.merge(id, 1, Integer::sum);
 			if (loot[1] > 0) {
-				reason = "bag full"; // TODO(fase4): etapa 7 (levar ao Baú de Expedição longe)
-				break;
+				// Bolsa cheia (etapa 7c): ida ao Baú de Expedição, que adia a próxima caça; sem ela, para
+				// aqui (o que não coube neste animal se perde, como drops no chão longe).
+				long trip = FarDeposit.tryDeposit(player, record);
+				if (trip == FarDeposit.NOT_DEPOSITED) {
+					reason = "bag full";
+					break;
+				}
+				next += trip;
+				deposits++;
 			}
+		}
+		if (deposits > 0) {
+			reason += ", after " + deposits + " trip(s) to the expedition chest";
 		}
 		Summary summary = new Summary(hunted, items, xp, reason);
 		IStillHere.LOGGER.info("Far hunt of {}: {} animal(s) {} -> {} item(s) and {} XP in the bag; stopped: {}",
