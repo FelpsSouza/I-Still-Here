@@ -1,10 +1,24 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A **Fase 4** está em andamento (design novo, branch `neoforge-fase4`; decisões, plano e etapas feitas na seção abaixo). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A **Fase 4** (design novo, branch `neoforge-fase4`) foi **concluída em 2026-12-06**; decisões, plano, etapas e pendências na seção abaixo. **Próxima: Fase 5** (equilíbrio). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
-## Fase 4 em NeoForge: em andamento (branch `neoforge-fase4`)
+## Fase 4 em NeoForge: concluída (2026-12-06, branch `neoforge-fase4`)
+
+### Fechamento (etapa 9)
+
+- **Revisão dos comentários:** todos os arquivos da fase com cabeçalho, Javadoc em toda classe e método (17 métodos `@Override` sem Javadoc, alguns de fases anteriores, foram documentados) e nenhum `TODO(fase4)` sobrando.
+- **`GUIA_DO_CODIGO.md`** atualizado: arquivos novos, fluxo "longe dos jogadores", viagem, morte, onde mudar (`far`, `risk`, tags novas), comandos de teste e roteiro da Fase 4, glossário.
+- **Teste final** com servidor + clientes Alice e Bob: logout com o Bob perto → JNPC patrulhando; Bob longe → "só dados" com o perigo anotado; `debug farclock` 30 min; **reinício do servidor com o JNPC longe** → continuou "só dados"; a Alice entrando → tempo longe aplicado nela (fome 20 → 18), inventário intacto, ficha apagada; logout e login de novo com o Bob perto → JNPC criado, "logged in from another location", estado de volta (mesmos 20 pães).
+
+### Pendências para a Fase 5 (ou depois)
+
+- **Decisões do Claude a confirmar com o usuário** no começo da próxima conversa: as listas "confirmar com o usuário" das etapas 4, 5, 6a, 6b, 6c, 7c e 8 (abaixo). As que o usuário mudar viram ajustes; as aceitas vão para o `DESIGN.md`.
+- **Drops das lutas longe enchendo a bolsa** não ligam o modo bolsa cheia (o que não cabe se perde): `TODO(fase5)` em `FarCombat.apply`.
+- Anti-farm da Fase 5 (desgaste 15% maior, -15% a cada 3 h): os freios da Fase 4 (`far.work_time_multiplier`, `far.hunt_interval_multiplier`) são só da simulação longe.
+- **Não testados** (listados em cada etapa): mod de claim e de lápide de verdade, Nether na busca do chão seguro, besta e Infinidade, baú cheio, trancado ou em outra dimensão longe, árvore 2x2 longe.
+- Atualizações futuras pedidas nesta fase (Warden, tarefa "expedição"): ver a subseção abaixo; vão para "Atualizações futuras" do `DESIGN.md`.
 
 Fase de design novo (não existe na versão Fabric). Perguntas respondidas pelo usuário em 2026-12-06; **levar ao `DESIGN.md` no fechamento da fase** (perguntando antes de commitar).
 
