@@ -67,6 +67,13 @@ public class HuntBehavior implements JnpcBehavior {
 		this.hunt = new HuntWork(task.filter());
 	}
 
+	/**
+	 * Roda a cada tick enquanto esta é a tarefa do JNPC: volta para casa se se afastou demais,
+	 * guarda a bolsa cheia, procura o próximo animal (respeitando o intervalo da caça) e termina a
+	 * tarefa depois de várias buscas seguidas sem animal do alvo.
+	 *
+	 * @param brain o cérebro do JNPC
+	 */
 	@Override
 	public void tick(JnpcBrain brain) {
 		HomePoint home = brain.home();
@@ -119,6 +126,11 @@ public class HuntBehavior implements JnpcBehavior {
 		return this.waiting ? Workload.HUNT_WAIT : Workload.LIGHT;
 	}
 
+	/**
+	 * Texto curto do que o JNPC está fazendo, para o /istillhere list.
+	 *
+	 * @return a descrição (alvo, raio, quantos caçou e se espera o intervalo)
+	 */
 	@Override
 	public String describe() {
 		String target = this.task.target().isEmpty() ? "animais" : this.task.target();

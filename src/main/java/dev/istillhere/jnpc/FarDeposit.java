@@ -48,6 +48,7 @@ public final class FarDeposit {
 	/** Valor devolvido por {@link #tryDeposit} quando nada foi guardado. */
 	public static final long NOT_DEPOSITED = -1L;
 
+	/** Classe só de métodos estáticos: ninguém cria um objeto dela. */
 	private FarDeposit() {
 	}
 

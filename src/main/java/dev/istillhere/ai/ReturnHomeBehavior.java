@@ -71,6 +71,13 @@ public class ReturnHomeBehavior implements JnpcBehavior {
 		this.onFoot = onFoot;
 	}
 
+	/**
+	 * Roda a cada tick enquanto o JNPC volta para a base: anda até ela se estiver perto; se
+	 * estiver longe, anda na direção dela e some (vira viagem) quando ninguém mais o vê ou depois de
+	 * patrol.vanish_timeout (esse prazo não vale a pé, no fim de uma viagem encontrada no caminho).
+	 *
+	 * @param brain o cérebro do JNPC
+	 */
 	@Override
 	public void tick(JnpcBrain brain) {
 		this.ticks++;
@@ -140,6 +147,11 @@ public class ReturnHomeBehavior implements JnpcBehavior {
 		navigator.moveTo(step, 2, false);
 	}
 
+	/**
+	 * Texto curto do que o JNPC está fazendo, para o /istillhere list.
+	 *
+	 * @return a descrição
+	 */
 	@Override
 	public String describe() {
 		return "voltando para casa";

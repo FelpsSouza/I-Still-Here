@@ -50,6 +50,11 @@ public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcT
 			return this.mode != null ? this.mode : IStillHereConfig.PATROL_DEFAULT_MODE.get();
 		}
 
+		/**
+		 * A linha como o JNPC a entendeu, para mostrar de volta ao jogador.
+		 *
+		 * @return por exemplo "patrulhar 16 ativo"
+		 */
 		@Override
 		public String describe() {
 			String modeName = modeName(this.effectiveMode());
@@ -77,6 +82,11 @@ public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcT
 	 */
 	record Follow(String targetName) implements JnpcTask {
 
+		/**
+		 * A linha como o JNPC a entendeu, para mostrar de volta ao jogador.
+		 *
+		 * @return por exemplo "seguir Bob"
+		 */
 		@Override
 		public String describe() {
 			return "seguir " + this.targetName;
@@ -105,6 +115,11 @@ public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcT
 	 */
 	record Gather(String verb, String target, TagKey<Block> tag, int radius) implements JnpcTask {
 
+		/**
+		 * A linha como o JNPC a entendeu, para mostrar de volta ao jogador.
+		 *
+		 * @return por exemplo "minerar ferro 16"
+		 */
 		@Override
 		public String describe() {
 			return this.verb + " " + this.target + " " + this.radius;
@@ -133,6 +148,11 @@ public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcT
 	 */
 	record Hunt(String verb, String target, HuntTarget filter, int radius) implements JnpcTask {
 
+		/**
+		 * A linha como o JNPC a entendeu, para mostrar de volta ao jogador.
+		 *
+		 * @return por exemplo "caçar vaca 12"
+		 */
 		@Override
 		public String describe() {
 			return this.verb + (this.target.isEmpty() ? "" : " " + this.target) + " " + this.radius;

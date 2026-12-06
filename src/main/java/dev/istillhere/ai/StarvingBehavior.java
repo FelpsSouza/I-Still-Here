@@ -56,6 +56,13 @@ public class StarvingBehavior implements JnpcBehavior {
 		return this.patrol;
 	}
 
+	/**
+	 * Roda a cada tick enquanto o JNPC está sem comida: patrulha os arredores da base por
+	 * hunger.starving_patrol_time minutos, fica parado por hunger.starving_idle_time e então sai do
+	 * mundo de vez.
+	 *
+	 * @param brain o cérebro do JNPC
+	 */
 	@Override
 	public void tick(JnpcBrain brain) {
 		if (this.leaving) {
@@ -75,6 +82,11 @@ public class StarvingBehavior implements JnpcBehavior {
 		}
 	}
 
+	/**
+	 * Quanto esta atividade cansa (gasta fome).
+	 *
+	 * @return LIGHT patrulhando, NONE parado
+	 */
 	@Override
 	public Workload workload() {
 		// Patrulhando cansa como andar; parado, não. A fome não cai abaixo do piso de qualquer jeito
@@ -82,6 +94,11 @@ public class StarvingBehavior implements JnpcBehavior {
 		return this.patrolling ? Workload.LIGHT : Workload.NONE;
 	}
 
+	/**
+	 * Texto curto do que o JNPC está fazendo, para o /istillhere list.
+	 *
+	 * @return a descrição
+	 */
 	@Override
 	public String describe() {
 		return this.patrolling ? "sem comida, patrulhando" : "sem comida, parado";

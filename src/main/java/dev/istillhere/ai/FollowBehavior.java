@@ -134,6 +134,12 @@ public class FollowBehavior implements JnpcBehavior {
 		return findTarget(brain, this.targetName);
 	}
 
+	/**
+	 * Roda a cada tick enquanto esta é a tarefa do JNPC: acha o alvo pelo nome e passa para o
+	 * passo do estado atual (seguindo, indo ao portal ou atravessando). Sem alvo no servidor, desiste.
+	 *
+	 * @param brain o cérebro do JNPC
+	 */
 	@Override
 	public void tick(JnpcBrain brain) {
 		ServerPlayer target = findTarget(brain, this.targetName);
@@ -229,6 +235,15 @@ public class FollowBehavior implements JnpcBehavior {
 		}
 	}
 
+	/**
+	 * Chamado pelo JnpcBrain quando um jogador real troca de dimensão. Se for o alvo e ele saiu
+	 * daqui, o JNPC vai atrás pelo portal (só para as dimensões da lista follow.dimensions) ou desiste.
+	 *
+	 * @param brain       o cérebro do JNPC
+	 * @param player      o jogador que trocou de dimensão
+	 * @param origin      a dimensão de onde ele saiu
+	 * @param destination a dimensão para onde ele foi
+	 */
 	@Override
 	public void onPlayerChangedDimension(JnpcBrain brain, ServerPlayer player, ResourceKey<Level> origin, ResourceKey<Level> destination) {
 		if (this.state != State.FOLLOWING || !player.getName().getString().equalsIgnoreCase(this.targetName)
@@ -261,6 +276,12 @@ public class FollowBehavior implements JnpcBehavior {
 		brain.navigator().stop();
 	}
 
+	/**
+	 * Chamado pelo JnpcBrain quando o próprio JNPC troca de dimensão (atravessou o portal):
+	 * volta a seguir o alvo do outro lado.
+	 *
+	 * @param brain o cérebro do JNPC
+	 */
 	@Override
 	public void onSelfChangedDimension(JnpcBrain brain) {
 		// Atravessou o portal: volta a seguir. Se o alvo não estiver mais por perto, tickFollowing
@@ -295,6 +316,11 @@ public class FollowBehavior implements JnpcBehavior {
 		this.stateTicks = 0;
 	}
 
+	/**
+	 * Texto curto do que o JNPC está fazendo, para o /istillhere list.
+	 *
+	 * @return a descrição
+	 */
 	@Override
 	public String describe() {
 		return switch (this.state) {

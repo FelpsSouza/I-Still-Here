@@ -144,6 +144,13 @@ public class PatrolBehavior implements JnpcBehavior {
 		return this.task.radius();
 	}
 
+	/**
+	 * Roda a cada tick enquanto esta é a tarefa do JNPC: volta para casa se se afastou demais,
+	 * volta para dentro do círculo da patrulha e, lá dentro, escolhe o que fazer (colher, cortar
+	 * árvores, caçar ou andar até o próximo ponto).
+	 *
+	 * @param brain o cérebro do JNPC
+	 */
 	@Override
 	public void tick(JnpcBrain brain) {
 		HomePoint home = brain.home();
@@ -343,6 +350,11 @@ public class PatrolBehavior implements JnpcBehavior {
 		return FullBag.HANDED_OFF;
 	}
 
+	/**
+	 * Texto curto do que o JNPC está fazendo, para o /istillhere list.
+	 *
+	 * @return a descrição
+	 */
 	@Override
 	public String describe() {
 		String harvested = this.harvest.harvestedCount() > 0 ? ", " + this.harvest.harvestedCount() + " colhidas" : "";

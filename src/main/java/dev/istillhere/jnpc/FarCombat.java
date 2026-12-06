@@ -656,7 +656,7 @@ public final class FarCombat {
 	 *
 	 * <p>Os drops são sorteados aqui, um sorteio da loot table real por monstro derrotado (vezes o
 	 * multiplicador das terras desconhecidas). O que não couber na bolsa se perde (como itens que
-	 * ficariam no chão longe). TODO(fase4): bolsa cheia por drops ainda não liga o "modo bolsa cheia".
+	 * ficariam no chão longe). TODO(fase5): bolsa cheia por drops ainda não liga o "modo bolsa cheia" (pendência do fechamento da Fase 4).
 	 *
 	 * @param player  quem recebe (o JNPC que reaparece ou o dono no login)
 	 * @param summary o resumo das lutas
