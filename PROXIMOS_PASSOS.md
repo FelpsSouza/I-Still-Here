@@ -39,6 +39,10 @@ Antes de cada etapa, conferir nos fontes da 26.1.2 as classes usadas (listas de 
 8. **Arma de longe ao vivo:** item 12.
 9. **Fechamento:** `DESIGN.md` (perguntar antes de commitar), `CLAUDE.md`, `GUIA_DO_CODIGO.md`, este arquivo, revisão dos comentários, testes com servidor e clientes.
 
+### Atualizações futuras pedidas durante a Fase 4 (levar à seção "Atualizações futuras" do `DESIGN.md` no fechamento)
+
+- **Tarefa "expedição" (pedido do usuário em 2026-12-06):** mandar o JNPC explorar lugares longe da base atrás de recursos mais raros, com risco maior. Hoje todas as tarefas acontecem em volta da base (patrulha até `patrol.max_radius`, minerar/coletar até `gather.max_radius`; mais longe que `patrol.home_walk_distance` ele viaja de volta). Ela aproveitaria a simulação longe e o risco da Fase 4. A definir: como o jogador escolhe o destino (direção, distância, coordenada, estrutura), o que conta como "raro", o tempo de ida e volta e a punição.
+
 ### Etapa 1 concluída (fronteira perto/longe)
 
 **Achado nos fontes da 26.1.2:** todo jogador no mundo (o JNPC também) ganha do jogo, em `DistanceManager.addPlayer`, um ticket de carregamento com a distância de visão **do servidor** e um ticket de simulação (`PLAYER_SIMULATION`) com a distância de simulação do servidor, e conta para o spawn natural. O `JNPC_VIEW_DISTANCE = 2` da ficha só limita os chunks *enviados* a um cliente (comentário corrigido). Por isso o único jeito de o JNPC não carregar chunks é sair do mundo.
