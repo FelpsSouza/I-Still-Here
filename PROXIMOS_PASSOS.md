@@ -64,6 +64,20 @@ Testado com servidor + clientes Bob e Alice (patrulha 8, biscoito/pão/bife/enso
 **Não testado:** fim por bolsa cheia longe (mesmo caminho do fim por fome, com o relógio da bolsa); crash entre a gravação do `.dat` e a da ficha (a proteção está no código).
 Decisões tomadas pelo Claude nesta etapa (**confirmadas pelo usuário em 2026-12-06**): efeitos de comer não acontecem longe (veneno do baiacu, teleporte da fruta do coro); longe, a linha "seguir" é pulada e a "caçar" gasta como a espera da caça; JNPC sem tarefa (parado) não gasta fome nem se cura longe, como ao vivo; o fim previsto olha no máximo 30 dias à frente; a fala de fim longe vai para o chat de todos os jogadores online, como hoje.
 
+### Etapa 3 concluída (perigo da área)
+
+**O que foi feito:** `DangerScanner` (pacote `jnpc`) olha 32 lugares da área da tarefa quando o JNPC vira "só dados" (`goFar`, desligamento do servidor e começo da viagem para casa) e grava na ficha um `DangerProfile` (campo `danger`): para cada monstro, a chance por tentativa de criação de dia e de noite e o tamanho médio do grupo. Mesma conta do `NaturalSpawner` (lista da fortaleza ou do bioma + evento `PotentialSpawns` do NeoForge, `canSummon`, `isSpawnPositionOk`, colisão, regras do monstro) com a luz calculada pela fórmula de `Monster.isDarkEnoughToSpawn` para céu de meio-dia e de meia-noite. Comando novo `/istillhere debug risk <jogador>` (no mundo: calcula agora; longe: mostra o da ficha).
+
+Testado com servidor + clientes Alice e Bob: planície (patrulha 8) dia 0% / noite ~25%, igual com a hora atual de dia ou de noite; área toda iluminada 0%; mineração com sala escura fechada dia 15,5% / noite 35%; Pacífico 0%; pântano com bogged e slime; fortaleza do Nether com blaze e esqueleto wither (dia = noite); perfil gravado no desligamento e lido depois do reinício; JNPC voltou com Bob perto e, com Bob longe, saiu com o perigo no log e na ficha.
+**Não testado:** a viagem para casa (usa a mesma conta; com a base descarregada o perfil sai "desconhecido").
+
+Decisões tomadas pelo Claude nesta etapa (**confirmar com o usuário**):
+- Patrulha e caça olham lugares perto da superfície (até 8 blocos acima/abaixo da base); minerar/coletar olha o cubo inteiro; sem tarefa (ou só seguir), um cubo de raio 16 em volta do JNPC.
+- Tag nova `i_still_here:jnpc_risk_own_rules` (slime, blaze, ghast, cubo de magma, piglin, piglin zumbi, hoglin): monstros conferidos com as próprias regras de criação, sem a fórmula de luz (para eles a hora atual entra na conta). Os outros usam as regras de spawner de desafio (ignoram luz) + a fórmula de luz.
+- Monstros da tag `jnpc_risk_ignored` (wither, dragão, warden, guardião ancião) ocupam espaço no sorteio da lista, mas não contam como perigo.
+- Só chunks carregados contam; sem nenhum lugar carregado o perigo fica "desconhecido" (a etapa 4 decide o que fazer). Tempestade não entra.
+- Ao voltar ao mundo, o perfil é apagado da ficha (a próxima saída calcula outro).
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)

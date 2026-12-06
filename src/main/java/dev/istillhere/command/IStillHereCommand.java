@@ -15,6 +15,7 @@
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
  *   /istillhere debug setchest <jogador> <x y z> -> grava o Baú de Expedição no livro (sem o clique)
+ *   /istillhere debug risk <jogador>    -> mostra o perigo da área da tarefa (Fase 4, etapa 3)
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
  * "literal" é uma palavra fixa (list, clear), "argument" é um valor digitado (o nome do jogador),
@@ -41,8 +42,10 @@ import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.data.ModAttachments;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.DangerProfile;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
+import dev.istillhere.jnpc.DangerScanner;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
@@ -177,7 +180,10 @@ public final class IStillHereCommand {
 				.then(Commands.literal("farclock")
 						.then(jnpcArgument()
 								.then(Commands.argument(VALUE_ARGUMENT, DoubleArgumentType.doubleArg(0.0, MAX_DEBUG_FAR_MINUTES))
-										.executes(IStillHereCommand::debugFarClock)))));
+										.executes(IStillHereCommand::debugFarClock))))
+				.then(Commands.literal("risk")
+						.then(jnpcArgument()
+								.executes(IStillHereCommand::debugRisk))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
@@ -556,6 +562,51 @@ public final class IStillHereCommand {
 		long endsAt = far.farEndsAt() > 0L ? Math.max(1L, far.farEndsAt() - shift) : 0L;
 		data.put(far.withFar(far.farPos().orElseThrow(), far.farSince() - shift).withFarEndsAt(endsAt));
 		source.sendSuccess(() -> Component.literal("Relógio longe de " + name + " adiantado em " + minutes + " min."), true);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug risk &lt;jogador&gt; (teste da Fase 4, etapa 3): mostra o perigo da área
+	 * da tarefa. JNPC no mundo: calcula agora (DangerScanner), sem gravar nada. JNPC longe ou viajando:
+	 * mostra o perfil gravado na ficha quando ele saiu do mundo.
+	 *
+	 * @param context o contexto do comando
+	 * @return 1 se mostrou um perfil, 0 se não há JNPC com esse nome
+	 */
+	private static int debugRisk(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		String name = StringArgumentType.getString(context, PLAYER_ARGUMENT);
+		Optional<JnpcRecord> record = JnpcSavedData.get(source.getServer()).findByName(name);
+		if (record.isEmpty()) {
+			source.sendFailure(Component.literal("Não há JNPC de " + name + "."));
+			return 0;
+		}
+		DangerProfile profile;
+		String header;
+		if (source.getServer().getPlayerList().getPlayer(record.get().uuid()) instanceof JnpcPlayer jnpc) {
+			DangerScanner.Area area = DangerScanner.areaOf(jnpc, record.get().taskIndex());
+			profile = DangerScanner.scan(jnpc, record.get().taskIndex());
+			header = "Perigo calculado agora (" + area.what() + ", raio " + area.radius() + " em volta de "
+					+ area.center().toShortString() + (area.surface() ? ", perto da superfície" : ", cubo inteiro") + "):";
+		} else {
+			profile = record.get().danger();
+			header = "Perigo gravado na ficha quando o JNPC saiu do mundo:";
+		}
+		source.sendSuccess(() -> Component.literal(header), false);
+		if (!profile.isKnown()) {
+			source.sendSuccess(() -> Component.literal("  desconhecido (nenhum lugar da área estava carregado)"), false);
+			return 1;
+		}
+		source.sendSuccess(() -> Component.literal("  " + profile.spots() + " lugares; chance por tentativa: dia "
+				+ DangerProfile.percent(profile.total(false)) + ", noite " + DangerProfile.percent(profile.total(true))), false);
+		if (profile.entries().isEmpty()) {
+			source.sendSuccess(() -> Component.literal("  nenhum monstro pode aparecer aqui"), false);
+		}
+		for (DangerProfile.Entry entry : profile.entries()) {
+			source.sendSuccess(() -> Component.literal("  " + entry.mob() + ": dia " + DangerProfile.percent(entry.day())
+					+ ", noite " + DangerProfile.percent(entry.night())
+					+ String.format(java.util.Locale.ROOT, ", grupo de %.1f", entry.group())), false);
+		}
 		return 1;
 	}
 

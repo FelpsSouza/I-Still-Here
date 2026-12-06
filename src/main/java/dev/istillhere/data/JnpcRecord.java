@@ -62,10 +62,13 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  * @param farEndsAt relógio do mundo em que a sessão longe ACABA por fome ou bolsa cheia, previsto pelo
  *                  FarClock quando o JNPC sai do mundo (0 = sem fim previsto). Nessa hora a
  *                  FarSimulation traz o JNPC de volta por um instante para ele sair pelo caminho normal
+ * @param danger o perigo da área da tarefa (Fase 4, etapa 3), calculado pelo DangerScanner quando o
+ *               JNPC virou "só dados"; {@link DangerProfile#UNKNOWN} no mundo ou se a área não pôde ser
+ *               olhada. Usado pelo combate esperado (etapa 4)
  */
 public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
 		int taskIndex, long arrivalAtMillis, double starvingTicks, double fullBagTicks, List<PendingReplant> pendingReplants,
-		List<GlobalPos> pillarBlocks, long huntReadyAt, Optional<GlobalPos> farPos, long farSince, long farEndsAt) {
+		List<GlobalPos> pillarBlocks, long huntReadyAt, Optional<GlobalPos> farPos, long farSince, long farEndsAt, DangerProfile danger) {
 
 	/** Valor de {@link #starvingTicks} que quer dizer "ainda há comida" (igual a JnpcHunger.NOT_STARVING). */
 	public static final double NOT_STARVING = -1.0;
@@ -116,7 +119,10 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			GlobalPos.CODEC.optionalFieldOf("far_pos").forGetter(JnpcRecord::farPos),
 			Codec.LONG.optionalFieldOf("far_since", 0L).forGetter(JnpcRecord::farSince),
 			// Campo novo da etapa 2 da Fase 4: fichas sem ele não têm fim previsto.
-			Codec.LONG.optionalFieldOf("far_ends_at", 0L).forGetter(JnpcRecord::farEndsAt)
+			Codec.LONG.optionalFieldOf("far_ends_at", 0L).forGetter(JnpcRecord::farEndsAt),
+			// Campo novo da etapa 3 da Fase 4: fichas sem ele têm perigo desconhecido. (O codec aceita até
+			// 16 campos num grupo; com este são 15.)
+			DangerProfile.CODEC.optionalFieldOf("danger", DangerProfile.UNKNOWN).forGetter(JnpcRecord::danger)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -129,7 +135,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
 		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING, NOT_FULL_BAG,
-				List.of(), List.of(), 0L, Optional.empty(), 0L, 0L);
+				List.of(), List.of(), 0L, Optional.empty(), 0L, 0L, DangerProfile.UNKNOWN);
 	}
 
 	/**
@@ -140,7 +146,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withTaskIndex(int index) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis, this.starvingTicks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt, this.danger);
 	}
 
 	/**
@@ -151,7 +157,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withArrivalAt(long arrivalAt) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt, this.starvingTicks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt, this.danger);
 	}
 
 	/**
@@ -162,7 +168,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withStarvingTicks(double ticks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis, ticks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt, this.danger);
 	}
 
 	/**
@@ -173,7 +179,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withFullBagTicks(double ticks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, ticks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt);
+				this.starvingTicks, ticks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt, this.danger);
 	}
 
 	/**
@@ -184,7 +190,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withPendingReplants(List<PendingReplant> pending) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, List.copyOf(pending), this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt);
+				this.starvingTicks, this.fullBagTicks, List.copyOf(pending), this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt, this.danger);
 	}
 
 	/**
@@ -195,7 +201,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withPillarBlocks(List<GlobalPos> blocks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, this.pendingReplants, List.copyOf(blocks), this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt);
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, List.copyOf(blocks), this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt, this.danger);
 	}
 
 	/**
@@ -206,7 +212,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withHuntReadyAt(long readyAt) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, readyAt, this.farPos, this.farSince, this.farEndsAt);
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, readyAt, this.farPos, this.farSince, this.farEndsAt, this.danger);
 	}
 
 	/**
@@ -220,7 +226,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withFar(GlobalPos pos, long since) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, Optional.of(pos), since, this.farEndsAt);
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, Optional.of(pos), since, this.farEndsAt, this.danger);
 	}
 
 	/**
@@ -231,17 +237,29 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withFarEndsAt(long endsAt) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, endsAt);
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, endsAt, this.danger);
 	}
 
 	/**
-	 * Cópia da ficha de volta ao estado "no mundo" (sem lugar de "só dados").
+	 * Cópia da ficha com outro perfil de perigo.
+	 *
+	 * @param danger o perfil novo (DangerScanner)
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withDanger(DangerProfile danger) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, this.farPos, this.farSince, this.farEndsAt, danger);
+	}
+
+	/**
+	 * Cópia da ficha de volta ao estado "no mundo" (sem lugar de "só dados"). O perfil de perigo também é
+	 * apagado: no mundo o JNPC luta de verdade, e a próxima saída para longe calcula outro.
 	 *
 	 * @return a ficha nova
 	 */
 	public JnpcRecord withoutFar() {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, Optional.empty(), 0L, 0L);
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt, Optional.empty(), 0L, 0L, DangerProfile.UNKNOWN);
 	}
 
 	/**
