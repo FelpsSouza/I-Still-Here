@@ -19,6 +19,12 @@ public enum Workload {
 	NONE,
 	/** Leve: patrulhar, seguir, voltar para casa, fugir (só andando). Padrão: 1 ponto de fome a cada 4 min. */
 	LIGHT,
+	/**
+	 * Leve reduzido: andando em volta da base esperando o intervalo da caça consciente (tarefa
+	 * "caçar"; decisão do usuário no fechamento da Fase 3). Padrão: 1 ponto de fome a cada 8 min
+	 * (hunger.hunt_wait_cost).
+	 */
+	HUNT_WAIT,
 	/** Pesado: minerar, coletar, lutar, colher e caçar. Padrão: 1 ponto de fome a cada 1,5 min. */
 	WORK
 }

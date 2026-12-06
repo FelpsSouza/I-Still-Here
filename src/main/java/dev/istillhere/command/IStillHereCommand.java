@@ -546,6 +546,8 @@ public final class IStillHereCommand {
 							+ ", " + (jnpc.brain() != null ? jnpc.brain().describe() : "parado")
 							+ ", bolsa " + ExpeditionBag.of(jnpc).items().size() + "/" + IStillHereConfig.GATHER_BAG_SLOTS.get()
 							+ (record.pendingReplants().isEmpty() ? "" : ", " + record.pendingReplants().size() + " replantio(s) 2x2 esperando mudas")
+							+ (jnpc.brain() != null && jnpc.brain().huntWaitMinutes() > 0
+									? String.format(java.util.Locale.ROOT, ", próxima caça em %.1f min", jnpc.brain().huntWaitMinutes()) : "")
 					: record.isTraveling()
 							// Fora do mundo de propósito: reaparece na base quando a viagem acabar.
 							? "viajando para casa (chega em " + Math.max(0L, (record.arrivalAtMillis() - now) / 1000L) + " s)"

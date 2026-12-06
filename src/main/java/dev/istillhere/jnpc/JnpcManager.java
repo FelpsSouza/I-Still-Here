@@ -443,6 +443,8 @@ public final class JnpcManager {
 			brain.restoreFullBagTicks(record.fullBagTicks());
 			// Replantios 2x2 reservados: voltam antes do primeiro depósito, que não pode levar as mudas.
 			brain.restorePendingReplants(record.pendingReplants());
+			// O intervalo da caça continua de onde parou (o relógio do mundo também foi gravado).
+			brain.restoreHuntReadyAt(record.huntReadyAt());
 			jnpc.setBrain(brain);
 			// Torre de blocos que sobrou de um crash (etapa 9e): desfeita agora, com o JNPC já no mundo
 			// (os blocos voltam para a bolsa e o JNPC desce para a base da torre).
@@ -556,6 +558,21 @@ public final class JnpcManager {
 		}
 		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
 		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withPendingReplants(pending)));
+	}
+
+	/**
+	 * Grava na ficha o fim do intervalo da caça (chamado pelo JnpcBrain a cada animal caçado), para um
+	 * reinício do servidor não zerar o intervalo.
+	 *
+	 * @param jnpc    o JNPC
+	 * @param readyAt tick do jogo a partir do qual pode caçar de novo
+	 */
+	public static void saveHuntReadyAt(JnpcPlayer jnpc, long readyAt) {
+		if (jnpc.isTravelingHome()) {
+			return; // a ficha já foi gravada com a viagem
+		}
+		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
+		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withHuntReadyAt(readyAt)));
 	}
 
 	/**

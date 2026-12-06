@@ -154,6 +154,11 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue HUNGER_WORK_COST;
 	/** Minutos para gastar 1 ponto de fome só andando (patrulhar, seguir, voltar para casa). */
 	public static final ModConfigSpec.DoubleValue HUNGER_WALK_COST;
+	/**
+	 * Minutos para gastar 1 ponto de fome andando em volta da base à espera do intervalo da caça
+	 * (tarefa "caçar"). Metade do custo de andar, por padrão.
+	 */
+	public static final ModConfigSpec.DoubleValue HUNGER_HUNT_WAIT_COST;
 	/** Fome (0 a 20) do "sem comida": sem comida no inventário e fome até este valor. A fome nunca desce abaixo disto. */
 	public static final ModConfigSpec.IntValue HUNGER_STARVING_LEVEL;
 	/** Sem comida: minutos patrulhando em volta da base. */
@@ -296,6 +301,9 @@ public final class IStillHereConfig {
 		HUNGER_WALK_COST = register(builder
 				.comment("Minutos para gastar 1 ponto de fome só andando: patrulhar, seguir, voltar para casa. Parado não gasta.")
 				.defineInRange("walk_cost", 4.0, 0.1, 1440.0));
+		HUNGER_HUNT_WAIT_COST = register(builder
+				.comment("Minutos para gastar 1 ponto de fome andando em volta da base à espera do intervalo da caça (tarefa \"caçar\"). Gasto reduzido: o JNPC só passeia, sem colher.")
+				.defineInRange("hunt_wait_cost", 8.0, 0.1, 1440.0));
 		HUNGER_STARVING_LEVEL = register(builder
 				.comment("\"Sem comida\" = nenhuma comida no inventário e fome (0 a 20) até este valor. A fome do JNPC nunca desce abaixo disto.")
 				.defineInRange("starving_level", 6, 0, 20));

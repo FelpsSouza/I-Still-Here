@@ -141,7 +141,9 @@ public class JnpcBrain {
 	 * Caça consciente (etapa 7b): o tick do jogo (getGameTime) a partir do qual o JNPC pode caçar o
 	 * próximo animal. Fica no cérebro, e não na patrulha, para valer também quando a tarefa muda (a
 	 * patrulha ativa e a tarefa "caçar" dividem o mesmo intervalo).
-	 * ARMADILHA: não é gravado na ficha; depois de um reinício do servidor o intervalo recomeça zerado.
+	 * Gravado na ficha (JnpcRecord.huntReadyAt) a cada animal caçado: um reinício do servidor continua
+	 * o intervalo (decisão do usuário no fechamento da Fase 3). Funciona porque o relógio do mundo
+	 * (getGameTime) também é gravado e continua contando de onde parou.
 	 */
 	private long nextHuntTime;
 
@@ -878,6 +880,26 @@ public class JnpcBrain {
 	 */
 	void startHuntInterval() {
 		this.nextHuntTime = this.jnpc.level().getGameTime() + (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * TICKS_PER_MINUTE);
+		JnpcManager.saveHuntReadyAt(this.jnpc, this.nextHuntTime);
+	}
+
+	/**
+	 * Devolve o fim do intervalo da caça gravado na ficha. Chamado pelo JnpcManager ao criar o JNPC.
+	 *
+	 * @param readyAt tick do jogo a partir do qual pode caçar (0 = já pode)
+	 */
+	public void restoreHuntReadyAt(long readyAt) {
+		this.nextHuntTime = readyAt;
+	}
+
+	/**
+	 * Minutos que faltam para o intervalo da caça acabar (para o /istillhere list).
+	 *
+	 * @return os minutos (0 se já pode caçar)
+	 */
+	public double huntWaitMinutes() {
+		long left = this.nextHuntTime - this.jnpc.level().getGameTime();
+		return left > 0 ? left / TICKS_PER_MINUTE : 0.0;
 	}
 
 	/**

@@ -42,10 +42,13 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  *                        ver PendingReplant
  * @param pillarBlocks blocos da torre que o JNPC está usando agora (etapa 9e; ver PillarClimb), para
  *                     desfazê-la ao renascer depois de um crash. Vazia quase sempre
+ * @param huntReadyAt tick do jogo (relógio do mundo, getGameTime) a partir do qual o JNPC pode caçar
+ *                    o próximo animal (caça consciente, patrol.hunt_interval); 0 = já pode. Gravado
+ *                    para o intervalo sobreviver a um reinício (fechamento da Fase 3)
  */
 public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
 		int taskIndex, long arrivalAtMillis, double starvingTicks, double fullBagTicks, List<PendingReplant> pendingReplants,
-		List<GlobalPos> pillarBlocks) {
+		List<GlobalPos> pillarBlocks, long huntReadyAt) {
 
 	/** Valor de {@link #starvingTicks} que quer dizer "ainda há comida" (igual a JnpcHunger.NOT_STARVING). */
 	public static final double NOT_STARVING = -1.0;
@@ -84,7 +87,9 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			// mod removido), vale a lista vazia em vez de a ficha inteira falhar.
 			PendingReplant.CODEC.listOf().lenientOptionalFieldOf("pending_replants", List.of()).forGetter(JnpcRecord::pendingReplants),
 			// Campo novo da etapa 9e (torre de blocos). GlobalPos = posição + dimensão.
-			GlobalPos.CODEC.listOf().lenientOptionalFieldOf("pillar_blocks", List.of()).forGetter(JnpcRecord::pillarBlocks)
+			GlobalPos.CODEC.listOf().lenientOptionalFieldOf("pillar_blocks", List.of()).forGetter(JnpcRecord::pillarBlocks),
+			// Campo novo do fechamento da Fase 3: fichas antigas começam com a caça liberada.
+			Codec.LONG.optionalFieldOf("hunt_ready_at", 0L).forGetter(JnpcRecord::huntReadyAt)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -97,7 +102,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
 		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING, NOT_FULL_BAG,
-				List.of(), List.of());
+				List.of(), List.of(), 0L);
 	}
 
 	/**
@@ -108,7 +113,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withTaskIndex(int index) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis, this.starvingTicks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt);
 	}
 
 	/**
@@ -119,7 +124,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withArrivalAt(long arrivalAt) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt, this.starvingTicks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt);
 	}
 
 	/**
@@ -130,7 +135,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withStarvingTicks(double ticks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis, ticks,
-				this.fullBagTicks, this.pendingReplants, this.pillarBlocks);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt);
 	}
 
 	/**
@@ -141,7 +146,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withFullBagTicks(double ticks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, ticks, this.pendingReplants, this.pillarBlocks);
+				this.starvingTicks, ticks, this.pendingReplants, this.pillarBlocks, this.huntReadyAt);
 	}
 
 	/**
@@ -152,7 +157,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withPendingReplants(List<PendingReplant> pending) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, List.copyOf(pending), this.pillarBlocks);
+				this.starvingTicks, this.fullBagTicks, List.copyOf(pending), this.pillarBlocks, this.huntReadyAt);
 	}
 
 	/**
@@ -163,7 +168,18 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withPillarBlocks(List<GlobalPos> blocks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, this.fullBagTicks, this.pendingReplants, List.copyOf(blocks));
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, List.copyOf(blocks), this.huntReadyAt);
+	}
+
+	/**
+	 * Cópia da ficha com outro fim do intervalo da caça.
+	 *
+	 * @param readyAt tick do jogo a partir do qual pode caçar de novo
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withHuntReadyAt(long readyAt) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, this.pillarBlocks, readyAt);
 	}
 
 	/**

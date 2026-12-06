@@ -108,6 +108,7 @@ public class JnpcHunger {
 		double minutesPerPoint = switch (brain.workload()) {
 			case NONE -> 0.0;
 			case LIGHT -> IStillHereConfig.HUNGER_WALK_COST.get();
+			case HUNT_WAIT -> IStillHereConfig.HUNGER_HUNT_WAIT_COST.get();
 			case WORK -> IStillHereConfig.HUNGER_WORK_COST.get();
 		};
 		if (minutesPerPoint > 0.0) {

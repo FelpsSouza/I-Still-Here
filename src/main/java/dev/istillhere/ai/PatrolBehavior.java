@@ -47,11 +47,11 @@ import org.jetbrains.annotations.Nullable;
  */
 public class PatrolBehavior implements JnpcBehavior {
 
-	/** Pausa mínima (ticks) em cada ponto. 40 ticks = 2 s. */
-	private static final int MIN_PAUSE_TICKS = 40;
+	/** Pausa mínima (ticks) em cada ponto. 40 ticks = 2 s. Também usada na espera da tarefa "caçar". */
+	static final int MIN_PAUSE_TICKS = 40;
 
 	/** Pausa máxima (ticks) em cada ponto. 120 ticks = 6 s. */
-	private static final int MAX_PAUSE_TICKS = 120;
+	static final int MAX_PAUSE_TICKS = 120;
 
 	/**
 	 * Folga (blocos) além do raio antes de o JNPC "voltar para dentro". Sem folga, o arredondamento
@@ -217,15 +217,29 @@ public class PatrolBehavior implements JnpcBehavior {
 			this.pauseTicks--;
 			return;
 		}
+		this.pauseTicks = Mth.nextInt(brain.jnpc().getRandom(), MIN_PAUSE_TICKS, MAX_PAUSE_TICKS);
+		walkToRandomPoint(brain, home, radius);
+	}
+
+	/**
+	 * Sorteia um ponto no círculo em volta da base e começa a andar até ele (até POINT_ATTEMPTS
+	 * sorteios). Usado pela patrulha e pela espera da tarefa "caçar" (HuntBehavior).
+	 *
+	 * @param brain  o cérebro
+	 * @param home   a base (centro)
+	 * @param radius o raio
+	 * @return {@code true} se começou a andar
+	 */
+	static boolean walkToRandomPoint(JnpcBrain brain, HomePoint home, int radius) {
 		RandomSource random = brain.jnpc().getRandom();
-		this.pauseTicks = Mth.nextInt(random, MIN_PAUSE_TICKS, MAX_PAUSE_TICKS);
 		for (int attempt = 0; attempt < POINT_ATTEMPTS; attempt++) {
-			BlockPos point = this.randomPoint(home, random, radius);
+			BlockPos point = randomPoint(home, random, radius);
 			// Ponto perto de onde um pillager foi visto, ou numa vila com Mau Presságio: sorteia outro.
-			if (!brain.raiders().isAvoided(point) && navigator.moveTo(point, POINT_ACCURACY, false)) {
-				return;
+			if (!brain.raiders().isAvoided(point) && brain.navigator().moveTo(point, POINT_ACCURACY, false)) {
+				return true;
 			}
 		}
+		return false;
 	}
 
 	/**
@@ -250,7 +264,7 @@ public class PatrolBehavior implements JnpcBehavior {
 	 * @param radius o raio
 	 * @return o bloco sorteado (mesma altura da base; o caminho acha o chão)
 	 */
-	private BlockPos randomPoint(HomePoint home, RandomSource random, int radius) {
+	private static BlockPos randomPoint(HomePoint home, RandomSource random, int radius) {
 		double distance = Math.sqrt(random.nextDouble()) * radius;
 		double angle = random.nextDouble() * Math.PI * 2.0;
 		BlockPos center = home.blockPos();
