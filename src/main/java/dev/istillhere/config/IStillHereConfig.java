@@ -213,6 +213,19 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue FAR_VANISH_DELAY;
 
 	/**
+	 * far.work_time_multiplier: freio anti-farm do minerar/coletar longe (Fase 4, etapa 6; decisão do
+	 * usuário, 2026-12-06). Longe é por valor esperado (os blocos reais ficam no mundo), então cada
+	 * bloco custa este múltiplo do tempo normal (quebra + caminhada). Ver FarWork.
+	 */
+	public static final ModConfigSpec.DoubleValue FAR_WORK_TIME_MULTIPLIER;
+
+	/**
+	 * far.walk_seconds_per_block: segundos de caminhada contados por bloco no minerar/coletar longe
+	 * (ir até o próximo bloco, mirar), somados ao tempo de quebra antes do multiplicador. Ver FarWork.
+	 */
+	public static final ModConfigSpec.DoubleValue FAR_WALK_SECONDS_PER_BLOCK;
+
+	/**
 	 * risk.encounters_per_hour: monstros enfrentados por hora (de servidor ligado) longe, numa área em
 	 * que a soma das chances do perigo (DangerScanner) fosse 100%. A área real usa a fração dela: na
 	 * planície à noite (~27%) o padrão 40 dá cerca de 11 lutas por hora. Ver FarCombat.
@@ -409,6 +422,12 @@ public final class IStillHereConfig {
 		FAR_VANISH_DELAY = register(builder
 				.comment("Segundos seguidos sem jogador real perto antes de o JNPC sair do mundo e virar só dados. Evita que ele saia e volte quando alguém passa na beira da distância de simulação.")
 				.defineInRange("vanish_delay", 5, 1, 600));
+		FAR_WORK_TIME_MULTIPLIER = register(builder
+				.comment("Minerar/coletar longe é por valor esperado (os blocos reais ficam no mundo). Freio anti-farm: cada bloco longe custa este múltiplo do tempo normal (quebra com a ferramenta + caminhada).")
+				.defineInRange("work_time_multiplier", 3.0, 1.0, 100.0));
+		FAR_WALK_SECONDS_PER_BLOCK = register(builder
+				.comment("Minerar/coletar longe: segundos de caminhada por bloco (ir até ele e mirar), somados ao tempo de quebra antes do multiplicador.")
+				.defineInRange("walk_seconds_per_block", 3.0, 0.0, 60.0));
 		builder.pop();
 
 		builder.comment("Risco (Fase 4): lutas esperadas enquanto o JNPC está longe, morte e punição.").push("risk");

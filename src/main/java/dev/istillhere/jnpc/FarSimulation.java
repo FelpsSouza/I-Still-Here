@@ -34,6 +34,7 @@ package dev.istillhere.jnpc;
 import dev.istillhere.IStillHere;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.DangerProfile;
+import dev.istillhere.data.WorkProfile;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
 import java.util.HashMap;
@@ -154,7 +155,10 @@ public final class FarSimulation {
 		// Perigo da área (etapa 3): olhado agora, enquanto os chunks em volta do JNPC estão carregados.
 		DangerProfile danger = DangerScanner.scan(jnpc, record.taskIndex());
 		IStillHere.LOGGER.info("Danger around the JNPC of {}: {}", jnpc.getPlainTextName(), danger.summary());
-		JnpcRecord far = record.withFar(pos, now).withDanger(danger);
+		// Rendimento possível da tarefa (etapa 6): os blocos-alvo da área, anotados pelo mesmo motivo.
+		WorkProfile work = WorkScanner.scan(jnpc, record.taskIndex());
+		IStillHere.LOGGER.info("Far work of the JNPC of {}: {}", jnpc.getPlainTextName(), work.summary());
+		JnpcRecord far = record.withFar(pos, now).withDanger(danger).withWork(work);
 		long endsAt = FarClock.predictEnd(jnpc, far, now);
 		if (endsAt > 0L && endsAt <= now) {
 			// O fim já passou e o JNPC não saiu (não deveria acontecer): sem previsão, para ele não ficar

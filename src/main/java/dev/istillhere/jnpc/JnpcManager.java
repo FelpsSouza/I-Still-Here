@@ -240,11 +240,13 @@ public final class JnpcManager {
 			if (record.isEmpty() || record.get().isTraveling()) {
 				continue;
 			}
-			// Perigo da área (etapa 3), como em FarSimulation.goFar.
+			// Perigo da área (etapa 3) e rendimento possível (etapa 6), como em FarSimulation.goFar.
 			JnpcRecord far = record.get().withFar(GlobalPos.of(jnpc.level().dimension(), jnpc.blockPosition()), now)
-					.withDanger(DangerScanner.scan(jnpc, record.get().taskIndex()));
+					.withDanger(DangerScanner.scan(jnpc, record.get().taskIndex()))
+					.withWork(WorkScanner.scan(jnpc, record.get().taskIndex()));
 			data.put(far.withFarEndsAt(FarClock.predictEnd(jnpc, far, now)));
-			IStillHere.LOGGER.info("JNPC of {} saved as data for server shutdown; danger: {}", jnpc.getPlainTextName(), far.danger().summary());
+			IStillHere.LOGGER.info("JNPC of {} saved as data for server shutdown; danger: {}; work: {}", jnpc.getPlainTextName(), far.danger().summary(),
+					far.work().summary());
 		}
 	}
 
@@ -834,11 +836,13 @@ public final class JnpcManager {
 			// Fim previsto (etapa 2) contado a partir da chegada: até a etapa 7, a viagem em si não gasta
 			// fome (TODO(fase4): etapa 7). 50 ms = 1 tick.
 			long arrivalTick = server.overworld().getGameTime() + millis / 50L;
-			// Perigo da área (etapa 3): a área da tarefa fica em volta da base, que pode estar descarregada
-			// agora (o JNPC está longe dela); aí o perfil sai "desconhecido". TODO(fase4): etapa 4 decide o
-			// que fazer com perigo desconhecido (ex.: calcular quando a base for carregada).
+			// Perigo da área (etapa 3) e rendimento possível (etapa 6): a área da tarefa fica em volta da
+			// base, que pode estar descarregada agora (o JNPC está longe dela). Aí o perigo sai
+			// "desconhecido" (terras desconhecidas, etapa 4) e a lista de blocos sai vazia (nada rende
+			// longe nesta sessão; a próxima saída, já na base, anota de novo).
 			JnpcRecord traveling = record.get().withArrivalAt(System.currentTimeMillis() + millis).withFar(homePos, arrivalTick)
-					.withDanger(DangerScanner.scan(jnpc, record.get().taskIndex()));
+					.withDanger(DangerScanner.scan(jnpc, record.get().taskIndex()))
+					.withWork(WorkScanner.scan(jnpc, record.get().taskIndex()));
 			data.put(traveling.withFarEndsAt(FarClock.predictEnd(jnpc, traveling, arrivalTick)));
 			saveNow(server);
 			jnpc.stopRiding();

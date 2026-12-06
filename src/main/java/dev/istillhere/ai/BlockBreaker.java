@@ -43,6 +43,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -274,12 +275,12 @@ public class BlockBreaker {
 	 * @param state o bloco
 	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
 	 */
-	public static boolean canBreak(JnpcPlayer jnpc, BlockState state) {
+	public static boolean canBreak(ServerPlayer jnpc, BlockState state) {
 		return chooseTool(jnpc, state, false) != NONE;
 	}
 
 	/**
-	 * Igual a {@link #canBreak(JnpcPlayer, BlockState)}, para um bloco que a tarefa pediu
+	 * Igual a {@link #canBreak(ServerPlayer, BlockState)}, para um bloco que a tarefa pediu
 	 * explicitamente (folhas pedidas valem com tesoura e Toque Suave).
 	 *
 	 * @param jnpc       o JNPC
@@ -287,8 +288,30 @@ public class BlockBreaker {
 	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
 	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
 	 */
-	public static boolean canBreak(JnpcPlayer jnpc, BlockState state, boolean keepLeaves) {
+	public static boolean canBreak(ServerPlayer jnpc, BlockState state, boolean keepLeaves) {
 		return chooseTool(jnpc, state, keepLeaves) != NONE;
+	}
+
+	/**
+	 * Diz com que item do inventário o jogador quebraria este tipo de bloco, pelas mesmas regras de
+	 * {@link #chooseTool} (Fase 4, etapa 6: o minerar longe por valor esperado usa a mesma ferramenta
+	 * que o JNPC usaria no mundo, para a loot table e o desgaste baterem).
+	 *
+	 * <p>Aceita qualquer jogador (ServerPlayer): longe, a conta roda também no DONO que acabou de
+	 * entrar, com o mesmo inventário do JNPC.
+	 *
+	 * @param player     o jogador (o JNPC ou o dono)
+	 * @param state      o bloco
+	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
+	 * @return a pilha DE VERDADE do inventário (mudá-la muda o inventário), {@link ItemStack#EMPTY}
+	 *         para a mão, ou {@code null} se não há com que quebrar
+	 */
+	public static @Nullable ItemStack toolFor(ServerPlayer player, BlockState state, boolean keepLeaves) {
+		int slot = chooseTool(player, state, keepLeaves);
+		if (slot == NONE) {
+			return null;
+		}
+		return slot == HAND ? ItemStack.EMPTY : player.getInventory().getItem(slot);
 	}
 
 	/**
@@ -346,7 +369,7 @@ public class BlockBreaker {
 	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
 	 * @return o espaço do inventário, {@link #HAND} ou {@link #NONE}
 	 */
-	private static int chooseTool(JnpcPlayer jnpc, BlockState state, boolean keepLeaves) {
+	private static int chooseTool(ServerPlayer jnpc, BlockState state, boolean keepLeaves) {
 		boolean onlyFoliageTools = !keepLeaves && isFoliage(state);
 		Inventory inventory = jnpc.getInventory();
 		int best = NONE;

@@ -18,9 +18,10 @@
  * O cálculo pula direto de um acontecimento ao próximo (cair 1 ponto de fome, recuperar 1 de vida,
  * comer, acabar um relógio). Assim horas de simulação custam algumas centenas de passos.
  *
- * O QUE AINDA NÃO ACONTECE LONGE (etapas seguintes da Fase 4): a tarefa não avança (minerar, colher,
- * caçar não rendem nada e não enchem a bolsa), não há risco nem combate, e a linha do livro não muda.
- * TODO(fase4): etapas 3 a 6 acrescentam isso ao cálculo.
+ * O QUE MAIS ACONTECE LONGE: lutas esperadas (etapa 4, FarCombat) e o rendimento da tarefa (etapa 6,
+ * FarWork: este cálculo só conta quanto tempo o JNPC passou trabalhando na linha, em taskTicks; o
+ * FarWork transforma esse tempo em itens). A linha do livro não muda longe.
+ * TODO(fase4): etapa 6b (caça) e etapa 7 (baú longe e viagem).
  *
  * O que fica DE FORA de propósito: efeitos de comer (ex.: o veneno do baiacu, o teleporte da fruta do
  * coro). O cálculo só soma fome e saturação, para nada acontecer "no vazio" fora do mundo.
@@ -96,8 +97,9 @@ public final class FarClock {
 		/** Acabou por bolsa cheia sem onde guardar (patrol.full_bag_patrol_time completo). */
 		FULL_BAG,
 		/**
-		 * A vida acabou numa luta esperada (etapa 4). Até a etapa 5 (morte e punição) o JNPC fica com 1
-		 * de vida e volta ao mundo nessa hora. TODO(fase4): etapa 5 transforma isto em morte de verdade.
+		 * A vida acabou numa luta esperada (etapa 4). O cálculo deixa 1 de vida e a morte de verdade
+		 * (punição, JnpcDeath) é aplicada por quem chamou: JnpcManager (JNPC voltando) ou FarSimulation
+		 * (dono entrando).
 		 */
 		DEATH
 	}
@@ -115,10 +117,12 @@ public final class FarClock {
 	 * @param fullBagTicks   relógio da bolsa cheia no fim (-1 = fora do modo)
 	 * @param eaten          quantas unidades foram comidas de cada espaço do inventário, na ordem
 	 * @param fights         o que as lutas esperadas deixaram (etapa 4; FarCombat)
+	 * @param taskTicks      quanto tempo o JNPC passou fazendo a linha do livro (sem o "sem comida" e o
+	 *                       modo bolsa cheia); o FarWork transforma isso em rendimento (etapa 6)
 	 * @param end            se e como a sessão acabou
 	 */
 	public record Result(long simulatedTicks, int food, float saturation, float exhaustion, int tickTimer, float health,
-			double starvingTicks, double fullBagTicks, Map<Integer, Integer> eaten, FarCombat.Summary fights, End end) {
+			double starvingTicks, double fullBagTicks, Map<Integer, Integer> eaten, FarCombat.Summary fights, long taskTicks, End end) {
 
 		/** @return quantas unidades de comida foram comidas ao todo */
 		public int totalEaten() {
@@ -196,6 +200,7 @@ public final class FarClock {
 		Map<Integer, Integer> eaten = new LinkedHashMap<>();
 		End end = End.NONE;
 		long t = 0L;
+		long taskTicks = 0L;
 
 		// Sem tarefa nenhuma (ou só "seguir"), sem "sem comida" e fora do modo bolsa cheia, o JNPC ao vivo
 		// fica parado e "dormindo" (JnpcPlayer.isAwake): nem a fome nem a regeneração rodam. Longe, igual.
@@ -242,7 +247,7 @@ public final class FarClock {
 				saturation = drained[1];
 				food = (int) drained[2];
 				if (health <= 0.0F) {
-					// TODO(fase4): etapa 5 (morte e punição). Por enquanto o JNPC fica com 1 de vida.
+					// A morte de verdade (punição) é aplicada por quem chamou; aqui o cálculo só para.
 					health = 1.0F;
 					tally.killer = fight.foe().id();
 					end = End.DEATH;
@@ -307,6 +312,8 @@ public final class FarClock {
 			tickTimer = regenInterval > 0 ? tickTimer + (int) Math.min(dt, Integer.MAX_VALUE) : 0;
 			if (fullBag) {
 				fullBagTicks += dt;
+			} else if (rate > 0.0) {
+				taskTicks += dt; // fazendo a linha do livro (rende no FarWork)
 			}
 			t += dt;
 			if (regenInterval > 0 && tickTimer >= regenInterval) {
@@ -327,7 +334,7 @@ public final class FarClock {
 		}
 
 		return new Result(Math.min(t, ticks), food, saturation, exhaustion, tickTimer, health, starvingTicks, fullBagTicks, eaten,
-				tally.summary(fights), end);
+				tally.summary(fights), taskTicks, end);
 	}
 
 	/**
@@ -474,6 +481,8 @@ public final class FarClock {
 		Result result = simulate(player, farRecord, elapsed, clockAtStart);
 		apply(player, result);
 		FarCombat.apply(player, result.fights());
+		// Rendimento da tarefa (etapa 6): valor esperado dos blocos anotados ao sair do mundo.
+		FarWork.apply(player, farRecord, result.taskTicks());
 		player.setData(ModAttachments.FAR_CLOCK_APPLIED, session);
 		IStillHere.LOGGER.info("Far clock of {}: {} min away, ate {} item(s) {}, hunger {}, saturation {}, health {}{}{}",
 				player.getPlainTextName(), elapsed / 1200L, result.totalEaten(), result.eaten(), result.food(),

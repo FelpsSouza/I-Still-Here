@@ -88,6 +88,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
@@ -1511,6 +1512,29 @@ public class GatherBehavior implements JnpcBehavior {
 		if (state == null || !state.is(this.task.tag()) || (!ignoreSkipped && this.skipped.contains(pos))) {
 			return false;
 		}
+		if (!passesTargetRules(brain.jnpc(), level, pos, state, this.task.tag())) {
+			return false;
+		}
+		return !state.is(BlockTags.LOGS) || this.isNaturalLog(level, pos);
+	}
+
+	/**
+	 * As regras de um bloco-alvo que não dependem da memória da tarefa: não encosta em lava nem na beira
+	 * de um chunk descarregado, não tem areia/cascalho em cima, folha só natural, sem blocos de fungo do
+	 * Nether, e o jogador tem com que quebrá-lo. A regra da árvore natural (troncos) fica de fora: quem
+	 * chama a confere (ela é cara e cada um guarda o resultado do seu jeito).
+	 *
+	 * <p>Usada pela tarefa no mundo e pelo WorkScanner (Fase 4, etapa 6), que anota os blocos-alvo da
+	 * área quando o JNPC sai do mundo: assim os dois contam os mesmos blocos.
+	 *
+	 * @param player o jogador (ferramentas do inventário)
+	 * @param level  o mundo
+	 * @param pos    o bloco
+	 * @param state  o bloco que está ali (já conferido como da tag)
+	 * @param tag    a tag da tarefa
+	 * @return {@code true} se passa nas regras
+	 */
+	public static boolean passesTargetRules(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state, TagKey<Block> tag) {
 		for (Direction direction : Direction.values()) {
 			BlockState neighbor = BlockReach.loadedState(level, pos.relative(direction));
 			if (neighbor == null) {
@@ -1521,7 +1545,7 @@ public class GatherBehavior implements JnpcBehavior {
 			}
 		}
 		BlockState above = BlockReach.loadedState(level, pos.above());
-		if (above != null && above.getBlock() instanceof Fallable && !above.is(this.task.tag())) {
+		if (above != null && above.getBlock() instanceof Fallable && !above.is(tag)) {
 			return false; // segurança: areia ou cascalho cairiam no JNPC (a não ser que sejam o próprio alvo)
 		}
 		// Folhas pedidas pela tarefa: só as naturais (decisão do usuário na Fase 3).
@@ -1535,10 +1559,7 @@ public class GatherBehavior implements JnpcBehavior {
 		if (state.is(BlockTags.WART_BLOCKS)) {
 			return false;
 		}
-		if (!BlockBreaker.canBreak(brain.jnpc(), state, true)) {
-			return false;
-		}
-		return !state.is(BlockTags.LOGS) || this.isNaturalLog(level, pos);
+		return BlockBreaker.canBreak(player, state, true);
 	}
 
 	/**
@@ -1584,12 +1605,15 @@ public class GatherBehavior implements JnpcBehavior {
 	 * Busca em largura (BFS: visita os troncos a partir do primeiro, vizinho por vizinho, inclusive
 	 * na diagonal) até achar uma folha natural encostada num deles.
 	 *
+	 * <p>Pública para o WorkScanner (Fase 4, etapa 6), que guarda os troncos visitados para não
+	 * examinar a mesma árvore duas vezes.
+	 *
 	 * @param level   o mundo
 	 * @param start   o primeiro tronco (posição fixa, não mutável)
 	 * @param visited recebe os troncos visitados
 	 * @return {@code true} se achou folha natural antes de passar de MAX_TREE_LOGS troncos
 	 */
-	private static boolean exploreTree(ServerLevel level, BlockPos start, Set<BlockPos> visited) {
+	public static boolean exploreTree(ServerLevel level, BlockPos start, Set<BlockPos> visited) {
 		ArrayDeque<BlockPos> queue = new ArrayDeque<>();
 		visited.add(start);
 		queue.add(start);
@@ -1623,7 +1647,7 @@ public class GatherBehavior implements JnpcBehavior {
 	 * @param state um bloco
 	 * @return {@code true} se é folha natural (não colocada por jogador)
 	 */
-	static boolean isNaturalLeaves(BlockState state) {
+	public static boolean isNaturalLeaves(BlockState state) {
 		return state.is(BlockTags.LEAVES) && state.hasProperty(LeavesBlock.PERSISTENT) && !state.getValue(LeavesBlock.PERSISTENT);
 	}
 

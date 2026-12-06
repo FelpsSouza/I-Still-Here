@@ -111,6 +111,26 @@ Decisões tomadas pelo Claude nesta etapa (**confirmar com o usuário**):
 - O "morto por" usa o nome da entidade em inglês (idioma do servidor) ou o tipo do dano (ex.: `generic`, `fall`); traduzir fica para a Fase 7 (Diário de Expedição).
 - Se o dono entra no mesmo tick em que o JNPC morreu ao vivo, a morte não é aplicada (o JNPC já saiu).
 
+### Etapa 6: decisões do usuário (2026-12-06; substituem os itens 3 e 4 das decisões e o plano da etapa 6)
+
+- **Minerar/coletar longe = valor esperado, sempre** (substitui a opção B do item 3): longe nenhum bloco é quebrado no mundo. Ao sair do mundo, o mod anota os blocos-alvo da área (tag da tarefa, mesmas regras de segurança e de árvore natural, à mostra ou ligados a um bloco à mostra); longe, cada bloco "minerado" sai dessa lista e vira drops pela loot table real do bloco, com a ferramenta do inventário (Fortuna e Toque Suave valem), XP na bolsa e desgaste da ferramenta. Os blocos reais continuam no mundo.
+- **Freio anti-farm:** longe, o tempo por bloco é 3x o normal (tempo de quebra com a ferramenta + caminhada), configurável em `far`.
+- **Caça longe = valor esperado** (lista de animais caçáveis anotada ao sair, pelas regras do `HuntRules`; nenhum animal real morre), com o intervalo entre animais 3x o `patrol.hunt_interval` (configurável em `far`).
+- **Invasores:** já são as lutas esperadas da etapa 4.
+- **Árvores da patrulha (decisão D):** na volta ao mundo, o JNPC corta e replanta as árvores naturais da área de verdade, sem simular a caminhada nem a torre, em ritmo acelerado (teto de blocos por tick, `far`) para não pesar no chunk que acabou de carregar. Colheita das plantações: também de verdade na volta (o crescimento fica com o jogo).
+- **Sobra (B):** o tempo longe conta só para a linha atual do livro; se a lista da área acaba antes, a sobra se perde e a próxima linha começa ao vivo.
+
+**Etapa 6a concluída (minerar/coletar longe por valor esperado).** `WorkScanner` (pacote `jnpc`) anota na ficha (campo novo `work`, `WorkProfile`) os blocos-alvo da área quando o JNPC sai do mundo (as mesmas três saídas do perigo): cubo da tarefa em volta da base, só chunks carregados, seções sem o alvo puladas; regras do `GatherBehavior` (agora em `passesTargetRules`, compartilhada) e árvore natural; contam os blocos à mostra e os ligados a eles pelo mesmo tipo de bloco (o "veio começado"); teto de 4096. O `FarClock` passou a contar `taskTicks` (tempo fazendo a linha, sem "sem comida" e sem modo bolsa cheia) e o `FarWork` gasta esse tempo: cada bloco custa (tempo de quebra com a ferramenta, pela conta do jogo com a Eficiência + `far.walk_seconds_per_block`) x `far.work_time_multiplier`; o tipo de bloco é sorteado pelo tamanho da pilha; drops pela loot table real com a ferramenta (`BlockBreaker.toolFor`, mesma escolha do mundo), XP pelo mesmo cálculo do evento de drops do NeoForge, 1 de desgaste por bloco. Para quando acaba o tempo, a lista, a ferramenta ou a bolsa. Config nova em `far`: `work_time_multiplier` (3) e `walk_seconds_per_block` (3).
+
+Testado com servidor + clientes Alice e Bob (48 minérios de carvão num bloco 4x3x4, "minerar carvão 8"): 45 anotados ao sair (3 já minerados ao vivo); 5 min adiantados e a Alice entrando → 29 blocos (conta conferida: picareta de ferro, 15 ticks de quebra + 60 de caminhada, x3 = 11,25 s por bloco), 29 carvões e 15 de XP na bolsa, picareta com desgaste 32 (3 ao vivo + 29 longe), blocos do mundo intactos; picareta de diamante com Fortuna III e Eficiência V, 60 min adiantados e o Bob chegando perto → o JNPC voltou com 20 blocos → 45 carvões (Fortuna) e 17 de XP, "no target left in the area"; ao voltar, bolsa cheia sem baú e linha pulada, como ao vivo.
+**Não testado:** a parada por bolsa cheia longe (o que não cabe se perde) e por ferramenta no limite; bloco de mod removido na lista (é ignorado).
+
+Decisões tomadas pelo Claude na etapa 6a (**confirmar com o usuário**):
+- Longe, o JNPC é tratado como de pé no chão, sem efeitos (Pressa, Fadiga, água não contam no tempo de quebra).
+- Os blocos de acesso do veio (pedra quebrada para chegar ao minério escondido) não rendem longe; só os blocos-alvo.
+- O que não cabe na bolsa longe se perde (como os drops das lutas); a ida ao baú longe é a etapa 7.
+- A anotação vale só para a linha anotada: se o livro mudou, nada rende.
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)
