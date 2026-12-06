@@ -127,11 +127,6 @@ public final class IStillHereConfig {
 	 * minutos só patrulhando (sem colher nem cortar árvores) antes de sair do servidor de vez.
 	 */
 	public static final ModConfigSpec.DoubleValue PATROL_FULL_BAG_PATROL_TIME;
-	/**
-	 * Frases que aparecem no chat quando o JNPC sai com a bolsa cheia ({nick} = o nome). Só no arquivo,
-	 * pelo mesmo motivo de hunger.starvation_messages.
-	 */
-	public static final ModConfigSpec.ConfigValue<List<? extends String>> PATROL_FULL_BAG_LEAVE_MESSAGES;
 	/** Caça: nunca deixar uma espécie com menos que estes adultos no raio pen_radius (DESIGN.md: 2). */
 	public static final ModConfigSpec.IntValue PATROL_MIN_ADULTS;
 	/**
@@ -165,11 +160,6 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue HUNGER_STARVING_PATROL_TIME;
 	/** Sem comida: minutos parado depois da patrulha, antes de sair do servidor de vez. */
 	public static final ModConfigSpec.DoubleValue HUNGER_STARVING_IDLE_TIME;
-	/**
-	 * Frases que o JNPC fala no chat ao sair por fome (uma é sorteada). Só no arquivo: não entra no
-	 * comando, porque o comando separa listas por espaço e as frases têm espaços.
-	 */
-	public static final ModConfigSpec.ConfigValue<List<? extends String>> HUNGER_STARVATION_MESSAGES;
 
 	// ---------------------------------------------------------------------------------------------
 	// gather: minerar, coletar e a bolsa de expedição (Fase 3)
@@ -197,30 +187,6 @@ public final class IStillHereConfig {
 	 * TODO(fase4): baú longe ou noutra dimensão pela simulação da caminhada.
 	 */
 	public static final ModConfigSpec.IntValue GATHER_CHEST_MAX_DISTANCE;
-
-	/**
-	 * Frases padrão da saída por fome (DESIGN.md: "uma frase dramática sobre a fome, sorteada de uma
-	 * lista configurável"). O host troca no arquivo de config.
-	 */
-	private static final List<String> DEFAULT_STARVATION_MESSAGES = List.of(
-			"Minha barriga ronca mais alto que um Ghast. Vou embora procurar comida de verdade...",
-			"Não aguento mais. Sem comida, sem forças. Adeus, mundo cruel.",
-			"Patrulhei a base inteira e não achei nem uma migalha de pão. Estou indo.",
-			"Se alguém me encontrar desmaiado, digam que a culpa foi da falta de bife.",
-			"A fome venceu esta batalha. Volto quando meu dono lembrar de mim.",
-			"Meu estômago desistiu antes de mim. Fui.",
-			"Trabalhei até a última caloria. Agora preciso descansar... bem longe daqui.");
-
-	/**
-	 * Frases padrão da saída por bolsa cheia (decisão do usuário na Fase 3: a primeira é a frase dele;
-	 * as outras, variações). {nick} vira o nome do jogador.
-	 */
-	private static final List<String> DEFAULT_FULL_BAG_LEAVE_MESSAGES = List.of(
-			"{nick} saiu em busca de materiais em terras distantes para criar um lugar onde pudesse guardar seus pertences.",
-			"{nick} partiu com a bolsa abarrotada, jurando voltar com um baú do tamanho de uma montanha.",
-			"{nick} não tinha mais onde guardar nada e foi atrás de madeira para construir o próprio baú.",
-			"Com a bolsa quase estourando, {nick} seguiu para terras distantes em busca de um lugar seguro para seus tesouros.",
-			"{nick} cansou de carregar tudo nas costas e foi procurar um canto para guardar suas coisas.");
 
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
@@ -292,11 +258,6 @@ public final class IStillHereConfig {
 		PATROL_FULL_BAG_PATROL_TIME = register(builder
 				.comment("Bolsa cheia na patrulha sem conseguir guardar no Baú de Expedição (sem baú, baú cheio ou recusado): minutos só patrulhando, sem colher, antes de sair do servidor de vez.")
 				.defineInRange("full_bag_patrol_time", 15.0, 0.0, 1440.0));
-		// Sem register(): fica fora do comando (ver o Javadoc do campo).
-		PATROL_FULL_BAG_LEAVE_MESSAGES = builder
-				.comment("Frases no chat quando o JNPC sai com a bolsa cheia (uma sorteada; {nick} = o nome do jogador). Lista vazia = sai calado.")
-				.defineListAllowEmpty("full_bag_leave_messages", DEFAULT_FULL_BAG_LEAVE_MESSAGES, () -> "...",
-						value -> value instanceof String);
 		PATROL_MIN_ADULTS = register(builder
 				.comment("Caça: nunca deixar uma espécie com menos que estes adultos no raio pen_radius em volta do animal.")
 				.defineInRange("min_adults", 2, 0, 64));
@@ -333,11 +294,6 @@ public final class IStillHereConfig {
 		HUNGER_STARVING_IDLE_TIME = register(builder
 				.comment("Sem comida: minutos parado depois da patrulha, antes de sair do servidor de vez.")
 				.defineInRange("starving_idle_time", 2.0, 0.0, 1440.0));
-		// Sem register(): fica fora do comando (ver o Javadoc do campo).
-		HUNGER_STARVATION_MESSAGES = builder
-				.comment("Frases que o JNPC fala no chat ao sair por fome (uma sorteada). Lista vazia = sai calado.")
-				.defineListAllowEmpty("starvation_messages", DEFAULT_STARVATION_MESSAGES, () -> "...",
-						value -> value instanceof String);
 		builder.pop();
 
 		builder.comment("Minerar, coletar e a bolsa de expedição (o que o JNPC junta fica separado do inventário do dono).").push("gather");

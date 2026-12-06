@@ -4,8 +4,8 @@
  * REGRAS (DESIGN.md, "Fome e limite de tempo", opções A e B):
  *  1. patrulha em volta da base por hunger.starving_patrol_time (padrão 10 min);
  *  2. fica parado por hunger.starving_idle_time (padrão 2 min);
- *  3. sai do servidor de vez: fala no chat uma frase dramática sobre a fome (sorteada de
- *     hunger.starvation_messages) e é removido. O dono volta onde o JNPC estava.
+ *  3. sai do servidor de vez: fala no chat uma frase dramática sobre a fome (sorteada do motivo
+ *     "starvation" dos arquivos de falas, JnpcMessages) e é removido. O dono volta onde o JNPC estava.
  *
  * A patrulha usa o raio e o modo da patrulha que o JNPC estava fazendo; se ele fazia outra coisa
  * (seguir, por exemplo), usa o raio e o modo padrão da config. Na patrulha ativa, a partir da etapa

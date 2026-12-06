@@ -22,6 +22,7 @@ import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.JnpcManager;
+import dev.istillhere.jnpc.JnpcMessages;
 import dev.istillhere.jnpc.JnpcXpOrbs;
 import dev.istillhere.network.ModNetwork;
 import dev.istillhere.task.HuntTargetAliases;
@@ -123,6 +124,8 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(TargetAliases::onAddReloadListeners);
 		// Apelidos de animais da tarefa "caçar" (etapa 7c).
 		NeoForge.EVENT_BUS.addListener(HuntTargetAliases::onAddReloadListeners);
+		// Falas do JNPC (saídas por fome e bolsa cheia, desistência do "seguir"), em datapack.
+		NeoForge.EVENT_BUS.addListener(JnpcMessages::onAddReloadListeners);
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);

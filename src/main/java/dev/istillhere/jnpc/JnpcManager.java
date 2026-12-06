@@ -33,7 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
@@ -107,9 +106,6 @@ public final class JnpcManager {
 	 * de entidades). Por isso a saída fica para o fim do tick do servidor ({@link #onServerTick}).
 	 */
 	private static final Map<UUID, JnpcPlayer> TRAVEL_REQUESTS = new LinkedHashMap<>();
-
-	/** Marca, nas frases de patrol.full_bag_leave_messages, onde entra o nome do jogador. */
-	public static final String NICK_PLACEHOLDER = "{nick}";
 
 	/**
 	 * Pedidos de saída por fome (fim do "sem comida"), executados no fim do tick do servidor, pelo
@@ -499,8 +495,8 @@ public final class JnpcManager {
 	}
 
 	/**
-	 * Executa as saídas por fome: o JNPC fala no chat uma frase sorteada de
-	 * hunger.starvation_messages, para todos os jogadores online, e sai pelo mesmo caminho do
+	 * Executa as saídas por fome: o JNPC fala no chat uma frase sorteada do motivo "starvation" dos
+	 * arquivos de falas (JnpcMessages), para todos os jogadores online, e sai pelo mesmo caminho do
 	 * /istillhere clear. A ficha é apagada: o JNPC não volta, e o dono entra onde ele estava.
 	 *
 	 * @param server o servidor
@@ -511,17 +507,11 @@ public final class JnpcManager {
 		}
 		List<JnpcPlayer> requests = List.copyOf(STARVATION_LEAVES.values());
 		STARVATION_LEAVES.clear();
-		List<? extends String> messages = IStillHereConfig.HUNGER_STARVATION_MESSAGES.get();
 		for (JnpcPlayer jnpc : requests) {
 			if (jnpc.isRemoved()) {
 				continue; // o dono entrou neste mesmo tick
 			}
-			if (!messages.isEmpty()) {
-				String message = messages.get(jnpc.getRandom().nextInt(messages.size()));
-				// "false" = mensagem de chat comum (não a barra acima do inventário).
-				server.getPlayerList().broadcastSystemMessage(
-						Component.literal("<" + jnpc.getPlainTextName() + "> " + message), false);
-			}
+			sayToEveryone(server, jnpc, JnpcMessages.STARVATION);
 			IStillHere.LOGGER.info("JNPC of {} is leaving the server: out of food", jnpc.getPlainTextName());
 			remove(server, jnpc.getUUID(), Component.literal("Saiu do servidor por falta de comida"));
 		}
@@ -556,9 +546,9 @@ public final class JnpcManager {
 	}
 
 	/**
-	 * Executa as saídas por bolsa cheia: uma frase sorteada de patrol.full_bag_leave_messages (com
-	 * {nick} trocado pelo nome) aparece no chat de todos, em amarelo como as mensagens de entrada e
-	 * saída, e o JNPC sai pelo mesmo caminho do /istillhere clear. A bolsa e os avisos ficam no
+	 * Executa as saídas por bolsa cheia: o JNPC fala no chat de todos uma frase sorteada do motivo
+	 * "full_bag_leave" dos arquivos de falas (decisão do usuário: como fala do JNPC, não em amarelo) e
+	 * sai pelo mesmo caminho do /istillhere clear. A bolsa e os avisos ficam no
 	 * arquivo do dono e são entregues no próximo login (BagDelivery).
 	 *
 	 * @param server o servidor
@@ -569,19 +559,30 @@ public final class JnpcManager {
 		}
 		List<JnpcPlayer> requests = List.copyOf(FULL_BAG_LEAVES.values());
 		FULL_BAG_LEAVES.clear();
-		List<? extends String> messages = IStillHereConfig.PATROL_FULL_BAG_LEAVE_MESSAGES.get();
 		for (JnpcPlayer jnpc : requests) {
 			if (jnpc.isRemoved()) {
 				continue; // o dono entrou neste mesmo tick
 			}
-			if (!messages.isEmpty()) {
-				String message = messages.get(jnpc.getRandom().nextInt(messages.size()))
-						.replace(NICK_PLACEHOLDER, jnpc.getPlainTextName());
-				server.getPlayerList().broadcastSystemMessage(Component.literal(message).withStyle(ChatFormatting.YELLOW), false);
-			}
+			sayToEveryone(server, jnpc, JnpcMessages.FULL_BAG_LEAVE);
 			IStillHere.LOGGER.info("JNPC of {} is leaving the server: expedition bag full with nowhere to store it",
 					jnpc.getPlainTextName());
 			remove(server, jnpc.getUUID(), Component.literal("Saiu do servidor com a bolsa cheia"));
+		}
+	}
+
+	/**
+	 * O JNPC "fala" no chat de todos os jogadores online uma frase sorteada de um motivo, no formato de
+	 * chat de um jogador ("&lt;Alice&gt; frase"). Motivo sem frases: fica calado.
+	 *
+	 * @param server o servidor
+	 * @param jnpc   quem fala
+	 * @param key    o motivo (constante de JnpcMessages)
+	 */
+	private static void sayToEveryone(MinecraftServer server, JnpcPlayer jnpc, String key) {
+		String message = JnpcMessages.pick(key, jnpc.getRandom(), jnpc.getPlainTextName());
+		if (message != null) {
+			// "false" = mensagem de chat comum (não a barra acima do inventário).
+			server.getPlayerList().broadcastSystemMessage(Component.literal("<" + jnpc.getPlainTextName() + "> " + message), false);
 		}
 	}
 

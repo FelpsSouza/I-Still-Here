@@ -26,6 +26,7 @@
 package dev.istillhere.ai;
 
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.jnpc.JnpcMessages;
 import dev.istillhere.jnpc.JnpcPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -54,12 +55,6 @@ public class FollowBehavior implements JnpcBehavior {
 	 * (4 s) para um jogador em sobrevivência; 300 (15 s) cobre portais de mods mais lentos.
 	 */
 	private static final int MAX_TICKS_IN_PORTAL = 300;
-
-	/** Fala do JNPC quando o alvo vai para uma dimensão proibida. */
-	private static final String CANNOT_GO_MESSAGE = "Não posso ir para lá.";
-
-	/** Fala do JNPC quando desiste por outro motivo. */
-	private static final String GOING_HOME_MESSAGE = "Estou voltando para casa.";
 
 	/** Em que parte do "seguir" o JNPC está. */
 	private enum State {
@@ -165,13 +160,13 @@ public class FollowBehavior implements JnpcBehavior {
 		JnpcNavigator navigator = brain.navigator();
 		if (target.level() != brain.jnpc().level()) {
 			// Trocou de dimensão sem passar pelo aviso de portal (não deveria acontecer): desiste.
-			this.giveUp(brain, target, GOING_HOME_MESSAGE);
+			this.giveUp(brain, target, JnpcMessages.FOLLOW_GOING_HOME);
 			return;
 		}
 		double distance = Math.sqrt(target.distanceToSqr(brain.jnpc()));
 		if (distance > IStillHereConfig.FOLLOW_LOSE_DISTANCE.get()) {
 			// /tp, pérola do Ender, cavalo rápido, elytra...
-			this.giveUp(brain, target, GOING_HOME_MESSAGE);
+			this.giveUp(brain, target, JnpcMessages.FOLLOW_GOING_HOME);
 			return;
 		}
 		if (distance <= KEEP_DISTANCE) {
@@ -199,7 +194,7 @@ public class FollowBehavior implements JnpcBehavior {
 			return;
 		}
 		if (this.stateTicks > IStillHereConfig.FOLLOW_PORTAL_TIMEOUT.get() * 20) {
-			this.giveUp(brain, target, GOING_HOME_MESSAGE);
+			this.giveUp(brain, target, JnpcMessages.FOLLOW_GOING_HOME);
 			return;
 		}
 		// isInsidePortalThisTick: o jogo marca isso quando a entidade encosta num bloco de portal.
@@ -224,7 +219,7 @@ public class FollowBehavior implements JnpcBehavior {
 	 */
 	private void tickInPortal(JnpcBrain brain, ServerPlayer target) {
 		if (this.stateTicks > MAX_TICKS_IN_PORTAL) {
-			this.giveUp(brain, target, GOING_HOME_MESSAGE);
+			this.giveUp(brain, target, JnpcMessages.FOLLOW_GOING_HOME);
 			return;
 		}
 		PortalProcessor portal = brain.jnpc().portalProcess;
@@ -242,7 +237,7 @@ public class FollowBehavior implements JnpcBehavior {
 		}
 		// O alvo foi para uma dimensão que não está na lista permitida (o End, dimensões de mods).
 		if (!IStillHereConfig.FOLLOW_DIMENSIONS.get().contains(destination.identifier().toString())) {
-			this.giveUp(brain, player, CANNOT_GO_MESSAGE);
+			this.giveUp(brain, player, JnpcMessages.FOLLOW_CANNOT_GO);
 			return;
 		}
 		// Atravessou um portal? O portalProcess do alvo ainda guarda o bloco de entrada. O bloco
@@ -252,12 +247,12 @@ public class FollowBehavior implements JnpcBehavior {
 		PortalProcessor portal = player.portalProcess;
 		if (portal == null || !player.isOnPortalCooldown()) {
 			// Sem portal (/tp, morte e renascimento noutra dimensão...): desiste.
-			this.giveUp(brain, player, GOING_HOME_MESSAGE);
+			this.giveUp(brain, player, JnpcMessages.FOLLOW_GOING_HOME);
 			return;
 		}
 		BlockPos entry = portal.getEntryPosition();
 		if (!(brain.jnpc().level().getBlockState(entry).getBlock() instanceof Portal portalBlock) || !portal.isSamePortal(portalBlock)) {
-			this.giveUp(brain, player, GOING_HOME_MESSAGE);
+			this.giveUp(brain, player, JnpcMessages.FOLLOW_GOING_HOME);
 			return;
 		}
 		this.portalEntry = entry;
@@ -280,10 +275,13 @@ public class FollowBehavior implements JnpcBehavior {
 	 *
 	 * @param brain   o cérebro
 	 * @param target  o alvo, que recebe a fala
-	 * @param message a fala
+	 * @param messageKey o motivo da fala (constante de JnpcMessages); a frase é sorteada
 	 */
-	private void giveUp(JnpcBrain brain, ServerPlayer target, String message) {
-		brain.sayTo(target, message);
+	private void giveUp(JnpcBrain brain, ServerPlayer target, String messageKey) {
+		String message = JnpcMessages.pick(messageKey, brain.jnpc().getRandom(), brain.jnpc().getPlainTextName());
+		if (message != null) {
+			brain.sayTo(target, message); // motivo sem frases nos arquivos de falas: desiste calado
+		}
 		brain.abandonTask();
 	}
 
