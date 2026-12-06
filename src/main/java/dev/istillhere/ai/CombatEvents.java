@@ -1,0 +1,101 @@
+/*
+ * CombatEvents.java: o dano que o JNPC leva (eventos do NeoForge).
+ *
+ * Regra: o JNPC leva dano normal, inclusive de queda. Um golpe que o mataria é anulado e vira a MORTE
+ * do JNPC (Fase 4, etapa 5): a punição é aplicada pelo mod (JnpcDeath) e ele sai do servidor, sem
+ * morrer "pelo jogo" (que soltaria o inventário ou criaria uma lápide).
+ *
+ * O CAMINHO DO DANO NO NEOFORGE (LivingEntity.actuallyHurt, 26.1.2):
+ *  1. o jogo calcula as reduções de armadura e encantamentos;
+ *  2. dispara LivingDamageEvent.Pre com o dano final (antes dos corações dourados de absorção);
+ *  3. tira o dano da absorção e depois da vida;
+ *  4. de volta em hurtServer, se a vida chegou a 0, o JNPC morreria; depois dispara
+ *     LivingDamageEvent.Post.
+ * Por isso o "golpe que mataria" é pego no passo 2: ali ainda dá para zerar o dano. Um totem da
+ * imortalidade no inventário nunca é gasto, porque o golpe nem chega a "matar".
+ *
+ * Também aqui: a rede de segurança contra raid (onEffectApplicable).
+ *
+ * CONEXÕES: registrado em IStillHere; avisa o JnpcBrain (onLethalHit e onHurtBy).
+ */
+package dev.istillhere.ai;
+
+import dev.istillhere.IStillHere;
+import dev.istillhere.jnpc.JnpcManager;
+import dev.istillhere.jnpc.JnpcPlayer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+
+/**
+ * Ouvintes de eventos de dano. Só métodos estáticos.
+ */
+public final class CombatEvents {
+
+	/** Classe só de métodos estáticos: ninguém cria um objeto dela. */
+	private CombatEvents() {
+	}
+
+	/**
+	 * Antes de o dano ser aplicado: se ele mataria o JNPC, vira zero e o JNPC morre (etapa 5).
+	 *
+	 * <p>"Mataria" = dano maior ou igual a vida + absorção. Vale para qualquer fonte: mob, queda, lava,
+	 * vazio abaixo do mundo e até /kill (para tirar um JNPC do mundo, use /istillhere clear).
+	 *
+	 * @param event evento do NeoForge, com a entidade e o dano
+	 */
+	public static void onLivingDamagePre(LivingDamageEvent.Pre event) {
+		if (!(event.getEntity() instanceof JnpcPlayer jnpc)) {
+			return;
+		}
+		if (event.getNewDamage() < jnpc.getHealth() + jnpc.getAbsorptionAmount()) {
+			return; // não mata: dano normal
+		}
+		event.setNewDamage(0.0F);
+		// Quem matou: o nome da entidade culpada (mob, jogador), ou o tipo do dano (queda, lava...).
+		String killer = event.getSource().getEntity() != null
+				? event.getSource().getEntity().getName().getString()
+				: event.getSource().type().msgId();
+		JnpcBrain brain = jnpc.brain();
+		if (brain != null) {
+			brain.onLethalHit(killer);
+		} else {
+			JnpcManager.requestDeath(jnpc, killer); // ainda sem cérebro (não deveria acontecer)
+		}
+	}
+
+	/**
+	 * Depois do dano: avisa o combate de quem machucou o JNPC (autodefesa).
+	 *
+	 * <p>{@code getEntity()} da fonte de dano é o "culpado": quem bateu, ou quem atirou a flecha
+	 * (a flecha em si é a {@code getDirectEntity()}).
+	 *
+	 * @param event evento do NeoForge, com a entidade e a fonte do dano
+	 */
+	public static void onLivingDamagePost(LivingDamageEvent.Post event) {
+		if (!(event.getEntity() instanceof JnpcPlayer jnpc) || jnpc.brain() == null) {
+			return;
+		}
+		if (event.getSource().getEntity() instanceof LivingEntity attacker && attacker != jnpc) {
+			jnpc.brain().onHurtBy(attacker);
+		}
+	}
+
+	/**
+	 * Antes de um efeito ser aplicado: recusa o Presságio de Raid no JNPC.
+	 *
+	 * <p>Rede de segurança do Mau Presságio. O JNPC evita vilas enquanto tem o efeito
+	 * (RaiderAvoidance), mas se mesmo assim ficar dentro de uma (ex.: empurrado), o jogo tentaria
+	 * trocar o Mau Presságio pelo Presságio de Raid, que começa a raid. Recusado aqui, a raid não
+	 * acontece. Efeito colateral: nesse caso raro o jogo também tira o Mau Presságio.
+	 *
+	 * @param event evento do NeoForge, com a entidade e o efeito
+	 */
+	public static void onEffectApplicable(MobEffectEvent.Applicable event) {
+		if (event.getEntity() instanceof JnpcPlayer jnpc && event.getEffectInstance().is(MobEffects.RAID_OMEN)) {
+			event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
+			IStillHere.LOGGER.info("Blocked Raid Omen on the JNPC of {}: no raids while the owner is offline", jnpc.getPlainTextName());
+		}
+	}
+}

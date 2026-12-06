@@ -1,72 +1,106 @@
 /*
- * ARQUIVO: StarvingBehavior.java
- * PAPEL NO MOD: o que o JNPC faz quando a comida acaba ("sem comida").
+ * StarvingBehavior.java: o que o JNPC faz quando a comida acaba ("sem comida").
  *
- * REGRAS (decididas na Fase 3):
- *  1. Patrulha em volta da base por "starvingPatrolMinutes" (config, padrão 10 min), só andando
- *     (na Fase 3 ele não colhe nem caça comida).
- *  2. Fica parado por "starvingIdleMinutes" (config, padrão 2 min).
- *  3. Sai do servidor de vez: fala no chat uma mensagem dramática sobre a fome (sorteada da lista
- *     "starvationMessages" da config) e é removido. O dono volta onde o JNPC estava.
+ * REGRAS (DESIGN.md, "Fome e limite de tempo", opções A e B):
+ *  1. patrulha em volta da base por hunger.starving_patrol_time (padrão 10 min);
+ *  2. fica parado por hunger.starving_idle_time (padrão 2 min);
+ *  3. sai do servidor de vez: fala no chat uma frase dramática sobre a fome (sorteada do motivo
+ *     "starvation" dos arquivos de falas, JnpcMessages) e é removido. O dono volta onde o JNPC estava.
  *
- * O TEMPO NÃO FICA AQUI: o relógio do "sem comida" fica no JnpcHunger. Este comportamento pode ser
- * recriado (ex.: o JNPC estava longe e voltou para casa antes de patrulhar); guardando o relógio
- * fora, a contagem continua de onde parou.
+ * A patrulha usa o raio e o modo da patrulha que o JNPC estava fazendo; se ele fazia outra coisa
+ * (seguir, por exemplo), usa o raio e o modo padrão da config. Na patrulha ativa, a partir da etapa
+ * 6, ele ainda busca comida para o dono (colher, caçar), mas isso NÃO prolonga o tempo offline.
  *
- * CONEXÕES: criado pelo JnpcBrain quando JnpcHunger avisa "sem comida"; usa PatrolBehavior para
+ * O TEMPO NÃO FICA AQUI: o relógio do "sem comida" fica no JnpcHunger (e na ficha do JNPC). Este
+ * comportamento pode ser recriado (ex.: o JNPC estava longe, voltou para casa e só então patrulha);
+ * guardando o relógio fora, a contagem continua de onde parou.
+ *
+ * CONEXÕES: criado pelo JnpcBrain quando o JnpcHunger avisa "sem comida"; usa PatrolBehavior para
  * andar; pede a saída com brain.leaveForStarvation().
  */
 package dev.istillhere.ai;
+
+import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.task.JnpcTask;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Patrulha, parada e saída por fome.
  */
 public class StarvingBehavior implements JnpcBehavior {
 
-	/** A patrulha usada na primeira parte (raio padrão da config). */
+	/** A patrulha usada na primeira parte. */
 	private final PatrolBehavior patrol;
 
 	/** {@code true} depois que a saída foi pedida (para não pedir duas vezes). */
 	private boolean leaving;
 
 	/** Fase atual, atualizada a cada tick: {@code true} patrulhando, {@code false} parado. */
-	private boolean isPatrolling = true;
+	private boolean patrolling = true;
 
 	/**
-	 * @param patrolRadius raio da patrulha em volta da base (padrão da config)
+	 * @param patrolTask raio e modo da patrulha em volta da base
+	 * @param bookHunt   a primeira linha "caçar" do livro, ou {@code null}: com ela, a patrulha caça
+	 *                   antes de procurar plantas de comida (etapa 7c, decisão do usuário)
 	 */
-	public StarvingBehavior(int patrolRadius) {
-		this.patrol = new PatrolBehavior(patrolRadius);
+	public StarvingBehavior(JnpcTask.Patrol patrolTask, @Nullable JnpcTask.Hunt bookHunt) {
+		this.patrol = new PatrolBehavior(patrolTask, bookHunt);
 	}
 
+	/**
+	 * A patrulha interna (o combate da patrulha ativa pergunta raio e modo).
+	 *
+	 * @return a patrulha
+	 */
+	public PatrolBehavior patrol() {
+		return this.patrol;
+	}
+
+	/**
+	 * Roda a cada tick enquanto o JNPC está sem comida: patrulha os arredores da base por
+	 * hunger.starving_patrol_time minutos, fica parado por hunger.starving_idle_time e então sai do
+	 * mundo de vez.
+	 *
+	 * @param brain o cérebro do JNPC
+	 */
 	@Override
 	public void tick(JnpcBrain brain) {
 		if (this.leaving) {
 			return;
 		}
 		double minutes = brain.hunger().starvingMinutes();
-		double patrolMinutes = brain.config().starvingPatrolMinutes;
-		this.isPatrolling = minutes < patrolMinutes;
-		if (this.isPatrolling) {
+		double patrolMinutes = IStillHereConfig.HUNGER_STARVING_PATROL_TIME.get();
+		this.patrolling = minutes < patrolMinutes;
+		if (this.patrolling) {
 			this.patrol.tick(brain);
 			return;
 		}
 		brain.navigator().stop();
-		if (minutes >= patrolMinutes + brain.config().starvingIdleMinutes) {
+		if (minutes >= patrolMinutes + IStillHereConfig.HUNGER_STARVING_IDLE_TIME.get()) {
 			this.leaving = true;
 			brain.leaveForStarvation();
 		}
 	}
 
+	/**
+	 * Quanto esta atividade cansa (gasta fome).
+	 *
+	 * @return LIGHT patrulhando, NONE parado
+	 */
 	@Override
 	public Workload workload() {
-		// Patrulhando cansa como uma tarefa leve; parado, não. A fome não cai abaixo do piso de
-		// qualquer jeito (JnpcFoodData), então isso só importa para a saturação.
-		return this.isPatrolling ? Workload.LIGHT : Workload.NONE;
+		// Patrulhando cansa como andar; parado, não. A fome não cai abaixo do piso de qualquer jeito
+		// (JnpcFoodData), então isso só gasta a saturação que sobrou.
+		return this.patrolling ? Workload.LIGHT : Workload.NONE;
 	}
 
+	/**
+	 * Texto curto do que o JNPC está fazendo, para o /istillhere list.
+	 *
+	 * @return a descrição
+	 */
 	@Override
 	public String describe() {
-		return this.isPatrolling ? "sem comida, patrulhando" : "sem comida, parado";
+		return this.patrolling ? "sem comida, patrulhando" : "sem comida, parado";
 	}
 }

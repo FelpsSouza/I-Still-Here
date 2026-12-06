@@ -1,0 +1,415 @@
+/*
+ * FarWork.java: o rendimento da tarefa enquanto o JNPC esteve longe (Fase 4, etapa 6).
+ *
+ * DECISÃO DO USUÁRIO (2026-12-06): minerar/coletar longe é por VALOR ESPERADO. Nenhum bloco é
+ * quebrado no mundo. Ao sair do mundo, o WorkScanner anotou na ficha os blocos-alvo da área
+ * (WorkProfile). Aqui, quando o tempo longe é aplicado (JNPC voltando ao mundo ou dono entrando; ver
+ * FarClock.catchUp), cada bloco "minerado" sai dessa lista e vira:
+ *  - os drops da loot table real do bloco, com a ferramenta que o JNPC usaria (Fortuna e Toque Suave
+ *    valem; mesma escolha do BlockBreaker), direto na bolsa de expedição;
+ *  - o XP do bloco (minérios), pelo mesmo cálculo do evento de drops do NeoForge;
+ *  - 1 ponto de desgaste na ferramenta (o Inquebrável vale), como ao quebrar um bloco no mundo.
+ *
+ * QUANTOS BLOCOS: o tempo que o JNPC passou trabalhando na linha (FarClock.Result.taskTicks: sem o
+ * tempo do "sem comida" e do modo bolsa cheia) é gasto bloco a bloco. Cada bloco custa:
+ *     (tempo de quebra com a ferramenta + far.walk_seconds_per_block) x far.work_time_multiplier
+ * O multiplicador (padrão 3) é o FREIO ANTI-FARM decidido pelo usuário: como os blocos reais continuam
+ * no mundo, a próxima sessão longe pode "minerar" os mesmos de novo.
+ *
+ * BOLSA CHEIA (etapa 7c): o JNPC "vai" ao Baú de Expedição (FarDeposit): a ida e volta sai do tempo
+ * de trabalho, a bolsa é guardada de verdade e o trabalho continua. O que não coube na bolsa no
+ * último bloco entra nela depois do depósito.
+ *
+ * QUANDO PARA: acabou o tempo; acabou a lista (a sobra se perde: o tempo longe conta só para a linha
+ * atual, decisão B do usuário); a bolsa encheu e não deu para guardar (sem baú, baú em outra dimensão,
+ * recusado ou cheio: o que não coube se perde, como drops no chão longe); ou não há mais ferramenta
+ * para nenhum bloco da lista (a ferramenta chegou ao limite gather.min_tool_durability, como ao vivo).
+ *
+ * CAÇA (etapa 6b; decisão do usuário: só valor esperado): na linha "caçar" e na patrulha ativa, a cada
+ * patrol.hunt_interval x far.hunt_interval_multiplier minutos de trabalho (o freio anti-farm: os
+ * animais reais continuam vivos), um animal sai da lista anotada pelo WorkScanner e vira:
+ *  - um sorteio da loot table real dele, como se o JNPC o tivesse derrotado (a Pilhagem da arma vale);
+ *  - o XP dele na bolsa;
+ *  - o desgaste da arma pelos golpes necessários (a mesma conta das lutas esperadas, FarCombat), nunca
+ *    abaixo do limite gather.min_tool_durability.
+ * A primeira caça respeita o intervalo que já corria ao sair do mundo (ficha: huntReadyAt).
+ *
+ * O QUE FICA DE FORA: efeitos que só existem no mundo (a traça da pedra infestada, a água do gelo
+ * quebrado) e os blocos de acesso do veio (o JNPC ao vivo quebra pedra para chegar a um minério
+ * escondido; longe, só os blocos-alvo contam).
+ */
+package dev.istillhere.jnpc;
+
+import dev.istillhere.IStillHere;
+import dev.istillhere.ai.BlockBreaker;
+import dev.istillhere.ai.CombatEquipment;
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.book.ToDoListBook;
+import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.JnpcRecord;
+import dev.istillhere.data.WorkProfile;
+import dev.istillhere.task.JnpcTask;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gamerules.GameRules;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Aplica o rendimento longe. Só métodos estáticos.
+ */
+public final class FarWork {
+
+	/** Ticks em um segundo (o jogo roda 20 ticks por segundo). */
+	private static final double TICKS_PER_SECOND = 20.0;
+
+	/**
+	 * Divisor do progresso de quebra por tick com a ferramenta certa (30) e sem ela (100). Mesma conta
+	 * de BlockBehaviour.getDestroyProgress na 26.1.2: progresso = velocidade / dureza / divisor.
+	 */
+	private static final float CORRECT_TOOL_DIVISOR = 30.0F;
+
+	/** Ver {@link #CORRECT_TOOL_DIVISOR}. */
+	private static final float WRONG_TOOL_DIVISOR = 100.0F;
+
+	/** Só métodos estáticos: ninguém cria um FarWork. */
+	private FarWork() {
+	}
+
+	/**
+	 * Intervalo mínimo entre duas caças longe, em ticks (600 = 30 s), para o caso de a config ter
+	 * patrol.hunt_interval = 0 (ao vivo, a própria caça leva esse tempo; longe, sem o mínimo, a conta
+	 * caçaria todos os animais no mesmo instante).
+	 */
+	private static final long MIN_HUNT_TICKS = 600L;
+
+	/** Motivo de parada "nenhuma ferramenta serve mais" (todas chegaram ao limite de durabilidade). */
+	private static final String NO_TOOL = "no usable tool left";
+
+	/**
+	 * O que o rendimento longe deu, para o log.
+	 *
+	 * @param mined  quantos blocos (ou animais, na caça) de cada tipo foram "minerados" (caçados)
+	 * @param items  quantos itens entraram na bolsa
+	 * @param xp     quanto XP entrou na bolsa
+	 * @param reason por que parou (em inglês, para o log)
+	 */
+	public record Summary(Map<Identifier, Integer> mined, int items, int xp, String reason) {
+
+		/** @return quantos blocos ao todo */
+		public int total() {
+			return this.mined.values().stream().mapToInt(Integer::intValue).sum();
+		}
+	}
+
+	/**
+	 * Gasta o tempo de trabalho longe na anotação da ficha: blocos (minerar/coletar) ou animais
+	 * (caçar, patrulha ativa).
+	 *
+	 * @param player    quem recebe (o JNPC que voltou ou o dono que entrou; os dois têm o mesmo inventário)
+	 * @param record    a ficha da sessão longe (com a anotação {@link JnpcRecord#work()})
+	 * @param taskTicks ticks que o JNPC passou trabalhando na linha (FarClock)
+	 * @return o resumo, ou {@code null} se não havia nada a fazer
+	 */
+	public static @Nullable Summary apply(ServerPlayer player, JnpcRecord record, long taskTicks) {
+		WorkProfile work = record.work();
+		if (work.line() < 0) {
+			return null; // nada anotado (tarefa que não rende longe)
+		}
+		if (taskTicks <= 0L) {
+			IStillHere.LOGGER.info("Far work of {}: no working time in this session", player.getPlainTextName());
+			return null;
+		}
+		// O livro pode ter mudado entre a saída e agora (o dono não mexe nele longe, mas um operador
+		// pode). Só vale se a linha anotada ainda for do mesmo tipo.
+		List<JnpcTask> tasks = ToDoListBook.readTasksQuietly(player);
+		if (work.line() >= tasks.size()) {
+			IStillHere.LOGGER.info("Far work of {}: line {} is no longer in the book", player.getPlainTextName(), work.line());
+			return null;
+		}
+		JnpcTask task = tasks.get(work.line());
+		if (task instanceof JnpcTask.Gather && !work.blocks().isEmpty()) {
+			return applyBlocks(player, record, work, taskTicks);
+		}
+		if ((task instanceof JnpcTask.Hunt || task instanceof JnpcTask.Patrol) && !work.animals().isEmpty()) {
+			return applyHunts(player, record, work, taskTicks);
+		}
+		// Patrulha sem animal anotado (pacífica, ou nenhum animal na área): normal, nada a dizer. A
+		// colheita e as árvores dela são feitas de verdade na volta ao mundo (FarCatchUp, etapa 6c).
+		if (!(task instanceof JnpcTask.Patrol)) {
+			IStillHere.LOGGER.info("Far work of {}: line {} changed in the book or has nothing to do ({})", player.getPlainTextName(),
+					work.line(), task.describe());
+		}
+		return null;
+	}
+
+	/**
+	 * Minerar/coletar longe: gasta o tempo bloco a bloco (ver o cabeçalho).
+	 *
+	 * @param player    quem recebe
+	 * @param record    a ficha (para o depósito: mudas reservadas)
+	 * @param work      a anotação (com os blocos)
+	 * @param taskTicks ticks de trabalho
+	 * @return o resumo
+	 */
+	private static Summary applyBlocks(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
+		ServerLevel level = player.level();
+		BlockPos pos = player.blockPosition(); // só para a loot table (ORIGIN) e o sorteio do XP
+		RandomSource random = player.getRandom();
+		double multiplier = IStillHereConfig.FAR_WORK_TIME_MULTIPLIER.get();
+		double walkTicks = IStillHereConfig.FAR_WALK_SECONDS_PER_BLOCK.get() * TICKS_PER_SECOND;
+		boolean blockDrops = level.getGameRules().get(GameRules.BLOCK_DROPS);
+
+		// Cópia da lista que vai diminuindo. Blocos de mods removidos (ID desconhecido) ficam de fora.
+		List<BlockState> states = new ArrayList<>();
+		List<Integer> left = new ArrayList<>();
+		for (WorkProfile.BlockCount entry : work.blocks()) {
+			BuiltInRegistries.BLOCK.getOptional(entry.block()).ifPresent(block -> {
+				states.add(block.defaultBlockState());
+				left.add(entry.count());
+			});
+		}
+
+		Map<Identifier, Integer> mined = new LinkedHashMap<>();
+		int items = 0;
+		int xp = 0;
+		double budget = taskTicks;
+		int deposits = 0;
+		String reason = "time over";
+		while (true) {
+			int remaining = left.stream().mapToInt(Integer::intValue).sum();
+			if (remaining <= 0) {
+				// Sem ferramenta para os tipos que sobraram, o motivo continua sendo a ferramenta.
+				if (!reason.equals(NO_TOOL)) {
+					reason = "no target left in the area";
+				}
+				break;
+			}
+			// Sorteia o tipo de bloco pelo tamanho da pilha: num veio de 30 carvões e 2 diamantes, o
+			// carvão sai antes na maioria das vezes, como o JNPC que pega o bloco mais perto.
+			int pick = random.nextInt(remaining);
+			int index = 0;
+			while (pick >= left.get(index)) {
+				pick -= left.get(index);
+				index++;
+			}
+			BlockState state = states.get(index);
+			ItemStack tool = BlockBreaker.toolFor(player, state, true);
+			double digTicks = tool == null ? -1.0 : digTicks(player, level, pos, state, tool);
+			if (digTicks < 0.0) {
+				// Sem ferramenta (ou a ferramenta chegou ao limite) ou bloco inquebrável: este tipo sai da conta.
+				left.set(index, 0);
+				reason = NO_TOOL;
+				continue;
+			}
+			double cost = (digTicks + walkTicks) * multiplier;
+			if (budget < cost) {
+				reason = "time over";
+				break;
+			}
+			budget -= cost;
+			left.set(index, left.get(index) - 1);
+
+			// Drops pela loot table do bloco, como Block.getDrops ao quebrar (com quem quebrou e a ferramenta).
+			List<ItemStack> overflow = new ArrayList<>();
+			if (blockDrops) {
+				for (ItemStack drop : Block.getDrops(state, level, pos, null, player, tool)) {
+					int count = drop.getCount();
+					ExpeditionBag.insert(player, drop); // diminui "drop" no que coube
+					items += count - drop.getCount();
+					if (!drop.isEmpty()) {
+						overflow.add(drop); // não coube: espera o depósito
+					}
+				}
+				// XP: o mesmo cálculo do BlockDropsEvent do NeoForge (XP do bloco + efeitos de encantamento).
+				int blockXp = EnchantmentHelper.processBlockExperience(level, tool, state.getExpDrop(level, pos, null, player, tool));
+				ExpeditionBag.addXp(player, blockXp);
+				xp += Math.max(0, blockXp);
+			}
+			// Desgaste: 1 ponto por bloco com dureza maior que zero (como Item.mineBlock das ferramentas).
+			if (!tool.isEmpty() && tool.isDamageableItem() && state.getDestroySpeed(level, pos) != 0.0F) {
+				tool.hurtAndBreak(1, level, player, item -> {
+				});
+			}
+			mined.merge(BuiltInRegistries.BLOCK.getKey(state.getBlock()), 1, Integer::sum);
+			if (!overflow.isEmpty()) {
+				// Bolsa cheia (etapa 7c): ida ao Baú de Expedição; sem ela, para aqui.
+				long trip = FarDeposit.tryDeposit(player, record);
+				if (trip == FarDeposit.NOT_DEPOSITED) {
+					reason = "bag full";
+					break;
+				}
+				budget -= trip;
+				deposits++;
+				for (ItemStack drop : overflow) {
+					int count = drop.getCount();
+					ExpeditionBag.insert(player, drop);
+					items += count - drop.getCount(); // o resto (bolsa cheia de novo de cara) se perde
+				}
+			}
+		}
+		if (deposits > 0) {
+			reason += ", after " + deposits + " trip(s) to the expedition chest";
+		}
+		Summary summary = new Summary(mined, items, xp, reason);
+		IStillHere.LOGGER.info("Far work of {}: {} block(s) {} -> {} item(s) and {} XP in the bag; stopped: {}",
+				player.getPlainTextName(), summary.total(), mined, items, xp, reason);
+		return summary;
+	}
+
+	/**
+	 * Caça longe: um animal da lista a cada intervalo de trabalho (ver o cabeçalho).
+	 *
+	 * @param player    quem recebe
+	 * @param record    a ficha (huntReadyAt e farSince: o intervalo que já corria)
+	 * @param work      a anotação (com os animais)
+	 * @param taskTicks ticks de trabalho
+	 * @return o resumo
+	 */
+	private static Summary applyHunts(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
+		RandomSource random = player.getRandom();
+		long interval = Math.max(MIN_HUNT_TICKS, (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * 1200.0
+				* IStillHereConfig.FAR_HUNT_INTERVAL_MULTIPLIER.get()));
+		// A primeira caça: quando acabar o intervalo que já corria ao sair (huntReadyAt é um tick do
+		// relógio do mundo; farSince também). 0 = já podia caçar ao sair.
+		long next = record.huntReadyAt() > record.farSince() ? record.huntReadyAt() - record.farSince() : 0L;
+
+		List<Identifier> ids = new ArrayList<>();
+		List<Integer> left = new ArrayList<>();
+		for (WorkProfile.AnimalCount entry : work.animals()) {
+			ids.add(entry.animal());
+			left.add(entry.count());
+		}
+		Map<Identifier, Integer> hunted = new LinkedHashMap<>();
+		int deposits = 0;
+		int items = 0;
+		int xp = 0;
+		String reason = "time over";
+		while (true) {
+			int remaining = left.stream().mapToInt(Integer::intValue).sum();
+			if (remaining <= 0) {
+				reason = "no animal left in the area";
+				break;
+			}
+			if (next > taskTicks) {
+				reason = "time over";
+				break;
+			}
+			// Sorteia a espécie pelo tamanho do grupo (a mais numerosa aparece mais).
+			int pick = random.nextInt(remaining);
+			int index = 0;
+			while (pick >= left.get(index)) {
+				pick -= left.get(index);
+				index++;
+			}
+			Identifier id = ids.get(index);
+			FarCombat.Foe foe = FarCombat.huntFoe(player, id);
+			if (foe == null) {
+				left.set(index, 0); // espécie de um mod removido, ou nenhuma arma consegue ferir
+				continue;
+			}
+			left.set(index, left.get(index) - 1);
+			next += interval;
+			wearWeapon(player, foe.attacks());
+			int[] loot = FarCombat.rollLoot(player, id, 1);
+			items += loot[0];
+			ExpeditionBag.addXp(player, foe.xp());
+			xp += Math.max(0, foe.xp());
+			hunted.merge(id, 1, Integer::sum);
+			if (loot[1] > 0) {
+				// Bolsa cheia (etapa 7c): ida ao Baú de Expedição, que adia a próxima caça; sem ela, para
+				// aqui (o que não coube neste animal se perde, como drops no chão longe).
+				long trip = FarDeposit.tryDeposit(player, record);
+				if (trip == FarDeposit.NOT_DEPOSITED) {
+					reason = "bag full";
+					break;
+				}
+				next += trip;
+				deposits++;
+			}
+		}
+		if (deposits > 0) {
+			reason += ", after " + deposits + " trip(s) to the expedition chest";
+		}
+		Summary summary = new Summary(hunted, items, xp, reason);
+		IStillHere.LOGGER.info("Far hunt of {}: {} animal(s) {} -> {} item(s) and {} XP in the bag; stopped: {}",
+				player.getPlainTextName(), summary.total(), hunted, items, xp, reason);
+		return summary;
+	}
+
+	/**
+	 * Gasta a arma de perto que a caça usaria (a mesma escolha do combate), golpe a golpe, sem passar do
+	 * limite gather.min_tool_durability (ao vivo, o JNPC para de usar a arma nesse ponto).
+	 *
+	 * @param player  o jogador
+	 * @param attacks golpes dados
+	 */
+	private static void wearWeapon(ServerPlayer player, int attacks) {
+		int slot = CombatEquipment.bestMeleeSlot(player);
+		if (slot == CombatEquipment.NOT_FOUND || attacks <= 0) {
+			return;
+		}
+		ItemStack weapon = player.getInventory().getItem(slot);
+		if (weapon.isDamageableItem() && BlockBreaker.hasDurabilityLeft(weapon)) {
+			int allowed = weapon.getMaxDamage() - weapon.getDamageValue() - IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
+			// hurtAndBreak aplica o Inquebrável (cada ponto pode ser ignorado).
+			weapon.hurtAndBreak(Math.min(attacks, Math.max(0, allowed)), player.level(), player, item -> {
+			});
+		}
+	}
+
+	/**
+	 * Ticks para quebrar um bloco com uma ferramenta, pela conta do jogo (Player.getDestroySpeed e
+	 * BlockBehaviour.getDestroyProgress da 26.1.2): velocidade da ferramenta, mais a Eficiência (que na
+	 * 26.1 é um atributo dado pelo encantamento), dividida pela dureza do bloco e por 30 (ferramenta
+	 * certa) ou 100.
+	 *
+	 * <p>Fica de fora o que depende do momento (efeitos de Pressa e Fadiga, estar na água ou no ar):
+	 * longe o JNPC é tratado como de pé no chão, sem efeitos.
+	 *
+	 * @param player o jogador (só para o "ferramenta certa" do NeoForge)
+	 * @param level  o mundo
+	 * @param pos    uma posição qualquer (a dureza de alguns blocos de mods depende dela)
+	 * @param state  o bloco
+	 * @param tool   a ferramenta ({@link ItemStack#EMPTY} = a mão)
+	 * @return os ticks, ou -1 se o bloco é inquebrável
+	 */
+	public static double digTicks(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state, ItemStack tool) {
+		float hardness = state.getDestroySpeed(level, pos);
+		if (hardness < 0.0F) {
+			return -1.0; // inquebrável (ex.: rocha-mãe)
+		}
+		if (hardness == 0.0F) {
+			return 1.0; // quebra na hora (ex.: grama alta)
+		}
+		float speed = tool.isEmpty() ? 1.0F : tool.getDestroySpeed(state);
+		if (speed > 1.0F) {
+			// Eficiência: soma os modificadores de "eficiência de mineração" que os encantamentos da
+			// ferramenta dariam na mão principal (só os de somar, que é como a Eficiência funciona).
+			float[] bonus = {0.0F};
+			EnchantmentHelper.forEachModifier(tool, EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+				if (attribute.is(Attributes.MINING_EFFICIENCY) && modifier.operation() == AttributeModifier.Operation.ADD_VALUE) {
+					bonus[0] += (float) modifier.amount();
+				}
+			});
+			speed += bonus[0];
+		}
+		boolean correct = !state.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(state));
+		float progress = speed / hardness / (correct ? CORRECT_TOOL_DIVISOR : WRONG_TOOL_DIVISOR);
+		return Math.ceil(1.0 / progress);
+	}
+}

@@ -1,54 +1,62 @@
 /*
- * ARQUIVO: BlockBreaker.java
- * PAPEL NO MOD: as "mãos" do JNPC: quebram um bloco do jeito que um jogador de verdade quebra.
+ * BlockBreaker.java: as "mãos" do JNPC. Quebra um bloco por vez, pelo MESMO caminho que o servidor
+ * usa quando um jogador de verdade segura o botão esquerdo do mouse.
  *
- * CAMINHO NORMAL DO JOGADOR (regra do CLAUDE.md, para respeitar mods de claim e de log):
- * quando um jogador segura o botão esquerdo, o cliente manda ao servidor "comecei a quebrar"
- * (START_DESTROY_BLOCK) e, quando a rachadura termina, "terminei" (STOP_DESTROY_BLOCK). O servidor
- * trata isso em ServerPlayerGameMode.handleBlockBreakAction, que confere sozinho:
- *  - o alcance do braço (4,5 blocos);
- *  - a proteção do spawn e a borda do mundo (mayInteract);
- *  - o modo aventura (blockActionRestricted);
- *  - os eventos da Fabric (AttackBlockCallback e PlayerBlockBreakEvents), onde mods de claim
- *    costumam recusar a quebra.
- * O JNPC não tem cliente, então esta classe faz o papel dele: manda START, conta o tempo da
- * rachadura com a mesma fórmula do servidor e manda STOP quando ela termina. Fazemos como o mod
- * Carpet, com código próprio.
+ * POR QUE O CAMINHO NORMAL (DESIGN.md, "Quebra" e "Proteção de terreno"): o cliente de um jogador
+ * manda ao servidor três avisos: "comecei a quebrar" (START_DESTROY_BLOCK), "terminei"
+ * (STOP_DESTROY_BLOCK) e "desisti" (ABORT_DESTROY_BLOCK). O servidor trata cada um em
+ * ServerPlayerGameMode.handleBlockBreakAction. O JNPC chama esse mesmo método. Assim valem, sem
+ * código extra:
+ *  - o evento PlayerInteractEvent.LeftClickBlock do NeoForge (mods de claim recusam aqui);
+ *  - a proteção do spawn, a borda do mundo e o modo aventura;
+ *  - o evento BreakBlockEvent do NeoForge (mods de claim e de log de blocos);
+ *  - a loot table real com a ferramenta (Fortuna, Toque Suave) e o desgaste real da ferramenta;
+ *  - o evento BlockDropsEvent, que manda os drops e o XP para a bolsa (ExpeditionBag).
  *
- * DROPS: START e STOP rodam dentro de ExpeditionBag.runCapturing, então o que cairia no chão
- * (itens e XP) vai para a bolsa de expedição (ver BlockMixin). O desgaste da ferramenta é o do
- * próprio jogo (Inquebrável funciona).
+ * TEMPO DE QUEBRA: o servidor só aceita o "terminei" se já passou tempo suficiente (progresso ≥ 0,7,
+ * pela velocidade da ferramenta). O JNPC espera o progresso chegar a 1,0 antes de mandar o STOP,
+ * como um jogador segurando o botão. No ar ou debaixo d'água é mais lento, como para um jogador.
  *
- * FERRAMENTA (decidido na Fase 3):
- *  - usa a melhor ferramenta do inventário para o bloco (a que quebra mais rápido e solta o drop);
- *  - nunca usa uma ferramenta com durabilidade restante menor ou igual a "toolMinDurability"
- *    (config, padrão 10), para nunca quebrar a ferramenta do dono;
- *  - sem ferramenta adequada, só quebra com a mão os blocos da tag "i_still_here:jnpc_hand_breakable"
- *    (troncos e terra e variantes, editável por datapack). Senão, não quebra.
+ * MODS QUE QUEBRAM VÁRIOS BLOCOS (tipo Tree Capitator) OU EXIGEM VÁRIOS GOLPES: depois do STOP, o
+ * JNPC confere o bloco de novo. Se ele mudou ou sumiu, conta como quebrado; se continua igual, a
+ * quebra foi recusada.
  *
- * CONEXÕES: criado pelo JnpcBrain; usado pelas tarefas de minerar e coletar (etapa 4) e pelo
- * comando /istillhere debug break. Usa ExpeditionBag e IStillHereConfig.
+ * FOLHAGEM (decisão do usuário na Fase 3): folhas e blocos de fungo do Nether que a tarefa NÃO pediu
+ * (abrir caminho até um tronco, ganhar mudas) são quebrados só com enxada ou com a mão, nunca com
+ * tesoura nem Toque Suave, para caírem mudas e não o bloco de folhas (ver chooseTool).
+ *
+ * CONEXÕES: criado pelo JnpcBrain (um por JNPC); as tarefas de minerar e coletar (etapa 4) e a
+ * colheita da patrulha (etapa 6) chamam start() e olham outcome(); o comando /istillhere debug break
+ * testa um bloco só.
  */
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
-import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.Tags;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -57,8 +65,10 @@ import org.jetbrains.annotations.Nullable;
 public class BlockBreaker {
 
 	/**
-	 * Tag de blocos que o JNPC pode quebrar com a mão quando não tem ferramenta melhor.
-	 * Arquivo: resources/data/i_still_here/tags/block/jnpc_hand_breakable.json.
+	 * Tag de blocos que o JNPC pode quebrar com a mão quando não tem ferramenta melhor (DESIGN.md:
+	 * "troncos e terra (e variantes) podem ser quebrados com a mão"; as folhas entram porque o JNPC
+	 * pode abrir caminho por folhas naturais até um tronco, ver GatherBehavior). Arquivo:
+	 * resources/data/i_still_here/tags/block/jnpc_hand_breakable.json; o host muda por datapack.
 	 */
 	public static final TagKey<Block> HAND_BREAKABLE = TagKey.create(Registries.BLOCK,
 			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_hand_breakable"));
@@ -71,6 +81,13 @@ public class BlockBreaker {
 	 * ({@code isWithinBlockInteractionRange(pos, 1.0)} em handleBlockBreakAction).
 	 */
 	private static final double REACH_TOLERANCE = 1.0;
+
+	/**
+	 * Progresso em que o JNPC manda o "terminei". O servidor aceita a partir de 0,7; esperar 1,0 dá
+	 * folga. ARMADILHA: com menos de 0,7 o servidor guardaria uma "quebra atrasada" e a terminaria
+	 * sozinho depois, sem o JNPC saber.
+	 */
+	private static final float FINISH_PROGRESS = 1.0F;
 
 	/** "Escolha de ferramenta" que significa "usar a mão" (nenhum espaço do inventário). */
 	private static final int HAND = -2;
@@ -85,13 +102,18 @@ public class BlockBreaker {
 		/** O bloco foi quebrado (ou sumiu sozinho). */
 		DONE,
 		/** Não quebrou: longe, protegido, sem ferramenta, recusado por um mod... ver problem(). */
-		FAILED
+		FAILED,
+		/**
+		 * Interrompido de fora (luta, fuga, troca de tarefa). Separado de FAILED porque o bloco não
+		 * tem culpa: a tarefa pode tentar de novo depois.
+		 */
+		CANCELLED
 	}
 
 	/** O JNPC. */
 	private final JnpcPlayer jnpc;
 
-	/** O bloco sendo quebrado, ou {@code null} se as mãos estão livres. */
+	/** O bloco sendo quebrado (ou o último), ou {@code null} se nunca quebrou nada. */
 	private @Nullable BlockPos target;
 
 	/** Como era o bloco quando a quebra começou (para saber se ele mudou ou sumiu). */
@@ -107,7 +129,9 @@ public class BlockBreaker {
 	private String problem = "";
 
 	/**
-	 * @param jnpc o JNPC dono das mãos
+	 * Cria as "mãos" de um JNPC (sem quebrar nada).
+	 *
+	 * @param jnpc o JNPC
 	 */
 	public BlockBreaker(JnpcPlayer jnpc) {
 		this.jnpc = jnpc;
@@ -118,15 +142,29 @@ public class BlockBreaker {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Começa a quebrar um bloco. Se ele quebrar na hora (ex.: grama alta), já termina aqui.
+	 * Começa a quebrar um bloco que NÃO é um alvo pedido como "folhas" (folhas quebradas só para
+	 * abrir caminho ou para ganhar mudas). Igual a {@code start(pos, false)}.
 	 *
 	 * @param pos o bloco
 	 * @return {@code true} se começou (ou já quebrou); {@code false} se não dá (ver problem())
 	 */
 	public boolean start(BlockPos pos) {
+		return this.start(pos, false);
+	}
+
+	/**
+	 * Começa a quebrar um bloco. Se ele quebrar na hora (ex.: grama alta), já termina aqui.
+	 *
+	 * @param pos        o bloco
+	 * @param keepLeaves {@code true} só quando a tarefa pediu explicitamente folhas ou blocos de
+	 *                   fungo do Nether: aí a tesoura e o Toque Suave valem (ver chooseTool)
+	 * @return {@code true} se começou (ou já quebrou); {@code false} se não dá (ver problem())
+	 */
+	public boolean start(BlockPos pos, boolean keepLeaves) {
 		this.cancel();
 		ServerLevel level = this.jnpc.level();
 		BlockState state = level.getBlockState(pos);
+		this.target = pos.immutable();
 		if (state.isAir()) {
 			return this.fail("não há bloco ali");
 		}
@@ -136,14 +174,13 @@ public class BlockBreaker {
 		if (!this.jnpc.isWithinBlockInteractionRange(pos, REACH_TOLERANCE)) {
 			return this.fail("fora do alcance do braço");
 		}
-		int slot = chooseTool(this.jnpc, state);
+		int slot = chooseTool(this.jnpc, state, keepLeaves);
 		if (slot == NONE) {
 			return this.fail("sem ferramenta adequada");
 		}
 		this.equip(slot);
 		this.lookAt(pos);
 
-		this.target = pos.immutable();
 		this.targetState = state;
 		this.elapsedTicks = 0;
 		this.outcome = Outcome.BUSY;
@@ -151,7 +188,7 @@ public class BlockBreaker {
 		this.sendAction(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK);
 		this.jnpc.swing(InteractionHand.MAIN_HAND);
 		if (level.getBlockState(pos) != state) {
-			this.finish(Outcome.DONE); // quebrou na hora (bloco frágil ou ferramenta muito rápida)
+			this.outcome = Outcome.DONE; // quebrou na hora (bloco frágil ou ferramenta muito rápida)
 		}
 		return true;
 	}
@@ -161,9 +198,8 @@ public class BlockBreaker {
 	 * e, quando a rachadura termina, manda o STOP.
 	 *
 	 * <p>A FÓRMULA DO TEMPO é a mesma do servidor: progresso = velocidade por tick × (ticks + 1).
-	 * O servidor aceita o STOP com progresso a partir de 0,7; esperamos chegar a 1,0 para ter
-	 * folga. ARMADILHA: se o STOP chegasse com menos de 0,7, o servidor terminaria a quebra sozinho
-	 * mais tarde, FORA da captura, e o drop cairia no chão.
+	 * A velocidade por tick ({@code getDestroyProgress}) já leva em conta a ferramenta, os
+	 * encantamentos, os efeitos (Pressa, Fadiga), a água e estar no chão.
 	 */
 	public void tick() {
 		if (this.outcome != Outcome.BUSY || this.target == null || this.targetState == null) {
@@ -172,7 +208,7 @@ public class BlockBreaker {
 		ServerLevel level = this.jnpc.level();
 		BlockState now = level.getBlockState(this.target);
 		if (now != this.targetState) {
-			this.finish(Outcome.DONE); // outro jogador (ou a física) quebrou/trocou o bloco
+			this.outcome = Outcome.DONE; // outro jogador (ou a física) quebrou/trocou o bloco
 			return;
 		}
 		if (!this.jnpc.isWithinBlockInteractionRange(this.target, REACH_TOLERANCE)) {
@@ -186,7 +222,7 @@ public class BlockBreaker {
 			this.jnpc.swing(InteractionHand.MAIN_HAND);
 		}
 		float progress = now.getDestroyProgress(this.jnpc, level, this.target) * (this.elapsedTicks + 1);
-		if (progress < 1.0F) {
+		if (progress < FINISH_PROGRESS) {
 			return;
 		}
 		this.sendAction(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK);
@@ -194,7 +230,7 @@ public class BlockBreaker {
 			// O jogo não quebrou: proteção do spawn, mod de claim, evento cancelado...
 			this.fail("a quebra foi recusada (área protegida?)");
 		} else {
-			this.finish(Outcome.DONE);
+			this.outcome = Outcome.DONE;
 		}
 	}
 
@@ -202,7 +238,8 @@ public class BlockBreaker {
 	public void cancel() {
 		if (this.outcome == Outcome.BUSY && this.target != null) {
 			this.sendAction(ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK);
-			this.fail("cancelado");
+			this.outcome = Outcome.CANCELLED;
+			this.problem = "cancelado";
 		}
 	}
 
@@ -238,8 +275,78 @@ public class BlockBreaker {
 	 * @param state o bloco
 	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
 	 */
-	public static boolean canBreak(JnpcPlayer jnpc, BlockState state) {
-		return chooseTool(jnpc, state) != NONE;
+	public static boolean canBreak(ServerPlayer jnpc, BlockState state) {
+		return chooseTool(jnpc, state, false) != NONE;
+	}
+
+	/**
+	 * Igual a {@link #canBreak(ServerPlayer, BlockState)}, para um bloco que a tarefa pediu
+	 * explicitamente (folhas pedidas valem com tesoura e Toque Suave).
+	 *
+	 * @param jnpc       o JNPC
+	 * @param state      o bloco
+	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
+	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
+	 */
+	public static boolean canBreak(ServerPlayer jnpc, BlockState state, boolean keepLeaves) {
+		return chooseTool(jnpc, state, keepLeaves) != NONE;
+	}
+
+	/**
+	 * Diz com que item do inventário o jogador quebraria este tipo de bloco, pelas mesmas regras de
+	 * {@link #chooseTool} (Fase 4, etapa 6: o minerar longe por valor esperado usa a mesma ferramenta
+	 * que o JNPC usaria no mundo, para a loot table e o desgaste baterem).
+	 *
+	 * <p>Aceita qualquer jogador (ServerPlayer): longe, a conta roda também no DONO que acabou de
+	 * entrar, com o mesmo inventário do JNPC.
+	 *
+	 * @param player     o jogador (o JNPC ou o dono)
+	 * @param state      o bloco
+	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
+	 * @return a pilha DE VERDADE do inventário (mudá-la muda o inventário), {@link ItemStack#EMPTY}
+	 *         para a mão, ou {@code null} se não há com que quebrar
+	 */
+	public static @Nullable ItemStack toolFor(ServerPlayer player, BlockState state, boolean keepLeaves) {
+		int slot = chooseTool(player, state, keepLeaves);
+		if (slot == NONE) {
+			return null;
+		}
+		return slot == HAND ? ItemStack.EMPTY : player.getInventory().getItem(slot);
+	}
+
+	/**
+	 * Diz se um bloco é "folhagem": folhas (tag minecraft:leaves) ou blocos de fungo do Nether (tag
+	 * minecraft:wart_blocks). São os blocos em que a tesoura e o Toque Suave mudam o drop (caem como
+	 * bloco, sem muda).
+	 *
+	 * @param state o bloco
+	 * @return {@code true} se é folhagem
+	 */
+	public static boolean isFoliage(BlockState state) {
+		return state.is(BlockTags.LEAVES) || state.is(BlockTags.WART_BLOCKS);
+	}
+
+	/**
+	 * Diz se um item serve para quebrar folhagem que NÃO foi pedida (decisão do usuário na Fase 3:
+	 * "nunca usar tesoura em folhas"; só enxada ou a mão). Vale só enxada (tag minecraft:hoes) sem
+	 * Toque Suave: com tesoura ou Toque Suave as folhas cairiam como bloco, e o JNPC só pode guardar
+	 * folhas quando a tarefa pede.
+	 *
+	 * @param stack o item
+	 * @return {@code true} se pode
+	 */
+	private static boolean isFoliageTool(ItemStack stack) {
+		if (!stack.is(ItemTags.HOES) || stack.is(Tags.Items.TOOLS_SHEAR)) {
+			return false;
+		}
+		// Encantamentos do item (componente de dados "enchantments"); cada chave é um "Holder", a
+		// referência ao encantamento registrado. is(SILK_TOUCH) compara pelo nome, sem ID fixo no código.
+		for (Holder<Enchantment> enchantment : stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).keySet()) {
+			if (enchantment.is(Enchantments.SILK_TOUCH)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -247,25 +354,29 @@ public class BlockBreaker {
 	 *
 	 * <p>Regras, na ordem:
 	 * <ol>
-	 *   <li>Entre os itens do inventário principal (36 espaços), com durabilidade acima do limite,
-	 *       que soltam o drop do bloco ("ferramenta certa" quando o bloco exige), pega o mais rápido.
-	 *       Só vale se for mais rápido que a mão (velocidade maior que 1).</li>
-	 *   <li>Nenhum assim: se o bloco está na tag de "quebrar com a mão" e não exige ferramenta,
-	 *       usa a mão.</li>
-	 *   <li>Senão, não dá.</li>
+	 *   <li>entre os itens do inventário principal (36 espaços), com durabilidade acima do limite
+	 *       (gather.min_tool_durability), que soltam o drop do bloco ("ferramenta certa" quando o
+	 *       bloco exige), pega o mais rápido. Só vale se for mais rápido que a mão (velocidade 1);</li>
+	 *   <li>nenhum assim: se o bloco está na tag de "quebrar com a mão" e não exige ferramenta,
+	 *       usa a mão;</li>
+	 *   <li>senão, não dá (DESIGN.md: "sem ferramenta adequada a tarefa não começa").</li>
 	 * </ol>
+	 * Folhagem não pedida (keepLeaves falso): na regra 1 só entram enxadas sem Toque Suave (ver
+	 * isFoliageTool); a tesoura nunca.
 	 *
-	 * @param jnpc  o JNPC
-	 * @param state o bloco
+	 * @param jnpc       o JNPC
+	 * @param state      o bloco
+	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
 	 * @return o espaço do inventário, {@link #HAND} ou {@link #NONE}
 	 */
-	private static int chooseTool(JnpcPlayer jnpc, BlockState state) {
+	private static int chooseTool(ServerPlayer jnpc, BlockState state, boolean keepLeaves) {
+		boolean onlyFoliageTools = !keepLeaves && isFoliage(state);
 		Inventory inventory = jnpc.getInventory();
 		int best = NONE;
 		float bestSpeed = 1.0F; // a velocidade da mão
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
 			ItemStack stack = inventory.getItem(slot);
-			if (stack.isEmpty() || !hasDurabilityLeft(stack)) {
+			if (stack.isEmpty() || !hasDurabilityLeft(stack) || (onlyFoliageTools && !isFoliageTool(stack))) {
 				continue;
 			}
 			boolean dropsItem = !state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state);
@@ -285,14 +396,17 @@ public class BlockBreaker {
 	}
 
 	/**
+	 * Diz se um item pode ser usado sem risco de quebrar. Vale para ferramentas (aqui) e armas
+	 * (CombatEquipment): a mesma chave da config, gather.min_tool_durability.
+	 *
 	 * @param stack o item
 	 * @return {@code true} se o item não gasta durabilidade ou ainda tem mais que o limite da config
 	 */
-	private static boolean hasDurabilityLeft(ItemStack stack) {
+	public static boolean hasDurabilityLeft(ItemStack stack) {
 		if (!stack.isDamageableItem()) {
 			return true;
 		}
-		return stack.getMaxDamage() - stack.getDamageValue() > IStillHereConfig.get().toolMinDurability;
+		return stack.getMaxDamage() - stack.getDamageValue() > IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
 	}
 
 	/**
@@ -303,13 +417,23 @@ public class BlockBreaker {
 	 * lugar com o item da mão (o dono pode voltar com esses dois itens trocados de lugar).
 	 *
 	 * <p>Para a MÃO: escolhe um espaço da hotbar vazio ou com um item que não gasta durabilidade
-	 * (senão a ferramenta da mão se desgastaria à toa, porque o jogo gasta a ferramenta segurada
-	 * em qualquer bloco). Se toda a hotbar tiver ferramentas, quebra com o que está na mão.
+	 * (senão a ferramenta da mão se desgastaria à toa, porque o jogo gasta a ferramenta segurada em
+	 * qualquer bloco). Se toda a hotbar tiver ferramentas, quebra com o que está na mão.
 	 *
 	 * @param slot o espaço escolhido ou {@link #HAND}
 	 */
 	private void equip(int slot) {
-		Inventory inventory = this.jnpc.getInventory();
+		equip(this.jnpc, slot);
+	}
+
+	/**
+	 * Igual a {@link #equip(int)}, para qualquer JNPC (usado pela quebra acelerada, breakInstantly).
+	 *
+	 * @param jnpc o JNPC
+	 * @param slot o espaço escolhido ou {@link #HAND}
+	 */
+	private static void equip(JnpcPlayer jnpc, int slot) {
+		Inventory inventory = jnpc.getInventory();
 		if (slot == HAND) {
 			if (!inventory.getSelectedItem().isDamageableItem()) {
 				return;
@@ -333,12 +457,48 @@ public class BlockBreaker {
 	}
 
 	// ------------------------------------------------------------------------------------------
+	// Quebra acelerada (Fase 4, etapa 6c)
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Quebra um bloco NA HORA, sem esperar a rachadura e sem conferir o alcance do braço. Usado só na
+	 * volta do JNPC ao mundo, para aplicar de uma vez o trabalho da patrulha longe (FarCatchUp: colheita
+	 * e árvores; decisão do usuário: "sem simular toda a quebra, em ritmo acelerado").
+	 *
+	 * <p>CAMINHO: a mesma ferramenta de start() (chooseTool), posta na mão, e
+	 * {@code gameMode.destroyBlock}: é o passo final do caminho normal (handleBlockBreakAction o chama
+	 * quando o jogador termina de quebrar). Valem o evento BreakBlockEvent do NeoForge (mods de claim e
+	 * de log), a loot table com a ferramenta, o desgaste e o BlockDropsEvent (drops na bolsa). NÃO
+	 * passam o tempo de quebra e o evento de clique esquerdo (LeftClickBlock), que só existem para o
+	 * jogador segurando o botão.
+	 *
+	 * @param jnpc       o JNPC
+	 * @param pos        o bloco
+	 * @param keepLeaves {@code true} só se a tarefa pediu folhas (ver chooseTool)
+	 * @return {@code true} se o bloco saiu (ou mudou)
+	 */
+	public static boolean breakInstantly(JnpcPlayer jnpc, BlockPos pos, boolean keepLeaves) {
+		ServerLevel level = jnpc.level();
+		BlockState state = level.getBlockState(pos);
+		if (state.isAir() || state.getDestroySpeed(level, pos) < 0.0F) {
+			return false;
+		}
+		int slot = chooseTool(jnpc, state, keepLeaves);
+		if (slot == NONE) {
+			return false;
+		}
+		equip(jnpc, slot);
+		jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
+		jnpc.gameMode.destroyBlock(pos);
+		return level.getBlockState(pos) != state;
+	}
+
+	// ------------------------------------------------------------------------------------------
 	// Detalhes
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Manda uma ação de quebra ao servidor, como o pacote do cliente faria, com os drops indo para
-	 * a bolsa de expedição.
+	 * Manda uma ação de quebra ao servidor, como o pacote do cliente faria.
 	 *
 	 * @param action START, STOP ou ABORT
 	 */
@@ -347,10 +507,12 @@ public class BlockBreaker {
 		if (pos == null) {
 			return;
 		}
-		Direction face = Direction.getApproximateNearest(this.jnpc.getEyePosition().subtract(Vec3.atCenterOf(pos)));
+		// A face do bloco virada para os olhos do JNPC (o cliente manda a face clicada).
+		Vec3 toEyes = this.jnpc.getEyePosition().subtract(Vec3.atCenterOf(pos));
+		Direction face = Direction.getApproximateNearest(toEyes.x, toEyes.y, toEyes.z);
 		int maxY = this.jnpc.level().getMaxY();
 		// O último número é a "sequência" do pacote, usada só para responder ao cliente (não há).
-		ExpeditionBag.runCapturing(this.jnpc, () -> this.jnpc.gameMode.handleBlockBreakAction(pos, action, face, maxY, 0));
+		this.jnpc.gameMode.handleBlockBreakAction(pos, action, face, maxY, 0);
 	}
 
 	/**
@@ -360,15 +522,6 @@ public class BlockBreaker {
 	 */
 	private void lookAt(BlockPos pos) {
 		this.jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
-	}
-
-	/**
-	 * Termina a quebra atual.
-	 *
-	 * @param result DONE ou FAILED
-	 */
-	private void finish(Outcome result) {
-		this.outcome = result;
 	}
 
 	/**

@@ -1,25 +1,19 @@
 /*
- * ARQUIVO: PlayerListMixin.java
- * PAPEL NO MOD: dois ajustes na PlayerList (a classe do jogo que guarda a lista de jogadores online):
- *   1. Os JNPCs não ocupam vagas no limite de jogadores (max-players do server.properties).
- *   2. Quando um JNPC aparece, não sai no chat "<nome> entrou no jogo".
+ * PlayerListMixin.java: ajustes na lista de jogadores do servidor (classe PlayerList do jogo).
  *
- * MIXIN (relembrando): código "enxertado" dentro de um método do Minecraft. Usamos os injetores da
- * biblioteca MixinExtras (já vem junto com o Fabric Loader), que são os mais seguros porque
- * combinam bem com outros mods mexendo no mesmo lugar:
- *   - @WrapOperation: "embrulha" uma chamada do método original; podemos mudar o resultado dela.
- *   - @WrapWithCondition: só deixa uma chamada acontecer se a nossa condição devolver true.
+ * MIXIN: um jeito de "costurar" código do mod dentro de um método do próprio Minecraft, na hora em que
+ * o jogo é carregado. Só é usado quando não há evento do NeoForge para o caso (regra do projeto).
+ * Os mixins do mod estão listados em src/main/resources/i_still_here.mixins.json, que é declarado no
+ * neoforge.mods.toml; um mixin que não estiver lá é ignorado.
  *
- * POR QUE MIXIN (e não evento): a Fabric API não tem evento para "contar jogadores no limite" nem
- * para "cancelar a mensagem de entrada".
+ * Por que mixin aqui: o NeoForge 26.1.2 não tem evento para mudar a conta do limite de jogadores
+ * nem para esconder a mensagem de entrada (conferido nos fontes do NeoForge).
  *
- * POR QUE O AJUSTE 1 É OBRIGATÓRIO: o jogo checa "servidor cheio?" ANTES de expulsar a cópia
- * antiga de um jogador. Se o servidor enchesse de JNPCs, o dono não conseguiria entrar para
- * recuperar o próprio personagem.
+ * CONEXÕES: usa JnpcPlayer (para reconhecer um JNPC) e JnpcManager.countJnpcs.
  */
 package dev.istillhere.mixin;
 
-import com.llamalad7.mixinextras.injector.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -33,18 +27,26 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Mixin na classe {@link PlayerList}.
+ * Mixin na {@link PlayerList}: JNPCs não ocupam vaga e não anunciam a entrada.
+ *
+ * <p>Usa anotações do MixinExtras (biblioteca que já vem com o NeoForge): {@code @WrapOperation}
+ * "embrulha" uma chamada do jogo para mudar o resultado; {@code @WrapWithCondition} decide se uma
+ * chamada do jogo acontece ou não. São mais seguras que trocar o método inteiro, porque convivem
+ * com outros mods que mexem no mesmo método.
  */
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
 
 	/**
-	 * Dentro de {@code canPlayerLogin}, o jogo faz {@code this.players.size() >= maxPlayers}.
-	 * Aqui trocamos o {@code size()} por "tamanho menos a quantidade de JNPCs".
+	 * Regra do DESIGN.md: o JNPC não ocupa vaga no limite de jogadores (senão o dono poderia ficar
+	 * preso do lado de fora com o servidor "cheio" de JNPCs).
 	 *
-	 * @param players  a lista de jogadores online (inclui JNPCs)
-	 * @param original a chamada original de size(), que ainda podemos executar
-	 * @return quantos jogadores REAIS estão online
+	 * <p>Em {@code canPlayerLogin}, o jogo compara {@code players.size()} com o máximo. Aqui o tamanho
+	 * devolvido desconta os JNPCs.
+	 *
+	 * @param players  a lista de jogadores (inclui os JNPCs)
+	 * @param original a chamada original ({@code players.size()})
+	 * @return quantidade de jogadores reais
 	 */
 	@WrapOperation(method = "canPlayerLogin", at = @At(value = "INVOKE", target = "Ljava/util/List;size()I"))
 	private int istillhere$ignoreJnpcsInPlayerLimit(List<?> players, Operation<Integer> original) {
@@ -52,15 +54,16 @@ public abstract class PlayerListMixin {
 	}
 
 	/**
-	 * Dentro de {@code placeNewPlayer}, o jogo anuncia no chat que o jogador entrou. Se quem está
-	 * entrando é um JNPC, a mensagem é cancelada (o chat já mostrou "<nome> saiu do jogo" quando o
-	 * jogador real saiu, e logo em seguida "entrou" confundiria todo mundo).
+	 * Regra do DESIGN.md: o JNPC não gera "entrou no jogo" no chat.
 	 *
-	 * @param playerList a PlayerList (o objeto onde o método é chamado)
-	 * @param message    a mensagem que seria enviada
-	 * @param overlay    se a mensagem iria para a barra de ação em vez do chat
-	 * @param player     o jogador que está entrando (parâmetro do próprio placeNewPlayer, capturado com @Local)
-	 * @return {@code true} para mandar a mensagem, {@code false} para cancelar
+	 * <p>Em {@code placeNewPlayer}, o jogo chama {@code broadcastSystemMessage} com a mensagem amarela
+	 * de entrada. Para um JNPC, essa chamada é pulada.
+	 *
+	 * @param playerList a lista (o objeto onde o método é chamado)
+	 * @param message    a mensagem de entrada
+	 * @param overlay    se a mensagem iria para a barra de ação (sempre false aqui)
+	 * @param player     o jogador que está entrando (parâmetro do placeNewPlayer, capturado com @Local)
+	 * @return {@code true} = manda a mensagem; {@code false} = não manda
 	 */
 	@WrapWithCondition(method = "placeNewPlayer", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/server/players/PlayerList;broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Z)V"))

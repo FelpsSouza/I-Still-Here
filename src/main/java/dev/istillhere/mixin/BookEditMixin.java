@@ -1,18 +1,16 @@
 /*
- * ARQUIVO: BookEditMixin.java
- * PAPEL NO MOD: avisa o ToDoListBook sempre que um jogador termina de editar ou assina um livro,
- * para marcar o dono do To Do List e mostrar no chat os erros do texto.
+ * BookEditMixin.java: avisa o mod quando um jogador termina de editar (ou assina) um livro.
  *
- * COMO O JOGO FAZ: ao fechar a tela de um Livro e Pena, o cliente manda o texto ao servidor
- * (pacote ServerboundEditBookPacket). O servidor o recebe em handleEditBook, passa o texto pelo
- * filtro de palavrões e, já na thread principal, chama um destes métodos privados:
- *   - updateBookContents(textos, slot): grava o texto (livro continua editável);
- *   - signBook(título, textos, slot): troca o livro por um livro assinado.
- * Injetamos no FIM (TAIL) de cada um: o texto já está gravado no item quando nosso código roda.
+ * POR QUE MIXIN: o texto do livro chega ao servidor no pacote de edição. O jogo o trata em
+ * ServerGamePacketListenerImpl.handleEditBook, que chama os métodos privados updateBookContents
+ * (livro editado) ou signBook (livro assinado). O NeoForge 26.1.2 não tem evento para isso
+ * (conferido nos fontes), então o mod se pendura no fim desses dois métodos.
+ * Ver a explicação de mixin em PlayerListMixin.
  *
- * POR QUE MIXIN: a Fabric API não tem evento para "livro editado" (conferido na 0.141.7).
+ * QUANDO RODA: na thread principal do servidor (o jogo já trocou de thread antes de chamar esses
+ * métodos), depois de o texto novo ter sido gravado no livro.
  *
- * CONEXÕES: chama ToDoListBook.onBookEdited.
+ * CONEXÕES: chama ToDoListBook.onBookEdited, que ignora livros que não são To Do List.
  */
 package dev.istillhere.mixin;
 
@@ -28,22 +26,21 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Mixin na classe {@link ServerGamePacketListenerImpl} (a que trata os pacotes de cada jogador).
- * Fica separado do ServerGamePacketListenerImplMixin porque cuida de outro assunto.
+ * Mixin no {@link ServerGamePacketListenerImpl}: validação do To Do List ao fechar o livro.
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class BookEditMixin {
 
-	/** O jogador dono desta conexão (campo do jogo, acessado com @Shadow). */
+	/** {@code @Shadow}: dá acesso ao campo {@code player} da classe original (quem editou). */
 	@Shadow
 	public ServerPlayer player;
 
 	/**
-	 * Depois de gravar o texto de um livro editável.
+	 * Roda no fim ({@code TAIL}) de {@code updateBookContents}: o livro editável já tem o texto novo.
 	 *
-	 * @param pages o texto de cada página (não usado: lemos do próprio item)
-	 * @param slot  o slot do inventário onde está o livro
-	 * @param ci    controle da injeção (não usado)
+	 * @param pages texto recebido (não usado: o mod relê o livro)
+	 * @param slot  espaço do inventário do livro
+	 * @param ci    controle da injeção (exigido pelo Mixin; não usado)
 	 */
 	@Inject(method = "updateBookContents", at = @At("TAIL"))
 	private void istillhere$afterBookEdited(List<FilteredText> pages, int slot, CallbackInfo ci) {
@@ -51,12 +48,12 @@ public abstract class BookEditMixin {
 	}
 
 	/**
-	 * Depois de assinar um livro (ele vira um livro escrito, que não pode mais ser editado).
+	 * Roda no fim de {@code signBook}: o livro já virou "livro escrito" (assinado), no mesmo espaço.
 	 *
-	 * @param title o título escolhido (não usado)
-	 * @param pages o texto de cada página (não usado)
-	 * @param slot  o slot do inventário onde está o livro
-	 * @param ci    controle da injeção (não usado)
+	 * @param title título dado pelo jogador (não usado)
+	 * @param pages texto recebido (não usado)
+	 * @param slot  espaço do inventário do livro
+	 * @param ci    controle da injeção
 	 */
 	@Inject(method = "signBook", at = @At("TAIL"))
 	private void istillhere$afterBookSigned(FilteredText title, List<FilteredText> pages, int slot, CallbackInfo ci) {

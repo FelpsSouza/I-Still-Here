@@ -1,19 +1,17 @@
 /*
- * ARQUIVO: OverflowChests.java
- * PAPEL NO MOD: o "baú de sobra". Quando o dono loga e a bolsa de expedição não cabe no inventário
- * dele, o resto vai para um baú criado perto dele (decidido na Fase 3).
+ * OverflowChests.java: o "baú de sobra". Quando o dono loga e a bolsa de expedição não cabe no
+ * inventário dele, o resto vai para um baú criado perto dele (DESIGN.md, "Baú de sobra").
  *
  * REGRAS (decididas na Fase 3):
- *  - O baú aparece no bloco livre mais próximo do dono, num raio de "overflowChestRadius" (config,
- *    padrão 5). "Livre" = ar, com um bloco firme embaixo e fora do corpo do dono.
- *  - Sem lugar livre no raio, a sobra cai aos pés do dono (decisão do Claude, anotada no
- *    PROXIMOS_PASSOS.md para confirmação).
- *  - Só o dono abre na primeira vez; depois disso, qualquer um.
- *  - Ninguém quebra o baú (senão ele viraria um baú de graça). Ele some sozinho, SEM soltar o
- *    bloco, quando fica vazio e fechado. Com itens dentro, ele continua lá: nenhum item se perde.
+ *  - o baú aparece no bloco livre mais próximo do dono, num raio de gather.overflow_chest_radius
+ *    (padrão 5). "Livre" = ar, com um bloco firme embaixo e fora do corpo do dono;
+ *  - sem lugar livre no raio, a sobra cai aos pés do dono;
+ *  - só o dono abre na primeira vez; depois disso, qualquer um;
+ *  - ninguém quebra o baú (senão ele viraria um baú de graça). Ele some sozinho, SEM soltar o
+ *    bloco, quando fica vazio e fechado. Com itens dentro, continua lá: nenhum item se perde.
  *
  * COMO O MOD SABE QUAIS BAÚS SÃO "DE SOBRA": uma lista salva no mundo (SavedData, arquivo
- * world/data/i_still_here_overflow_chests.dat) com posição, dono e "já foi aberto". A cada segundo
+ * world/data/i_still_here/overflow_chests.dat) com posição, dono e "já foi aberto". A cada segundo
  * o mod olha os baús da lista que estão carregados: vazio e sem ninguém olhando → some.
  * Se o bloco já não for um baú (explosão, outro mod), ele sai da lista.
  *
@@ -21,11 +19,20 @@
  * a regra "nada de ID fixo" (que vale para o que o JNPC coleta) não se aplica. Um bloco próprio, com
  * visual próprio, pode vir na Fase 7. TODO(fase7)
  *
- * SAVED DATA: dados do mundo (não de um jogador) que o jogo grava junto com o mundo. CODEC: a
- * "receita" para gravar e ler em NBT (ver ExpeditionBag).
+ * BAÚ TEMPORÁRIO (decisão do usuário no fechamento da Fase 3): quando o JNPC chega ao Baú de
+ * Expedição e não consegue guardar a bolsa (baú cheio, quebrado, trancado, área protegida), ele cria
+ * um baú temporário ao lado do Baú de Expedição e guarda nele (placeTemporary). Vale tudo o que vale
+ * para o baú de sobra (só o dono abre primeiro, ninguém quebra, some vazio); a diferença é que quem o
+ * coloca é o JNPC, pelo caminho normal de colocar um bloco: o evento EntityPlaceEvent do NeoForge, o
+ * mesmo que os mods de claim ouvem, pode recusar. No máximo gather.max_temporary_chests por dono.
+ * Os próximos depósitos tentam primeiro o Baú de Expedição (o dono pode tê-lo esvaziado) e depois
+ * os baús temporários que já existem.
  *
- * CONEXÕES: BagDelivery chama place(); IStillHere registra os eventos (usar bloco, quebrar bloco,
- * tick do servidor) que chamam onUseBlock, onBreakBlock e tick.
+ * SAVED DATA: dados do mundo (não de um jogador) que o jogo grava junto com o mundo (ver
+ * JnpcSavedData). CODEC: a "receita" para gravar e ler em NBT.
+ *
+ * CONEXÕES: BagDelivery e o comando de teste chamam place(); IStillHere liga os eventos (clique
+ * direito em bloco, quebra de bloco, tick do servidor) a onRightClickBlock, onBreakBlock e onServerTick.
  */
 package dev.istillhere.bag;
 
@@ -33,6 +40,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.istillhere.IStillHere;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -44,24 +52,26 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -74,30 +84,39 @@ public class OverflowChests extends SavedData {
 	 *
 	 * @param pos    dimensão e posição do baú
 	 * @param owner  UUID do dono (o único que abre na primeira vez)
-	 * @param opened {@code true} depois que o dono abriu pela primeira vez
+	 * @param opened    {@code true} depois que o dono abriu pela primeira vez
+	 * @param temporary {@code true} se é um baú temporário do JNPC (ao lado do Baú de Expedição);
+	 *                  {@code false} se é um baú de sobra do login
 	 */
-	public record Entry(GlobalPos pos, UUID owner, boolean opened) {
-		/** Receita de gravação de uma entrada. */
+	public record Entry(GlobalPos pos, UUID owner, boolean opened, boolean temporary) {
+		/**
+		 * Receita de gravação de uma entrada. "temporary" é opcional: as listas gravadas antes dele
+		 * existir continuam abrindo (como baús de sobra).
+		 */
 		public static final Codec<Entry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 				GlobalPos.CODEC.fieldOf("pos").forGetter(Entry::pos),
 				UUIDUtil.CODEC.fieldOf("owner").forGetter(Entry::owner),
-				Codec.BOOL.optionalFieldOf("opened", false).forGetter(Entry::opened)
+				Codec.BOOL.optionalFieldOf("opened", false).forGetter(Entry::opened),
+				Codec.BOOL.optionalFieldOf("temporary", false).forGetter(Entry::temporary)
 		).apply(instance, Entry::new));
 	}
+
+	/**
+	 * Até quantos blocos (em cada direção) do Baú de Expedição o baú temporário pode aparecer. 2 = bem
+	 * ao lado, para o dono achar; o JNPC também precisa alcançá-lo com o braço de onde está.
+	 */
+	private static final int TEMPORARY_CHEST_SPREAD = 2;
 
 	/** Receita de gravação da lista inteira. */
 	public static final Codec<OverflowChests> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 			Entry.CODEC.listOf().fieldOf("chests").forGetter(data -> List.copyOf(data.chests.values()))
 	).apply(instance, OverflowChests::new));
 
-	/**
-	 * Tipo do SavedData: nome do arquivo, como criar um vazio e a receita. O último argumento
-	 * (DataFixTypes) é nulo porque o mod não converte versões antigas (ver JnpcSavedData).
-	 */
-	public static final SavedDataType<OverflowChests> TYPE =
-			new SavedDataType<>(IStillHere.MOD_ID + "_overflow_chests", OverflowChests::new, CODEC, null);
+	/** Tipo do SavedData: nome do arquivo (world/data/i_still_here/overflow_chests.dat), como criar um vazio e a receita. */
+	public static final SavedDataType<OverflowChests> TYPE = new SavedDataType<>(
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "overflow_chests"), OverflowChests::new, CODEC);
 
-	/** De quantos em quantos ticks os baús são conferidos. 20 ticks = 1 s. */
+	/** De quantos em quantos ticks os baús são conferidos (20 ticks = 1 s). */
 	private static final int CHECK_INTERVAL_TICKS = 20;
 
 	/** Os baús, pela posição. LinkedHashMap mantém a ordem em que foram criados. */
@@ -119,11 +138,13 @@ public class OverflowChests extends SavedData {
 	}
 
 	/**
+	 * A lista do mundo (no armazenamento do servidor, como a JnpcSavedData).
+	 *
 	 * @param server o servidor
-	 * @return a lista do mundo (guardada junto com o mundo normal, como a JnpcSavedData)
+	 * @return a lista
 	 */
 	public static OverflowChests get(MinecraftServer server) {
-		return server.overworld().getDataStorage().computeIfAbsent(TYPE);
+		return server.getDataStorage().computeIfAbsent(TYPE);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -154,7 +175,7 @@ public class OverflowChests extends SavedData {
 				break;
 			}
 			BlockPos pos = free.get(next++);
-			// Baú virado para o dono. TYPE fica SINGLE (padrão): setBlock não junta baús vizinhos.
+			// Baú virado para o dono. O tipo fica SINGLE (padrão): setBlock não junta baús vizinhos.
 			BlockState state = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, owner.getDirection().getOpposite());
 			level.setBlock(pos, state, Block.UPDATE_ALL);
 			if (!(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)) {
@@ -163,12 +184,103 @@ public class OverflowChests extends SavedData {
 			for (int slot = 0; slot < chest.getContainerSize() && index < stacks.size(); slot++) {
 				chest.setItem(slot, stacks.get(index++).copy());
 			}
-			data.chests.put(GlobalPos.of(level.dimension(), pos), new Entry(GlobalPos.of(level.dimension(), pos), owner.getUUID(), false));
+			GlobalPos globalPos = GlobalPos.of(level.dimension(), pos);
+			data.chests.put(globalPos, new Entry(globalPos, owner.getUUID(), false, false));
 			data.setDirty();
 			placed.add(pos);
 			IStillHere.LOGGER.info("Placed overflow chest for {} at {}", owner.getPlainTextName(), pos.toShortString());
 		}
 		return placed;
+	}
+
+	/**
+	 * Os baús temporários de um dono que já existem perto de um ponto (o Baú de Expedição), do mais
+	 * perto para o mais longe. Usado pelo depósito para encher primeiro os que já existem.
+	 *
+	 * @param level  o mundo
+	 * @param owner  UUID do dono
+	 * @param center o Baú de Expedição
+	 * @return as posições
+	 */
+	public static List<BlockPos> temporaryChestsNear(ServerLevel level, UUID owner, BlockPos center) {
+		int reach = TEMPORARY_CHEST_SPREAD + 1;
+		return get(level.getServer()).chests.values().stream()
+				.filter(entry -> entry.temporary() && entry.owner().equals(owner) && entry.pos().dimension().equals(level.dimension()))
+				.map(entry -> entry.pos().pos())
+				.filter(pos -> Math.abs(pos.getX() - center.getX()) <= reach && Math.abs(pos.getY() - center.getY()) <= reach
+						&& Math.abs(pos.getZ() - center.getZ()) <= reach)
+				.sorted(Comparator.comparingDouble(pos -> pos.distSqr(center)))
+				.toList();
+	}
+
+	/**
+	 * Quantos baús temporários um dono tem no mundo (todos, em qualquer lugar), para o limite
+	 * gather.max_temporary_chests.
+	 *
+	 * @param server o servidor
+	 * @param owner  UUID do dono
+	 * @return a contagem
+	 */
+	public static int temporaryChestCount(MinecraftServer server, UUID owner) {
+		return (int) get(server).chests.values().stream().filter(entry -> entry.temporary() && entry.owner().equals(owner)).count();
+	}
+
+	/**
+	 * O JNPC coloca um baú temporário vazio ao lado do Baú de Expedição, pelo caminho normal de
+	 * colocar um bloco. Quem enche o baú é o depósito (ExpeditionChest.deposit), logo em seguida, no
+	 * mesmo tick (senão a conferência de baús vazios, a cada segundo, o apagaria).
+	 *
+	 * <p>CLAIMS: para cada lugar candidato, confere a proteção do spawn (mayInteract), põe o baú e
+	 * dispara o evento EntityPlaceEvent do NeoForge com o JNPC como autor (EventHooks.onBlockPlace),
+	 * como o jogo faz quando um jogador coloca um bloco. Se algum mod cancelar, o bloco anterior volta
+	 * (BlockSnapshot.restore) e o próximo lugar é tentado.
+	 *
+	 * <p>O baú não sai do inventário do dono, mas também nunca vira item: ninguém o quebra e ele some
+	 * sem soltar o bloco. Não há como duplicar baús.
+	 *
+	 * @param jnpc   o JNPC (ao alcance do Baú de Expedição)
+	 * @param center o Baú de Expedição
+	 * @return onde o baú ficou, ou {@code null} se não houve lugar livre e permitido ao alcance
+	 */
+	public static @Nullable BlockPos placeTemporary(JnpcPlayer jnpc, BlockPos center) {
+		ServerLevel level = jnpc.level();
+		AABB body = jnpc.getBoundingBox();
+		List<BlockPos> candidates = new ArrayList<>();
+		int spread = TEMPORARY_CHEST_SPREAD;
+		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-spread, -1, -spread), center.offset(spread, 1, spread))) {
+			BlockPos below = pos.below();
+			// Nunca em cima do Baú de Expedição: um bloco em cima pode impedir um baú de abrir.
+			if (!pos.equals(center.above()) && level.isInWorldBounds(pos) && level.getWorldBorder().isWithinBounds(pos)
+					&& level.getBlockState(pos).isAir()
+					&& level.getBlockState(below).isFaceSturdy(level, below, Direction.UP) && !body.intersects(new AABB(pos))
+					&& jnpc.isWithinBlockInteractionRange(pos, 0.0)) {
+				candidates.add(pos.immutable());
+			}
+		}
+		candidates.sort(Comparator.comparingDouble(pos -> pos.distSqr(center)));
+		for (BlockPos pos : candidates) {
+			if (!jnpc.mayInteract(level, pos)) {
+				continue; // proteção do spawn ou borda do mundo
+			}
+			// SNAPSHOT: "foto" do bloco antes de mudar, para desfazer se a colocação for recusada.
+			BlockSnapshot snapshot = BlockSnapshot.create(level.dimension(), level, pos);
+			BlockState state = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, jnpc.getDirection().getOpposite());
+			level.setBlock(pos, state, Block.UPDATE_ALL);
+			if (EventHooks.onBlockPlace(jnpc, snapshot, Direction.UP)) {
+				snapshot.restore();
+				IStillHere.LOGGER.info("JNPC of {}: temporary chest refused at {} (a mod cancelled the placement)",
+						jnpc.getPlainTextName(), pos.toShortString());
+				continue;
+			}
+			OverflowChests data = get(level.getServer());
+			GlobalPos globalPos = GlobalPos.of(level.dimension(), pos);
+			data.chests.put(globalPos, new Entry(globalPos, jnpc.getUUID(), false, true));
+			data.setDirty();
+			jnpc.swing(InteractionHand.MAIN_HAND);
+			IStillHere.LOGGER.info("JNPC of {} placed a temporary chest at {}", jnpc.getPlainTextName(), pos.toShortString());
+			return pos;
+		}
+		return null;
 	}
 
 	/**
@@ -182,7 +294,7 @@ public class OverflowChests extends SavedData {
 	 */
 	private static List<BlockPos> findFreePositions(ServerPlayer owner) {
 		ServerLevel level = owner.level();
-		int radius = IStillHereConfig.get().overflowChestRadius;
+		int radius = IStillHereConfig.GATHER_OVERFLOW_CHEST_RADIUS.get();
 		BlockPos center = owner.blockPosition();
 		AABB body = owner.getBoundingBox();
 		List<BlockPos> free = new ArrayList<>();
@@ -202,72 +314,80 @@ public class OverflowChests extends SavedData {
 		return free;
 	}
 
+	/**
+	 * Diz se um bloco é um baú de sobra. Usado na escolha do Baú de Expedição: o baú de sobra some
+	 * quando fica vazio, então não pode ser o Baú de Expedição.
+	 *
+	 * @param level o mundo
+	 * @param pos   a posição
+	 * @return {@code true} se ali há um baú de sobra registrado
+	 */
+	public static boolean isOverflowChest(ServerLevel level, BlockPos pos) {
+		return get(level.getServer()).chests.containsKey(GlobalPos.of(level.dimension(), pos));
+	}
+
 	// ------------------------------------------------------------------------------------------
-	// Regras de uso (eventos da Fabric)
+	// Regras de uso (eventos do NeoForge)
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Evento "jogador usou um bloco" (UseBlockCallback): antes da primeira abertura, só o dono abre.
+	 * Evento "jogador clicou com o botão direito num bloco": antes da primeira abertura, só o dono
+	 * abre. Cancelar o evento impede o clique (o baú não abre).
 	 *
-	 * <p>Devolver PASS deixa o jogo seguir (o baú abre); FAIL cancela o clique.
-	 *
-	 * @param player o jogador que clicou
-	 * @param level  o mundo
-	 * @param hand   a mão usada
-	 * @param hit    onde clicou
-	 * @return PASS para seguir normal, FAIL para impedir
+	 * @param event o evento (jogador, mundo, posição)
 	 */
-	public static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
-		if (!(level instanceof ServerLevel serverLevel)) {
-			return InteractionResult.PASS;
+	public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+		if (!(event.getLevel() instanceof ServerLevel level)) {
+			return;
 		}
-		OverflowChests data = get(serverLevel.getServer());
-		GlobalPos pos = GlobalPos.of(level.dimension(), hit.getBlockPos());
+		OverflowChests data = get(level.getServer());
+		GlobalPos pos = GlobalPos.of(level.dimension(), event.getPos());
 		Entry entry = data.chests.get(pos);
 		if (entry == null || entry.opened()) {
-			return InteractionResult.PASS;
+			return;
 		}
-		if (!player.getUUID().equals(entry.owner())) {
-			player.displayClientMessage(Component.literal("Este baú de sobra é de outro jogador; ele precisa abrir primeiro."), true);
-			return InteractionResult.FAIL;
+		if (event.getEntity() instanceof JnpcPlayer) {
+			// O JNPC (mesmo UUID do dono!) guardando a bolsa num baú temporário: pode abrir, mas isso
+			// não conta como "o dono já abriu".
+			return;
 		}
-		data.chests.put(pos, new Entry(pos, entry.owner(), true));
+		if (!event.getEntity().getUUID().equals(entry.owner())) {
+			event.getEntity().sendOverlayMessage(Component.literal("Este baú de sobra é de outro jogador; ele precisa abrir primeiro."));
+			event.setCanceled(true);
+			event.setCancellationResult(InteractionResult.FAIL);
+			return;
+		}
+		data.chests.put(pos, new Entry(pos, entry.owner(), true, entry.temporary()));
 		data.setDirty();
-		return InteractionResult.PASS;
 	}
 
 	/**
-	 * Evento "jogador vai quebrar um bloco" (PlayerBlockBreakEvents.BEFORE): baú de sobra não se
-	 * quebra; ele some sozinho quando fica vazio.
+	 * Evento "jogador vai quebrar um bloco": baú de sobra não se quebra; ele some sozinho quando
+	 * fica vazio.
 	 *
-	 * @param level       o mundo
-	 * @param player      quem está quebrando
-	 * @param pos         o bloco
-	 * @param state       o estado do bloco
-	 * @param blockEntity a entidade de bloco (o conteúdo do baú), se houver
-	 * @return {@code true} para deixar quebrar, {@code false} para impedir
+	 * @param event o evento (jogador, mundo, posição)
 	 */
-	public static boolean onBreakBlock(Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity) {
-		if (!(level instanceof ServerLevel serverLevel)) {
-			return true;
+	public static void onBreakBlock(BreakBlockEvent event) {
+		if (!(event.getLevel() instanceof ServerLevel level)) {
+			return;
 		}
-		if (!get(serverLevel.getServer()).chests.containsKey(GlobalPos.of(level.dimension(), pos))) {
-			return true;
+		if (get(level.getServer()).chests.containsKey(GlobalPos.of(level.dimension(), event.getPos()))) {
+			event.getPlayer().sendOverlayMessage(Component.literal("Este baú de sobra some sozinho quando ficar vazio."));
+			event.setCanceled(true);
 		}
-		player.displayClientMessage(Component.literal("Este baú de sobra some sozinho quando ficar vazio."), true);
-		return false;
 	}
 
 	/**
-	 * Roda no fim de cada tick do servidor; a cada segundo confere os baús de sobra carregados.
+	 * Fim de cada tick do servidor; a cada segundo confere os baús de sobra carregados.
 	 *
 	 * <p>ORDEM: primeiro tira da lista o que já não é baú; depois some com os vazios e fechados.
-	 * removeBlock apaga o bloco SEM soltar o item do baú (diferente de quebrar).
-	 * Chunk não carregado: o baú fica como está até alguém chegar perto (não forçamos carregar).
+	 * {@code removeBlock} apaga o bloco SEM soltar o item do baú (diferente de quebrar). Chunk não
+	 * carregado: o baú fica como está até alguém chegar perto (não forçamos carregar).
 	 *
-	 * @param server o servidor
+	 * @param event o evento (dá o servidor)
 	 */
-	public static void tick(MinecraftServer server) {
+	public static void onServerTick(ServerTickEvent.Post event) {
+		MinecraftServer server = event.getServer();
 		if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0) {
 			return;
 		}

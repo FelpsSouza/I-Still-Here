@@ -1,30 +1,31 @@
 /*
- * ARQUIVO: TargetAliases.java
- * PAPEL NO MOD: lê o "arquivo de apelidos" das tarefas minerar e coletar. Ele liga uma palavra
- * que o jogador escreve no livro ("carvão", "madeira", "oak") a uma TAG de blocos
- * ("#c:ores/coal", "#minecraft:logs").
+ * TargetAliases.java: lê o "arquivo de apelidos" das tarefas minerar e coletar. Ele liga uma palavra
+ * que o jogador escreve no livro ("carvão", "madeira", "oak") a uma TAG de blocos ("#c:ores/coal",
+ * "#minecraft:logs").
  *
- * TAG: uma lista de blocos com nome próprio, definida em arquivos de dados. Ex.: a tag
- * "c:ores/coal" reúne o minério de carvão e o minério de carvão de ardósia, e mods que acrescentam
- * outro minério de carvão entram nela sozinhos. Por isso o mod nunca cita um bloco pelo nome.
+ * TAG: uma lista de blocos com nome próprio, definida em arquivos de dados. Ex.: a tag "c:ores/coal"
+ * reúne o minério de carvão e o de ardósia, e mods que acrescentam outro minério de carvão entram
+ * nela sozinhos (o prefixo "c:" é a convenção comum entre loaders para tags compartilhadas). Por
+ * isso o mod nunca cita um bloco pelo nome.
  *
  * ONDE FICA O ARQUIVO: dentro de um datapack (ou do próprio mod), em
  *   data/<qualquer_namespace>/jnpc_targets/<qualquer_nome>.json
  * O do mod é data/i_still_here/jnpc_targets/default.json. O host do servidor acrescenta ou troca
- * apelidos com um datapack próprio, sem mexer no mod: um apelido repetido vale o do arquivo que
- * vem depois na ordem alfabética do nome completo (namespace:nome).
+ * apelidos com um datapack próprio, sem mexer no mod: um apelido repetido vale o do arquivo que vem
+ * depois na ordem alfabética do nome completo (namespace:nome).
  *
  * FORMATO:
  *   { "aliases": { "carvão": "#c:ores/coal", "madeira": "#minecraft:logs" } }
- * O "#" na frente da tag é opcional. Apelidos comparam sem acento, sem diferença entre
- * maiúsculas e minúsculas, e "_" ou "-" contam como espaço ("carvalho escuro" = "carvalho_escuro").
+ * O "#" na frente da tag é opcional. Apelidos comparam sem acento, sem diferença entre maiúsculas e
+ * minúsculas, e "_" ou "-" contam como espaço ("carvalho escuro" = "carvalho_escuro").
  *
  * RECARGA (reload listener): o jogo lê os arquivos de dados ao abrir o mundo e de novo no comando
- * /reload. A Fabric API deixa um mod se inscrever nessa leitura (ResourceLoader.registerReloader);
- * a classe-base SimpleJsonResourceReloadListener do jogo já lê todos os JSON da pasta e os
- * converte com o Codec. Nós só juntamos o resultado num mapa (apply).
+ * /reload. O NeoForge avisa os mods com o evento AddServerReloadListenersEvent, onde cada mod
+ * inscreve o seu "leitor" (onAddReloadListeners, abaixo). A classe-base
+ * SimpleJsonResourceReloadListener do jogo já lê todos os JSON da pasta e os converte com o Codec;
+ * nós só juntamos o resultado num mapa (apply).
  *
- * CONEXÕES: registrado em IStillHere; consultado por TaskParser ao ler o livro.
+ * CONEXÕES: inscrito em IStillHere; consultado pelo TaskParser ao ler o livro.
  */
 package dev.istillhere.task;
 
@@ -44,6 +45,7 @@ import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -51,7 +53,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TargetAliases extends SimpleJsonResourceReloadListener<TargetAliases.AliasFile> {
 
-	/** Identificador desta leitura na Fabric API (aparece no log se algo der errado). */
+	/** Nome deste leitor no NeoForge (aparece no log se algo der errado). */
 	public static final Identifier ID = Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_targets");
 
 	/** Pasta dos arquivos dentro de data/&lt;namespace&gt;/. Mudar aqui muda onde o host põe os apelidos. */
@@ -76,9 +78,19 @@ public final class TargetAliases extends SimpleJsonResourceReloadListener<Target
 		).apply(instance, AliasFile::new));
 	}
 
-	/** Cria o leitor, dizendo à classe-base o Codec e a pasta. Chamado uma vez, em IStillHere. */
-	public TargetAliases() {
+	/** Cria o leitor, dizendo à classe-base o Codec e a pasta. Chamado a cada recarga. */
+	private TargetAliases() {
 		super(AliasFile.CODEC, FileToIdConverter.json(FOLDER));
+	}
+
+	/**
+	 * Evento do NeoForge "inscreva os seus leitores de dados": chamado ao abrir o mundo e a cada
+	 * /reload, antes de ler os arquivos.
+	 *
+	 * @param event o evento
+	 */
+	public static void onAddReloadListeners(AddServerReloadListenersEvent event) {
+		event.addListener(ID, new TargetAliases());
 	}
 
 	/**
@@ -122,8 +134,8 @@ public final class TargetAliases extends SimpleJsonResourceReloadListener<Target
 	/**
 	 * Converte "#c:ores/coal" ou "c:ores/coal" numa tag de blocos.
 	 *
-	 * <p>Só confere o FORMATO do nome. Se a tag existe de fato no servidor é conferido por quem
-	 * usa (TaskParser), porque as tags podem ser lidas depois dos apelidos.
+	 * <p>Só confere o FORMATO do nome. Se a tag existe de fato no servidor é conferido por quem usa
+	 * (TaskParser), porque as tags podem ser lidas depois dos apelidos.
 	 *
 	 * @param text o nome da tag, com ou sem "#"
 	 * @return a tag, ou {@code null} se o nome é inválido (ex.: letras maiúsculas, espaços)
@@ -135,9 +147,8 @@ public final class TargetAliases extends SimpleJsonResourceReloadListener<Target
 	}
 
 	/**
-	 * Deixa o apelido num formato único para comparar: minúsculas, sem acento, "_" e "-" viram
-	 * espaço e espaços repetidos viram um só. Ex.: "Carvão" → "carvao"; "Carvalho_Escuro" →
-	 * "carvalho escuro".
+	 * Deixa o apelido num formato único para comparar: minúsculas, sem acento, "_" e "-" viram espaço
+	 * e espaços repetidos viram um só. Ex.: "Carvão" → "carvao"; "Carvalho_Escuro" → "carvalho escuro".
 	 *
 	 * @param text o texto original
 	 * @return o texto normalizado

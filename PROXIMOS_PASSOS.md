@@ -1,12 +1,457 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas na Minecraft 1.21.11 (tag `v0.3.0-mc1.21.11`). **Próximo passo: port para a Minecraft 26.1.2, antes da Fase 4** (ver a seção logo abaixo). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A **Fase 4** (design novo, branch `neoforge-fase4`) foi **concluída em 2026-12-06**; decisões, plano, etapas e pendências na seção abaixo. **Próxima: Fase 5** (equilíbrio). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
-## Estado atual
+## Fase 4 em NeoForge: concluída (2026-12-06, branch `neoforge-fase4`)
 
-**Fase 1 (MVP) concluída e testada.** Commits no git; `./gradlew build` passa.
+### Fechamento (etapa 9)
+
+- **Revisão dos comentários:** todos os arquivos da fase com cabeçalho, Javadoc em toda classe e método (17 métodos `@Override` sem Javadoc, alguns de fases anteriores, foram documentados) e nenhum `TODO(fase4)` sobrando.
+- **`GUIA_DO_CODIGO.md`** atualizado: arquivos novos, fluxo "longe dos jogadores", viagem, morte, onde mudar (`far`, `risk`, tags novas), comandos de teste e roteiro da Fase 4, glossário.
+- **Teste final** com servidor + clientes Alice e Bob: logout com o Bob perto → JNPC patrulhando; Bob longe → "só dados" com o perigo anotado; `debug farclock` 30 min; **reinício do servidor com o JNPC longe** → continuou "só dados"; a Alice entrando → tempo longe aplicado nela (fome 20 → 18), inventário intacto, ficha apagada; logout e login de novo com o Bob perto → JNPC criado, "logged in from another location", estado de volta (mesmos 20 pães).
+
+### Pendências para a Fase 5 (ou depois)
+
+- **Decisões do Claude a confirmar com o usuário** no começo da próxima conversa: as listas "confirmar com o usuário" das etapas 4, 5, 6a, 6b, 6c, 7c e 8 (abaixo). As que o usuário mudar viram ajustes; as aceitas vão para o `DESIGN.md`.
+- **Drops das lutas longe enchendo a bolsa** não ligam o modo bolsa cheia (o que não cabe se perde): `TODO(fase5)` em `FarCombat.apply`.
+- Anti-farm da Fase 5 (desgaste 15% maior, -15% a cada 3 h): os freios da Fase 4 (`far.work_time_multiplier`, `far.hunt_interval_multiplier`) são só da simulação longe.
+- **Não testados** (listados em cada etapa): mod de claim e de lápide de verdade, Nether na busca do chão seguro, besta e Infinidade, baú cheio, trancado ou em outra dimensão longe, árvore 2x2 longe.
+- Atualizações futuras pedidas nesta fase (Warden, tarefa "expedição"): ver a subseção abaixo; vão para "Atualizações futuras" do `DESIGN.md`.
+
+Fase de design novo (não existe na versão Fabric). Perguntas respondidas pelo usuário em 2026-12-06; **levar ao `DESIGN.md` no fechamento da fase** (perguntando antes de commitar).
+
+### Decisões do usuário (2026-12-06)
+
+1. **Fronteira perto/longe:** sem jogador real na distância de simulação do servidor, o JNPC sai do mundo sem efeito visível (como na viagem para casa) e vira dados na ficha; quando um jogador chega perto, reaparece onde estaria, com o resultado calculado. Com isso ele deixa de manter chunks carregados.
+2. **O que roda longe:** patrulha, colheita, caça, invasores e minerar/coletar, calculados pelo tempo que passou. O "seguir" nunca roda longe (o alvo é um jogador, sempre perto).
+3. **Minerar/coletar longe (opção B):** ao reaparecer, o mod quebra **de verdade**, pelo caminho normal do jogador falso (claims valem), os blocos-alvo da área que ele teria alcançado, até a quantidade calculada. Nada sai do nada.
+4. **Colheita longe:** igual: ao reaparecer, colhe e replanta de verdade o que estiver maduro, com teto. O crescimento das plantas fica com o próprio jogo.
+5. **Mobs prováveis:** listas de spawn do bioma do próprio jogo (e as listas das estruturas quando o JNPC está dentro de uma), ajustadas por luz, hora e profundidade; funciona com mobs de outros mods. Uma tag de datapack (ex.: `i_still_here:jnpc_risk_ignored`, padrão: wither, ender dragon, warden, guardião ancião) tira da conta os mobs que o host achar exagerados.
+6. **Falha da expedição = só a morte do JNPC** (sem "sorteio ruim" sem morte).
+7. **Itens na morte (resolve a contradição do `DESIGN.md`):** perde só a parte da bolsa da punição (60% a 80%; 30% a 80% com keepInventory; 100% com mod de lápide, e a parte perdida vai para a lápide). O inventário original fica com o dono, só com o desgaste do item 8.
+**Revisão do usuário em 2026-12-06 (substitui os itens 7 e 8 abaixo; detalhar na etapa 5):** morte do JNPC = perde 60% a 80% da bolsa. Com keepInventory ligado ou mod de lápide, os itens não se perdem, mas o dano na durabilidade dos itens fica entre 75% e 90% e o ganho de XP fica 50% menor (se já estiver reduzido, reduz mais 50%). O dono **não vê tela de morte**: entra normalmente, como num logout e login comuns, só com uma mensagem de que o JNPC morreu na exploração (no futuro, um registro no Diário de Expedição).
+**Detalhes respondidos pelo usuário em 2026-12-06:** (1) "dano de 75% a 90%" = cada item perde de 75% a 90% da durabilidade que **ainda resta**, sem quebrar; (2) com keepInventory ou lápide, o desgaste vale para **todo o inventário** (todo item com durabilidade); (3) "XP 50% menor" = o **XP da bolsa da sessão** chega ao dono pela metade, o XP que o dono já tinha fica intacto; (4) **sem** keepInventory e sem lápide: perde 60% a 80% da bolsa **e** os itens equipados também levam o desgaste de durabilidade (Claude: mesmo desgaste de 75% a 90% do que resta; confirmar na etapa 5).
+8. **Efeito no dono:** perde 50% do XP e os itens equipados perdem 25% da durabilidade máxima, sem quebrar (configurável). No login ele é eliminado sem soltar nada de novo, com a tela "Morto durante a expedição por ...".
+9. **Morte ao vivo:** o golpe letal deixa de ser anulado (fim da viagem para casa por golpe letal): vira morte de verdade, com as mesmas regras dos itens 7 e 8.
+10. **Baú de Expedição longe ou em outra dimensão:** no modo longe, o depósito leva o tempo da caminhada e acontece no chunk do baú carregado só naquele instante; permissão checada pelo clique normal do jogador falso; sem portal conhecido, a bolsa fica para o login (baú de sobra).
+11. **Viagem para casa:** gasta fome (custo de andar); risco só se a viagem passar de alguns minutos.
+12. **Arma de longe:** ao vivo, arco ou besta com munição com o alvo a mais de 5 blocos, espada perto; a conta do modo longe (DPS) usa a melhor das duas.
+
+Propostas do Claude **aceitas pelo usuário em 2026-12-06** (levar ao `DESIGN.md` no fechamento): duas áreas novas de config, **`far`** (simulação longe: fronteira perto/longe, teto de blocos, viagem) e **`risk`** (risco, morte e punição), ajustáveis por `/istillhere far ...` e `/istillhere risk ...`; **teto de 4 blocos aplicados por tick** ao reaparecer (configurável em `far`), com o resto entrando nos ticks seguintes.
+
+### Plano proposto (um commit por etapa; esperar a confirmação do usuário antes da etapa 1)
+
+Antes de cada etapa, conferir nos fontes da 26.1.2 as classes usadas (listas de spawn do bioma e das estruturas, luz, carregar chunk por um instante, morte do jogador falso).
+
+1. **Fronteira perto/longe:** virar dados, reaparecer onde estaria, fim dos chunks carregados pelo JNPC.
+2. **Relógio da simulação:** tempo passado, fome gasta e comida comida na ordem certa, fim por fome ou por bolsa cheia (o mesmo fim de hoje, calculado).
+3. **Perigo da área:** mobs prováveis (bioma, estrutura, luz, hora, profundidade, menos a tag de exclusão); comando `debug risk <jogador>`.
+4. **Combate esperado:** armadura (dureza, encantamentos) contra o DPS da melhor arma; dano recebido, encontros por hora, durabilidade gasta, drops na bolsa, sorteio em volta da média.
+5. **Morte e punição:** itens 6 a 9 acima, com lápide e keepInventory; sem cobrança dupla.
+6. **Resultados longe aplicados no mundo:** minerar/coletar e colheita de verdade ao reaparecer; caça e invasores por valor esperado com as regras dos animais protegidos.
+7. **Baú longe e viagem:** itens 10 e 11. Mais a decisão do usuário de 2026-12-06: **JNPC encontrável no meio da viagem** (mesma dimensão): a posição dele nos dados avança a cada segundo numa linha reta da partida até a base, pela velocidade da viagem; um jogador real chegando perto desse ponto faz o JNPC reaparecer ali (no chão seguro mais próximo) e terminar o caminho a pé, visível. Entre dimensões continua aparecendo só na base.
+8. **Arma de longe ao vivo:** item 12.
+9. **Fechamento:** `DESIGN.md` (perguntar antes de commitar), `CLAUDE.md`, `GUIA_DO_CODIGO.md`, este arquivo, revisão dos comentários, testes com servidor e clientes.
+
+### Atualizações futuras pedidas durante a Fase 4 (levar à seção "Atualizações futuras" do `DESIGN.md` no fechamento)
+
+- **Comportamento específico com o Warden (pedido do usuário em 2026-12-06):** hoje o Warden está na tag `jnpc_risk_ignored` e não conta no perigo. Atualização futura: um comportamento próprio do JNPC perto do Warden (ex.: silêncio, fuga, evitar a Cidade Ancestral).
+- **Tarefa "expedição" (pedido do usuário em 2026-12-06):** mandar o JNPC explorar lugares longe da base atrás de recursos mais raros, com risco maior. Hoje todas as tarefas acontecem em volta da base (patrulha até `patrol.max_radius`, minerar/coletar até `gather.max_radius`; mais longe que `patrol.home_walk_distance` ele viaja de volta). Ela aproveitaria a simulação longe e o risco da Fase 4. A definir: como o jogador escolhe o destino (direção, distância, coordenada, estrutura), o que conta como "raro", o tempo de ida e volta e a punição.
+
+### Etapa 1 concluída (fronteira perto/longe)
+
+**Achado nos fontes da 26.1.2:** todo jogador no mundo (o JNPC também) ganha do jogo, em `DistanceManager.addPlayer`, um ticket de carregamento com a distância de visão **do servidor** e um ticket de simulação (`PLAYER_SIMULATION`) com a distância de simulação do servidor, e conta para o spawn natural. O `JNPC_VIEW_DISTANCE = 2` da ficha só limita os chunks *enviados* a um cliente (comentário corrigido). Por isso o único jeito de o JNPC não carregar chunks é sair do mundo.
+
+**O que foi feito:** `FarSimulation` (pacote `jnpc`, chamada pelo `JnpcManager.onServerTick` a cada 1 s). "Perto" = jogador real (não JNPC, não espectador), na mesma dimensão, a até `PlayerList.getSimulationDistance()` chunks em distância de tabuleiro (a mesma conta do `ChunkTracker`: o ticket se espalha para os 8 vizinhos). Sem ninguém perto por `far.vanish_delay` segundos (padrão 5), a ficha vira "longe" (`far_pos` + `far_since`, relógio do mundo do Overworld, que para com o servidor desligado) e o JNPC sai pelo caminho normal (torre desfeita, `.dat` gravado, montaria junto, tickets apagados). Com um jogador real perto, nasce lendo o `.dat`, no lugar onde saiu. Viagem para casa: a ficha guarda a base em `far_pos`; na chegada sem ninguém perto, vira "longe" na base sem nascer. Início do servidor: fichas que estavam no mundo viram "longe" direto, na posição do `.dat` (só nasce quem tem torre de crash para desfazer). Dono entra com o JNPC longe: a ficha é apagada e ele aparece onde o JNPC saiu. `/istillhere list` mostra "longe, só dados, em x y z há N min". Área nova `far` na config e no comando. **Nesta etapa o tempo fica congelado longe** (`TODO(fase4)` na `FarSimulation.comeBack`).
+
+Testado com servidor + clientes Bob e Alice: início do servidor com o JNPC da Alice salvo → "restored as data", sem nascer; Bob entra perto → o JNPC volta; Bob vai a 600 blocos → sai do mundo em ~4 s e `execute if loaded` no chunk dele deu "Test failed" (descarregado); Bob volta → JNPC no mesmo lugar, inventário (3 leituras iguais), XP e posição idênticos; Alice entra com o JNPC longe → aparece no lugar dele, mesmo inventário, ficha apagada; Alice sai com o Bob longe → JNPC criado e logo vira dados; golpe letal com o Bob saindo → viagem para casa e chegada como dados ("arrived home with no real player nearby"), Bob volta → JNPC na base; golpe letal com o Bob perto → nasce na base normalmente; reinício com o JNPC longe → continua longe.
+**Não testado:** torre de crash no início do servidor (o caminho é o mesmo de antes); espectador perto (não conta).
+Decisões tomadas pelo Claude nesta etapa (**confirmadas pelo usuário em 2026-12-06**): espectador não conta como "perto"; a contagem dos 5 s fica só na memória (um reinício a zera); o que só existe na memória do cérebro (lista de recusados do minerar, depósito em andamento) se perde na saída, como num reinício; o JNPC que **está no mundo** continua carregando chunks com a distância de visão do servidor (mudar exigiria mixin, e isso só acontece com um jogador real perto); o comando `debug far` previsto no plano não foi feito (os testes usam `/tp` do Bob e o `far.vanish_delay`).
+
+### Etapa 2 concluída (relógio da simulação)
+
+**O que foi feito:** `FarClock` (pacote `jnpc`) calcula de uma vez, "por eventos" (pula de um ponto de fome, uma cura ou um fim de relógio ao próximo; horas custam algumas centenas de passos), o que o tempo longe fez com a fome, com as mesmas regras de quando o JNPC está no mundo: custo da linha atual do livro (minerar/coletar = `work_cost`, patrulhar = `walk_cost`, caçar = `hunt_wait_cost`, seguir = linha pulada), cansaço → saturação → fome com o piso do "sem comida", come da comida mais fraca para a mais forte (ferido e abaixo de 18 come antes), vida volta como na `FoodData.tick` da 26.1.2 (lenta com fome ≥ 18, rápida com 20 e saturação; regra `naturalRegeneration` e Pacífico respeitados), relógios do "sem comida" e da bolsa cheia com o mesmo fim de hoje. Access transformer novo: `FoodData.exhaustionLevel` e `tickTimer`.
+Onde é aplicado: (1) ao reaparecer, dentro do `JnpcManager.spawn`, antes do cérebro (que recebe os relógios calculados; sessão vencida → o JNPC sai pelo caminho normal no primeiro segundo); (2) no login do dono (`FarSimulation.onPlayerLoggedIn`, prioridade ALTA, antes da entrega da bolsa); (3) na hora do fim previsto: ao sair do mundo o `FarClock` prevê o fim (ficha: `far_ends_at`, horizonte de 30 dias) e nessa hora o JNPC volta por um instante, mesmo sem ninguém perto, só para sair. A comida comida sai da pilha; o recipiente (tigela) fica no mesmo espaço ou vai para o inventário/chão.
+**Anti-duplicação:** attachment `far_clock_applied` no `.dat` do jogador guarda qual sessão (o `far_since`) já foi aplicada, gravado junto com o inventário; a mesma sessão nunca é aplicada duas vezes.
+**Mudança na etapa 1:** num desligamento normal, os JNPCs no mundo viram "só dados" ali mesmo (`saveLiveJnpcsAsFar`, com o fim previsto); no início do servidor uma ficha ainda "no mundo" quer dizer crash, e o JNPC nasce (desfaz torre de crash) e sai sozinho depois. Viagem para casa: o fim é previsto a partir da chegada (a viagem em si só gasta fome na etapa 7). Comando novo `/istillhere debug farclock <jogador> <minutos>` (adianta o relógio de um JNPC longe); `/istillhere list` mostra o fim previsto.
+
+Testado com servidor + clientes Bob e Alice (patrulha 8, biscoito/pão/bife/ensopado, JNPC ferido com 14 de vida): 30 min longe → comeu os 2 biscoitos e 1 pão (o mais fraco primeiro) e voltou com vida 20 (conta de fome conferida: 12 pontos gastos = 7,5 da patrulha + 4,5 da cura); Alice entrou com o JNPC 120 min longe → comeu 2 pães, fome 17 (30 pontos conferidos), o ensopado ficou porque ainda não cabia inteiro; 2000 min longe e o Bob chegando → comeu ensopado e bifes, "sem comida" vencido, o JNPC voltou, falou a frase da fome e saiu; no login, tigela no espaço do ensopado e fome 6; desligamento com o JNPC no mundo → "saved as data for server shutdown" → reinício: longe com fim previsto em 181 min; `farclock 1000` sem ninguém perto → "reached the predicted end", voltou, falou e saiu. Correção achada no teste: num mundo novo o `farclock` deixava o fim previsto negativo (agora mínimo 1).
+**Não testado:** fim por bolsa cheia longe (mesmo caminho do fim por fome, com o relógio da bolsa); crash entre a gravação do `.dat` e a da ficha (a proteção está no código).
+Decisões tomadas pelo Claude nesta etapa (**confirmadas pelo usuário em 2026-12-06**): efeitos de comer não acontecem longe (veneno do baiacu, teleporte da fruta do coro); longe, a linha "seguir" é pulada e a "caçar" gasta como a espera da caça; JNPC sem tarefa (parado) não gasta fome nem se cura longe, como ao vivo; o fim previsto olha no máximo 30 dias à frente; a fala de fim longe vai para o chat de todos os jogadores online, como hoje.
+
+### Etapa 3 concluída (perigo da área)
+
+**O que foi feito:** `DangerScanner` (pacote `jnpc`) olha 32 lugares da área da tarefa quando o JNPC vira "só dados" (`goFar`, desligamento do servidor e começo da viagem para casa) e grava na ficha um `DangerProfile` (campo `danger`): para cada monstro, a chance por tentativa de criação de dia e de noite e o tamanho médio do grupo. Mesma conta do `NaturalSpawner` (lista da fortaleza ou do bioma + evento `PotentialSpawns` do NeoForge, `canSummon`, `isSpawnPositionOk`, colisão, regras do monstro) com a luz calculada pela fórmula de `Monster.isDarkEnoughToSpawn` para céu de meio-dia e de meia-noite. Comando novo `/istillhere debug risk <jogador>` (no mundo: calcula agora; longe: mostra o da ficha).
+
+Testado com servidor + clientes Alice e Bob: planície (patrulha 8) dia 0% / noite ~25%, igual com a hora atual de dia ou de noite; área toda iluminada 0%; mineração com sala escura fechada dia 15,5% / noite 35%; Pacífico 0%; pântano com bogged e slime; fortaleza do Nether com blaze e esqueleto wither (dia = noite); perfil gravado no desligamento e lido depois do reinício; JNPC voltou com Bob perto e, com Bob longe, saiu com o perigo no log e na ficha.
+**Não testado:** a viagem para casa (usa a mesma conta; com a base descarregada o perfil sai "desconhecido").
+
+Decisões tomadas pelo Claude nesta etapa (**confirmadas pelo usuário em 2026-12-06**, com um ajuste):
+- Patrulha e caça olham lugares perto da superfície (até 16 blocos acima/abaixo da base); minerar/coletar olha o cubo inteiro; sem tarefa (ou só seguir), um cubo de raio 32 em volta do JNPC. **Ajuste do usuário:** os valores sugeridos (8 e 16) foram dobrados para analisar o comportamento.
+- Tag nova `i_still_here:jnpc_risk_own_rules` (slime, blaze, ghast, cubo de magma, piglin, piglin zumbi, hoglin): monstros conferidos com as próprias regras de criação, sem a fórmula de luz (para eles a hora atual entra na conta). Os outros usam as regras de spawner de desafio (ignoram luz) + a fórmula de luz.
+- Monstros da tag `jnpc_risk_ignored` (wither, dragão, warden, guardião ancião) ocupam espaço no sorteio da lista, mas não contam como perigo.
+- Só chunks carregados contam; sem nenhum lugar carregado o perigo fica "desconhecido". Tempestade não entra. **Decisão do usuário para a etapa 4:** perigo desconhecido = "exploração em terras desconhecidas": perigo maior e recompensas maiores, com valores sorteados pela dificuldade do mundo, a nivelar com o uso.
+- Ao voltar ao mundo, o perfil é apagado da ficha (a próxima saída calcula outro).
+
+### Etapa 4 concluída (combate esperado)
+
+**O que foi feito:** `FarCombat` (pacote `jnpc`) faz as lutas "esperadas" enquanto o JNPC está longe. No começo do cálculo, um plano por monstro do perigo da área: golpes para derrotá-lo (dano da melhor arma pelos atributos do item, encantamentos de dano e armadura do monstro), dano tomado (dano de ataque do monstro, dificuldade, armadura, dureza e encantamentos de proteção do JNPC, um golpe por segundo de luta), cansaço (0,1 por golpe dado e levado), desgaste e XP. Tudo pelas regras do jogo, com uma cópia do monstro criada só para ler os atributos (mobs de outros mods funcionam). O `FarClock` ganhou o acontecimento "luta": a hora da próxima luta é sorteada (taxa média, diferente de dia e de noite pelo relógio do dia; com `advance_time` desligado a hora fica parada), o monstro é sorteado pela chance dele e o dano varia em volta da média. Sorteio com semente da sessão: a previsão do fim e o cálculo de verdade sorteiam as mesmas lutas. Vida no fim → fim `DEATH` (até a etapa 5 o JNPC volta com 1 de vida; `TODO(fase4)`). Ao aplicar: desgaste da arma (nunca abaixo de `gather.min_tool_durability`) e da armadura (pode quebrar, como ao vivo), drops pela loot table real de cada monstro derrotado e XP na bolsa. **Terras desconhecidas** (decisão do usuário): perigo desconhecido → monstros da tag nova `i_still_here:jnpc_unknown_lands_mobs` (zumbi, esqueleto, aranha, creeper), perigo à noite sorteado entre `risk.unknown_danger_min` e `max` (Fácil x0,6, Difícil x1,3, de dia 40%), drops e XP x`risk.unknown_reward_multiplier`. Área de config nova `risk`: `encounters_per_hour` (40), `damage_variation` (0,25), `unknown_danger_min` (0,30), `unknown_danger_max` (0,50), `unknown_reward_multiplier` (2). Comando novo `/istillhere debug combat <jogador> <minutos> [unknown]` (simula sem mudar nada). `CombatEquipment.bestMeleeSlot` passou a aceitar qualquer jogador (o dono, no login).
+
+Testado com servidor + clientes Alice e Bob (patrulha 8 na planície, mundo de teste com `advance_time` desligado, então "noite" é noite sem fim): ao meio-dia nenhuma luta; à meia-noite, sem arma nem armadura, morte em 49 min (zumbi); armadura de ferro e espada de ferro, 9 lutas em 60 min e morte em 124 min; espada de diamante Afiação V e peitoral Proteção IV, 101 lutas em 10 h sem morrer; Difícil, morte em 8 h; Fácil, 135 de dano em 10 h contra 165 no Normal. Sessão longe de verdade (30 min adiantados): 6 lutas, na bolsa 4 linhas, 2 carnes podres, 1 osso, 2 pólvoras e 30 de XP, peitoral com desgaste 12. Terras desconhecidas em 2 h: 45 lutas e 450 de XP (contra 20 lutas e 100 de XP na área conhecida).
+**Não testado:** o caminho natural até o perigo desconhecido (a base do mundo de teste fica no spawn, sempre carregado; testado pelo `debug combat ... unknown`).
+**Observação do teste:** a base da Alice no mundo de teste virou um `spawnpoint` em 23 120 23 (antes era o spawn do mundo), por causa de um teste.
+
+Decisões tomadas pelo Claude nesta etapa (**confirmar com o usuário**; valores para nivelar com o uso):
+- Uma luta = um monstro; o JNPC sempre vence se a vida não acabar. Lutas por hora = `encounters_per_hour` x soma das chances do perigo (planície à noite: ~11 por hora).
+- Fora da conta por enquanto: golpe crítico, escudo, poções, explosão do creeper (usa o dano de ataque comum), flechas (arma de longe na etapa 8) e o tamanho do grupo.
+- Noite = relógio do dia entre 13000 e 23000. JNPC sem tarefa (parado, "dormindo") não luta longe.
+- Drops que não cabem na bolsa se perdem (como itens no chão longe); a bolsa cheia por drops ainda não liga o "modo bolsa cheia" (`TODO(fase4)`).
+- A morte (fim `DEATH`) por enquanto só traz o JNPC de volta com 1 de vida; a morte de verdade é a etapa 5.
+
+### Etapa 5 concluída (morte e punição)
+
+**O que foi feito:** `JnpcDeath` (pacote `jnpc`). O golpe letal continua anulado (`CombatEvents`), mas agora vira a **morte do JNPC**: `JnpcBrain.onLethalHit(killer)` → `JnpcManager.requestDeath` → no fim do tick `processDeaths` aplica a punição, "renasce" o JNPC (vida, fome e saturação cheias, sem efeitos, fogo ou queda; o Mau Presságio também sai), marca a base como posição no `.dat` (`JnpcPlayer.markDead`, como a viagem) e tira o JNPC do servidor; a ficha é apagada. O JNPC não morre "pelo jogo" (não solta itens, não cria lápide, o dono não vê tela de morte). Punição: sem keepInventory e sem lápide, perde de 60% a 80% da bolsa (cada pilha e o XP; arredondamento sorteado) e os itens equipados (armadura e mãos) perdem de 75% a 90% da durabilidade restante; com keepInventory ou mod de lápide (lista `risk.grave_mods`), nada se perde, todo item com durabilidade do inventário perde de 75% a 90% da durabilidade restante e o XP da bolsa cai pela metade. O desgaste nunca quebra (sobra 1). Aviso ao dono pelo `OwnerNotices` ("Seu JNPC morreu na exploração (morto por ...)" com o que perdeu). Morte longe: o fim `DEATH` da etapa 4 passa pelo mesmo `requestDeath` quando o JNPC reaparece; se o dono entra com o JNPC morto longe, a `FarSimulation` pune o dono, "renasce" e o leva para a base. Config nova em `risk`: `death_bag_loss_min/max` (0,6/0,8), `death_wear_min/max` (0,75/0,9), `death_keep_xp_factor` (0,5), `grave_mods`.
+
+Testado com servidor + clientes Alice e Bob: morte ao vivo sem keepInventory (`damage Alice 1000`): bolsa 1728 → 523 itens, XP 50 → 15, 4 itens equipados desgastados (peitoral de ferro com 200 restantes ficou com 32), picareta guardada intacta; no login a Alice apareceu na base (23 120 23) com 20 de vida e o aviso no chat. Com keepInventory: bolsa inteira, XP 50 → 25, 6 itens desgastados. Morte longe (JNPC desarmado, meia-noite sem fim, relógio adiantado 230 min): 32 lutas, morto por zumbi, drops entraram e depois a bolsa perdeu 71%, JNPC saiu; de novo com creeper, e no login a Alice apareceu na base com o aviso.
+**Não testado:** o dono entrando com o JNPC morto longe (a volta no fim previsto sempre acontece antes: só ocorre se o dono entrar no mesmo segundo); mod de lápide de verdade.
+
+Decisões tomadas pelo Claude nesta etapa (**confirmar com o usuário**):
+- Sem keepInventory, os itens equipados levam o mesmo desgaste (75% a 90% do restante); "equipados" = armadura e as duas mãos (uma arma guardada no inventário não conta).
+- A perda da bolsa vale também para o XP da bolsa (mesma fração).
+- O JNPC que morre "renasce" com vida, fome e saturação cheias e sem efeitos (como um renascimento comum).
+- Lista padrão de mods de lápide: `gravestone`, `tombstone`, `yigd` (IDs a conferir nos mods do ATM).
+- O "morto por" usa o nome da entidade em inglês (idioma do servidor) ou o tipo do dano (ex.: `generic`, `fall`); traduzir fica para a Fase 7 (Diário de Expedição).
+- Se o dono entra no mesmo tick em que o JNPC morreu ao vivo, a morte não é aplicada (o JNPC já saiu).
+
+### Etapa 6: decisões do usuário (2026-12-06; substituem os itens 3 e 4 das decisões e o plano da etapa 6)
+
+- **Minerar/coletar longe = valor esperado, sempre** (substitui a opção B do item 3): longe nenhum bloco é quebrado no mundo. Ao sair do mundo, o mod anota os blocos-alvo da área (tag da tarefa, mesmas regras de segurança e de árvore natural, à mostra ou ligados a um bloco à mostra); longe, cada bloco "minerado" sai dessa lista e vira drops pela loot table real do bloco, com a ferramenta do inventário (Fortuna e Toque Suave valem), XP na bolsa e desgaste da ferramenta. Os blocos reais continuam no mundo.
+- **Freio anti-farm:** longe, o tempo por bloco é 3x o normal (tempo de quebra com a ferramenta + caminhada), configurável em `far`.
+- **Caça longe = valor esperado** (lista de animais caçáveis anotada ao sair, pelas regras do `HuntRules`; nenhum animal real morre), com o intervalo entre animais 3x o `patrol.hunt_interval` (configurável em `far`).
+- **Invasores:** já são as lutas esperadas da etapa 4.
+- **Árvores da patrulha (decisão D):** na volta ao mundo, o JNPC corta e replanta as árvores naturais da área de verdade, sem simular a caminhada nem a torre, em ritmo acelerado (teto de blocos por tick, `far`) para não pesar no chunk que acabou de carregar. Colheita das plantações: também de verdade na volta (o crescimento fica com o jogo).
+- **Sobra (B):** o tempo longe conta só para a linha atual do livro; se a lista da área acaba antes, a sobra se perde e a próxima linha começa ao vivo.
+
+**Etapa 6a concluída (minerar/coletar longe por valor esperado).** `WorkScanner` (pacote `jnpc`) anota na ficha (campo novo `work`, `WorkProfile`) os blocos-alvo da área quando o JNPC sai do mundo (as mesmas três saídas do perigo): cubo da tarefa em volta da base, só chunks carregados, seções sem o alvo puladas; regras do `GatherBehavior` (agora em `passesTargetRules`, compartilhada) e árvore natural; contam os blocos à mostra e os ligados a eles pelo mesmo tipo de bloco (o "veio começado"); teto de 4096. O `FarClock` passou a contar `taskTicks` (tempo fazendo a linha, sem "sem comida" e sem modo bolsa cheia) e o `FarWork` gasta esse tempo: cada bloco custa (tempo de quebra com a ferramenta, pela conta do jogo com a Eficiência + `far.walk_seconds_per_block`) x `far.work_time_multiplier`; o tipo de bloco é sorteado pelo tamanho da pilha; drops pela loot table real com a ferramenta (`BlockBreaker.toolFor`, mesma escolha do mundo), XP pelo mesmo cálculo do evento de drops do NeoForge, 1 de desgaste por bloco. Para quando acaba o tempo, a lista, a ferramenta ou a bolsa. Config nova em `far`: `work_time_multiplier` (3) e `walk_seconds_per_block` (3).
+
+Testado com servidor + clientes Alice e Bob (48 minérios de carvão num bloco 4x3x4, "minerar carvão 8"): 45 anotados ao sair (3 já minerados ao vivo); 5 min adiantados e a Alice entrando → 29 blocos (conta conferida: picareta de ferro, 15 ticks de quebra + 60 de caminhada, x3 = 11,25 s por bloco), 29 carvões e 15 de XP na bolsa, picareta com desgaste 32 (3 ao vivo + 29 longe), blocos do mundo intactos; picareta de diamante com Fortuna III e Eficiência V, 60 min adiantados e o Bob chegando perto → o JNPC voltou com 20 blocos → 45 carvões (Fortuna) e 17 de XP, "no target left in the area"; ao voltar, bolsa cheia sem baú e linha pulada, como ao vivo.
+**Não testado:** a parada por bolsa cheia longe (o que não cabe se perde) e por ferramenta no limite; bloco de mod removido na lista (é ignorado).
+
+Decisões tomadas pelo Claude na etapa 6a (**confirmar com o usuário**):
+- Longe, o JNPC é tratado como de pé no chão, sem efeitos (Pressa, Fadiga, água não contam no tempo de quebra).
+- Os blocos de acesso do veio (pedra quebrada para chegar ao minério escondido) não rendem longe; só os blocos-alvo.
+- O que não cabe na bolsa longe se perde (como os drops das lutas); a ida ao baú longe é a etapa 7.
+- A anotação vale só para a linha anotada: se o livro mudou, nada rende.
+
+**Etapa 6b concluída (caça longe por valor esperado).** O `WorkScanner` também anota, para a linha "caçar" e a patrulha ativa, os animais em volta da base que as regras deixam caçar (tag `jnpc_huntable` e alvo da linha, sem proteção, fora de cercado, no raio e até 8 blocos acima/abaixo da base; de cada espécie, `patrol.min_adults` adultos ficam de fora; teto de 64 animais examinados). Campo novo `animals` no `WorkProfile`. O `FarWork` caça um animal a cada `patrol.hunt_interval` x `far.hunt_interval_multiplier` (padrão 3) minutos de trabalho, começando quando acaba o intervalo que já corria ao sair: sorteio da loot table real do animal (com a Pilhagem da arma), XP dele e desgaste da arma pelos golpes necessários (a conta das lutas esperadas, `FarCombat.huntFoe`; nunca abaixo de `gather.min_tool_durability`). Nenhum animal real morre. O `FarCombat` ganhou `rollLoot` (usado pelas lutas e pela caça). `debug farclock` agora adianta também o fim do intervalo da caça. Config nova em `far`: `hunt_interval_multiplier` (3).
+
+Testado com servidor + clientes Alice e Bob: "caçar vaca 16" com 6 vacas (3 num cercado antigo, recusadas): 1 caçada ao vivo, 1 anotada (população mínima 2), 20 min longe e a Alice entrando → 1 vaca, 4 itens e 2 de XP, espada com +2 de desgaste (2 golpes de espada de ferro numa vaca de 10 de vida), as vacas reais continuaram vivas; "patrulhar 16 ativo" com mais 6 vacas, 30 min longe e o Bob chegando → 5 vacas (uma a cada 6 min), 12 itens e 10 de XP, "no animal left in the area".
+**Não testado:** bolsa cheia na caça longe; animal de mod removido na lista.
+
+Decisões tomadas pelo Claude na etapa 6b (**confirmar com o usuário**):
+- A patrulha pacífica não caça longe (como ao vivo); a patrulha "sem comida" também não (o tempo dela não conta como trabalho).
+- Os animais presos em cercado contam na população mínima da espécie, mas não são caçados.
+- Intervalo mínimo de 30 s entre caças longe, para o caso de `patrol.hunt_interval` = 0.
+- **Limitação conhecida:** quando o JNPC volta ao mundo depois de caçar longe, o intervalo da caça ao vivo não é reiniciado (ele pode caçar logo na volta).
+
+**Etapa 6c concluída (colheita e árvores da patrulha, de verdade na volta).** `FarCatchUp` (pacote `ai`, dentro da `PatrolBehavior`, antes da colheita normal): quando o JNPC volta ao mundo, o `JnpcManager` entrega ao cérebro o tempo de trabalho da patrulha longe (`FarClock` `taskTicks`, só se a linha anotada é patrulhar e a sessão não acabou). No primeiro tick, uma busca de uma vez no cubo da patrulha (seções sem planta nem tronco puladas) acha as plantas prontas (regras da `HarvestWork.isReady`) e as árvores naturais (tronco de baixo sobre terra ligado a folhas naturais); plantas primeiro, depois árvores, da mais perto da base. Cada uma custa `far.walk_seconds_per_block` + o tempo de quebra de cada bloco (conta do jogo, `FarWork.digTicks`); sem multiplicador (é trabalho de verdade). Quebra acelerada nova `BlockBreaker.breakInstantly` (ferramenta da mão + `gameMode.destroyBlock`: evento de quebra, loot, desgaste e drops na bolsa valem; não espera a rachadura nem confere o alcance), no máximo `far.blocks_per_tick` (padrão 4) blocos por tick, sem o JNPC andar. Plantações replantadas (`HarvestWork.replantCrop`, agora estático); cana, bambu e cacto com a coluna reservada; frutas pelo botão direito. Árvore: troncos ligados (com diagonais), depois as folhas naturais da copa (folha a folha a partir dos troncos, até 6 passos, sem passar para folhas encostadas no tronco de outra árvore); a árvore inteira é paga antes de começar (nunca fica pela metade); a muda é a que mais caiu das folhas e é plantada no lugar do tronco de baixo (2x2 precisa de 4). Com fome, só plantas. Config nova em `far`: `blocks_per_tick` (4).
+
+Testado com servidor + clientes Alice e Bob ("patrulhar 16 pacifico", machado de ferro, 4 sementes): com o JNPC longe, 16 trigos maduros em terra arada, 1 bétula e 2 carvalhos colocados; 30 min adiantados e o Bob chegando → "1836 s of work: 14 targets", em 2 s: 11 plantas (5 trigos tinham caído antes, a terra arada da montagem secou: artefato do teste), 3 árvores, 195 blocos; trigo replantado (idade 0) e as 3 mudas plantadas no lugar dos troncos.
+**Não testado:** árvore 2x2; bolsa cheia no meio; claim recusando a quebra; o tempo acabando antes da lista.
+
+Decisões tomadas pelo Claude na etapa 6c (**confirmar com o usuário**):
+- Na entrada do DONO (o JNPC não volta ao mundo), a colheita e as árvores da patrulha longe não acontecem: as plantas e as árvores ficam para ele.
+- Na volta só para sair (fim previsto por fome ou bolsa cheia), também não acontecem (o JNPC sai logo).
+- Árvore 2x2 com menos de 4 mudas na volta: não planta (as mudas ficam na bolsa); a reserva de replantio (PendingReplant) é só ao vivo.
+- O tempo que sobra depois da lista se perde (decisão B); a patrulha continua normal depois.
+- A quebra acelerada não dispara o evento de clique esquerdo (LeftClickBlock), só o de quebra (BreakBlockEvent); mods de claim que só olham o clique não recusam. Ao vivo continua o caminho completo.
+
+### Etapa 7: decisões do usuário (2026-12-06)
+
+- **Risco da viagem para casa:** os primeiros **3 minutos** são seguros (config nova `far.travel_safe_minutes`, padrão 3). Numa viagem mais longa, **só o tempo além disso** tem lutas esperadas, com o perigo da área da base (o caminho não é olhado).
+- **Baú longe ou em outra dimensão com o JNPC ao vivo:** **viagem de depósito**. Na mesma dimensão, ele some como na viagem para casa, guarda no baú (chunk carregado só naquele instante) e reaparece onde estava depois do tempo de ida e volta. Em outra dimensão (sem portal conhecido), a bolsa fica para o login, como hoje.
+- **Depósito longe quando o dono entra:** o mod dispara para o dono o **mesmo evento de clique com o botão direito** que os mods de claim escutam, sem abrir a tela. Se ninguém negar, guarda pela capability do baú, e o trabalho longe continua rendendo depois de cada depósito.
+
+**Etapa 7a concluída (fome e risco da viagem para casa).** A ficha chegou ao limite de 16 campos, então a viagem virou um grupo, `TravelInfo` (pacote `data`). Ele fica no lugar do antigo `arrival_at`, com campos soltos (`MapCodec`), e fichas antigas continuam abrindo. Guarda a hora da chegada, a hora e o lugar da partida e a duração em ticks. A sessão longe de uma viagem agora começa **na partida** (`farSince` = partida). No `FarClock`, os primeiros `travel.ticks` da sessão gastam a fome de andar (`hunger.walk_cost`), não rendem trabalho e não andam o relógio da bolsa cheia. Lutas só depois de `min(duração, far.travel_safe_minutes)`. Ao chegar sem ninguém perto, a sessão continua a mesma (antes ela recomeçava na chegada). Ao chegar com alguém perto, o JNPC nasce aplicando a sessão da viagem. Se o dono entra no meio da viagem, a fome do caminho até ali é aplicada nele. Depois da viagem, sem tarefa, o relógio para (ele fica parado e "dormindo" na base). Config nova em `far`: `travel_safe_minutes` (3). Testado com servidor + clientes Alice e Bob (Bob na base, "patrulhar 8 pacifico", meia-noite):
+- `/tp` do JNPC a 977 blocos → viagem de 226 s; com `travel_safe_minutes` 1 e `risk.encounters_per_hour` 1000 (só no teste), na chegada: "3 min away, ate 1 item", 4 lutas e morte por zumbi (ele estava sem armadura), punição aplicada.
+- Viagem de 156 s com `travel_safe_minutes` 3 e `walk_cost` 0,5 (só no teste): 0 lutas; saturação de 5,4 para 0,4 (cansaço esperado de 1,9 + 20,8 = 5 quedas de saturação, igual à conta).
+
+**Não testado:** reinício do servidor no meio da viagem; o dono entrando no meio da viagem (mesmo caminho do login com o JNPC longe).
+
+**Etapa 7b concluída (JNPC encontrável no meio da viagem).** A `FarSimulation` (parte 3 do tick, a cada 1 s) calcula onde o JNPC estaria: numa linha reta da partida até a base, na fração do tempo de viagem já passado (`travelPoint`; a altura também vai em linha reta, só como palpite). Só vale para viagens na mesma dimensão; entre dimensões ele continua aparecendo só na base. Se um jogador real está perto desse ponto, o mod procura o chão seguro mais perto (anéis de até 8 blocos, só em chunks carregados): pelo heightmap no mundo normal, subindo e descendo 24 blocos a partir da altura-palpite numa dimensão com teto. Achado o chão, o JNPC nasce ali (`JnpcManager.spawn` com posição escolhida), já com a fome do caminho feito (sessão da viagem no `FarClock`), e termina o caminho a pé (`JnpcBrain.goHomeOnFoot`: `ReturnHomeBehavior` sem o prazo do `vanish_timeout`). Quando não há mais ninguém perto, ele volta a viajar dali.
+- **"Perto" usa a mesma régua do sumiço:** `patrol.nearby_player_distance` em 3D, medida do chão achado, menos uma folga de 4 blocos. Não é a régua da simulação.
+- **Achado no teste:** com só a distância horizontal, um jogador 40 blocos acima, num morro, fazia o JNPC aparecer e sumir a cada segundo. Corrigido com a régua 3D.
+
+Testado com servidor + clientes Alice e Bob:
+- O JNPC foi mandado de x=1000 para a base, com o Bob perto de x=470. Ele reapareceu em x=492 (chão no heightmap), andou visível até x=426 e, a mais de 48 blocos do Bob, voltou a viajar dali (397 blocos, 92 s).
+- Na chegada sem ninguém perto, ficou "longe, só dados" na base, com a sessão contando desde a partida ("há 1 min").
+- Com o Bob na base, voltou ao mundo com "8 s of work" (100 s longe menos 92 s de viagem).
+
+**Não testado:** Nether (busca com teto); nenhum chão seguro em volta (a viagem segue).
+
+**Etapa 7c concluída (Baú de Expedição longe).** Três casos:
+- **Bolsa cheia no cálculo longe (`FarWork`, minerar/coletar e caça).** A classe nova `FarDeposit` (pacote `jnpc`) acha o baú no livro. Se ele está na mesma dimensão, carrega o chunk do baú na hora (`level.getChunk`, sem ticket), guarda a bolsa e desconta do tempo de trabalho a ida e volta (`2 x distância / patrol.travel_speed`). O trabalho continua depois, e o que não coube no último bloco entra na bolsa após o depósito. Baú em outra dimensão, sem baú, recusado ou cheio: para como antes ("bag full"). A permissão é o evento de clique sem abrir a tela (`ExpeditionChest.depositByEvent`, novo), com as checagens de bloco, área (`mayInteract`) e tranca (`canOpen`).
+- **Dono entrando:** o mesmo `depositByEvent`, disparado para o dono (decisão do usuário).
+- **Ao vivo, baú na mesma dimensão a mais de `gather.chest_max_distance` (64) blocos: viagem de depósito (decisão do usuário).** O JNPC anda na direção do baú enquanto um jogador real o vê (até `patrol.vanish_timeout`). Depois guarda a bolsa com o clique normal, ainda no mundo, com o chunk do baú carregado só naquele instante, e some (`JnpcBrain.depositTrip` → `JnpcManager.requestDepositTrip`). Volta ao mesmo lugar depois do tempo de ida e volta, pelo caminho da viagem para casa: ficha "viajando", fome de andar, risco depois de `far.travel_safe_minutes`. Ele não pode ser encontrado no meio do caminho, porque está no baú. Baú em outra dimensão: falha comum, e a bolsa fica para o login.
+
+Ajustes no código desta etapa:
+- `JnpcManager.processTravelRequests` foi dividido; a partida das duas viagens fica em `startTrip`.
+- `ExpeditionChest.deposit` foi dividido; a passagem da bolsa para o baú ficou em `moveBag`.
+- Correção achada no teste: o `FarWork` dizia "no target left" quando parava por falta de ferramenta (a picareta tinha chegado ao limite). Agora diz "no usable tool left".
+
+Testado com servidor + clientes Alice e Bob (`gather.bag_slots` 1 ou 2 e `patrol.vanish_timeout` 10 só no teste):
+- **JNPC voltando ao mundo:** "minerar carvão 8", Baú de Expedição a 7 blocos, 30 min adiantados e o Bob chegando → 1 ida ao baú (65 itens guardados), 67 blocos.
+- **Dono entrando:** 60 min adiantados e a Alice entrando → 3 idas ao baú pelo evento (64 itens cada), 194 blocos, e o baú com os carvões.
+- **Ao vivo:** "patrulhar 8 pacifico", baú a 173 blocos num chunk descarregado, `debug fillbag` com o Bob perto → andou 10 s, guardou 128 itens, viagem de 80 s. Voltou ao mesmo lugar (26, 117, 26) com a patrulha retomada e a bolsa 0/2; o baú longe ficou com os 128 pedregulhos.
+
+**Não testado:** mod de claim recusando (não há um no ambiente de teste); baú cheio ou trancado longe; baú em outra dimensão; bolsa cheia na caça longe (mesmo `FarDeposit`).
+
+Decisões tomadas pelo Claude na etapa 7c (**confirmar com o usuário**):
+- **JNPC voltando ao mundo:** no cálculo longe ele também usa o evento de clique, e não o clique de verdade, porque nesse momento do spawn ele ainda não tem conexão (o clique abre a tela e manda pacotes). O clique de verdade só é usado ao vivo.
+- **Tempo de ida e volta ao baú:** usa `patrol.travel_speed`, sem o freio anti-farm (`far.work_time_multiplier`), porque andar não é trabalho.
+- **Baús temporários:** longe e na viagem de depósito não há baús temporários (o JNPC não está ao lado do baú). Baú cheio ou recusado = falha comum, e a bolsa fica.
+- **Volta da viagem de depósito no meio de minerar/coletar:** a mesma linha recomeça (o progresso da busca é refeito), em vez de continuar exatamente de onde parou.
+- **Tranca, quando quem guarda é o dono:** vale o item da mão principal dele ao entrar (mesma regra da escolha do baú).
+- **Caça longe:** o que não coube na bolsa no último animal antes do depósito se perde (o sorteio da loot table não guarda o que sobrou).
+
+
+### Etapa 8 concluída (arma de longe)
+
+- **Ao vivo (`JnpcCombat`):** com arco ou besta e munição (`CombatEquipment.rangedSlot`), quando o alvo está a mais de 5 blocos (`RANGED_MIN_DISTANCE`) e até 20, com linha de visão e tiro livre, o JNPC baixa o escudo, para de andar, pega a arma de longe e atira (`fightRanged`). Perto, ou sem tiro livre, luta com a espada como antes. **Tiro livre** (`isClearShot`): nenhum ser vivo que não seja alvo válido (jogador, animal, aldeão, outro JNPC) cruza a linha do olho até o alvo, com uma folga de 0,5 bloco.
+- **Longe (`FarCombat`):** cada monstro ganha também um plano de luta de longe: flecha com o arco todo puxado (força 3,0, um tiro a cada 21 ticks) ou com a besta carregada (força 3,15; o tempo de carga vem de `CrossbowItem.getChargeDuration`, então Carga Rápida conta). Os encantamentos de dano entram pelo `EnchantmentHelper`, como no `AbstractArrow`. O crítico garantido entra pela média (0 a dano/2 + 1, conferido no `AbstractArrow.onHitEntity` da 26.1.2). O monstro só começa a bater depois de 2 s (`RANGED_APPROACH_TICKS`, o tempo de chegar perto). Em cada luta vale o plano que toma **menos** dano, enquanto houver flechas para a luta inteira. No fim, as flechas gastas saem do inventário (`processAmmoUse`, então Infinidade não gasta) e a arma leva 1 de desgaste por tiro (com o limite `min_tool_durability`). O resumo das lutas e o `debug combat` mostram os tiros.
+
+Testado com servidor + clientes Alice e Bob, "patrulhar 16 ativo", espada de ferro, arco e flechas:
+- **Ao vivo:** husk sem IA a 11 blocos → arco (espaço 1), 3 flechas, morta sem o JNPC sair do lugar. Com o Bob na linha de tiro, nenhum tiro; com o Bob fora da linha, atirou na hora. Sem flechas, com a husk no chão a 4 blocos, foi de espada e matou em ~3 s. (Num teste anterior o JNPC "parou": a husk sem IA flutuava 9 blocos acima dele, porque mob sem IA não cai. Era falha do teste, não do código.)
+- **Longe:** `debug combat Alice 120 unknown` → 5 lutas, 12 tiros, 0 golpes de espada (o arco, com 8 de média, ganha da espada de ferro, com 6); com a espada de madeira, só tiros também. Sessão longe de verdade à noite (180 min adiantados, 10 flechas) → 10 tiros e depois 34 golpes de espada (as flechas acabaram no meio). As 10 flechas saíram do inventário e o arco foi de 6 para 16 de desgaste. (De dia e com o relógio parado, nenhuma luta: o perigo dessa área é só noturno.)
+
+**Não testado:** besta (mesma conta, outra força e outro tempo de carga); Infinidade; ao vivo com o alvo correndo em zigue-zague.
+
+Decisões tomadas pelo Claude na etapa 8 (**confirmar com o usuário**):
+- **Tiro livre:** qualquer ser vivo que não seja alvo válido bloqueia o tiro (jogador, animal, aldeão, outro JNPC). Não atira por cima deles: chega perto e usa a espada.
+- **Conta longe:** crítico do arco pela média; sem Perfuração e sem Rajada; 2 s de aproximação de graça; escolhe a arma que toma menos dano (no empate, a espada, que não gasta flechas).
+- **Caça longe:** continua só com a espada. Ao vivo, a caça usa o mesmo combate e pode atirar.
+- **Flechas atiradas ao vivo:** ficam no chão como as de um jogador (podem ser recolhidas por quem passar); o JNPC não volta para pegá-las.
+
+---
+
+## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)
+
+As decisões "confirmar" desta fase e a dúvida dos blocos de fungo foram resolvidas com o usuário no início da conversa da Fase 4 (2026-12-06) e viraram a **etapa 9** (ajustes, abaixo). Todas as decisões das Fases 2 e 3 estão no `DESIGN.md`; o que não mudou foi aceito como estava.
+
+### Etapa 9 (ajustes pedidos pelo usuário no fechamento, um commit por parte)
+
+- **9a (falas em datapack):** as frases da saída por fome, da saída com a bolsa cheia e da desistência do seguir saíram da config para `data/<ns>/jnpc_messages/*.json` (`JnpcMessages`; somadas entre arquivos, `"replace": true` troca, `{nick}` = nome). Aparecem como fala do JNPC ("<Nick> frase").
+- **9b (livro):** Shift + botão direito com o livro nunca abre a tela e não faz nada num bloco que não serve (armazenamento recusado pela tag ainda avisa); linha `caçar` depois de patrulha pacífica é recusada; `coletar` ignora blocos de verruga e de fungo do Nether; as tarefas lidas do livro vão para o log.
+- **9c (depósito):** pela face e, se ela recusar, pelo bloco inteiro; baú cheio, quebrado ou recusado → **baús temporários** ao lado (máx. `gather.max_temporary_chests` = 3, mesmas regras do baú de sobra; colocados pelo caminho normal, claims podem recusar); com fome e bolsa cheia, guarda antes de procurar comida.
+- **9d/9e (árvores e torre):** sem muda, não replanta; nunca quebra folhas de árvore vizinha de pé; muda da espécie de folha mais quebrada; árvore 2x2 com menos de 4 mudas vira reserva (`PendingReplant`, na ficha; mudas guardadas na bolsa; esquecida no login). **Torre de blocos** (`PillarClimb`): blocos da bolsa (tag `jnpc_pillar_blocks`), até `gather.max_pillar_height` = 8, na patrulha e no coletar, só onde o alvo é visível do topo (exceto troncos), desmontada no fim; interrompida (luta, troca de tarefa ou de cérebro, saída, crash) os blocos são tirados direto e voltam para a bolsa, com o JNPC na base. Comando `debug pillarblocks`.
+- **Combate:** só um golpe que tira vida zera o relógio de 10 s de desistência (o JNPC larga alvos invulneráveis).
+- **9f (caça):** intervalo gravado na ficha (`hunt_ready_at`); 3 fugas → animal ignorado; a tarefa acaba quando não sobra animal do alvo (os de lado por fuga contam; recusados e fora do raio não); esperando o intervalo, passeia na base com o custo `hunger.hunt_wait_cost` (8 min por ponto). `/istillhere list` mostra a próxima caça.
+- **9g:** `DESIGN.md` (decisões das Fases 2 e 3, patrulha padrão "ativo", seção "Atualizações futuras"), `CLAUDE.md`, este arquivo e o `GUIA_DO_CODIGO.md`.
+
+Testes da etapa 9 (servidor + JNPC da Alice): torre num carvalho escuro (43 troncos, 32 terras de volta à bolsa); torre para folhas; reserva 2x2 com 3 mudas plantada depois com 4; torre desfeita depois de crash, troca de cérebro e desligamento do servidor; lã cercada por folhas recusada (sem visão do topo) e lã com visão coletada; intervalo da caça sobreviveu a um reinício; vaca fugindo para fora do raio encerrou a tarefa; vaca invulnerável (NoAI) ignorada depois de 3 fugas; população mínima poupou as 2 últimas vacas. **Fica com o usuário:** Tree Capitator com a torre; baús temporários com mods de claim.
+
+### Decisões do usuário (2026-12-05, para levar ao `DESIGN.md`)
+
+1. **Vida baixa:** ferido e com comida, o JNPC come mesmo desperdiçando um pouco, para a fome chegar a 18 e a vida voltar (regeneração normal do jogo). Sem descanso forçado na base.
+2. **Área nova `gather`** na config e no comando: raio padrão (16) e máximo (32) de minerar/coletar, durabilidade mínima da ferramenta (10) e espaços da bolsa (27).
+3. **Caça:** tag `i_still_here:jnpc_huntable` (vaca, porco, galinha, ovelha, coelho, coguvaca), mudável por datapack.
+4. **Árvores na patrulha:** nas duas patrulhas (pacífica e ativa); a muda é replantada no lugar do tronco original.
+5. **Bolsa cheia na patrulha:** leva ao Baú de Expedição e continua patrulhando enquanto houver comida. **Sem baú (ou baú cheio):** para de colher e caçar, só patrulha, **no máximo 1 hora**, e depois sai do servidor com uma mensagem dramática no chat ("<nick> saiu em busca de materiais em terras distantes para criar um lugar onde pudesse guardar seus pertences", com variações).
+6. **Relógio do "sem comida" gravado na ficha:** um reinício continua a contagem de onde parou.
+
+### Plano (um commit por etapa)
+
+**Etapa 1 concluída (fome real).** Testado com servidor + cliente Alice: comeu biscoito → pão → bife e pulou maçã dourada e carne podre; ferido, comeu antes da hora ("eaten early to heal") e a vida foi de 6,7 a 18,9 em ~20 s; fome 6 sem comida → "sem comida"; o relógio ("sem comida há 3 min") sobreviveu a um desligamento e reinício; com `debug speed 120` terminou a patrulha e a parada, falou a frase no chat e saiu; no login a Alice tinha fome 6, maçã dourada, carne podre e o livro, na posição do JNPC. A config ganhou a área `hunger` (o NeoForge corrigiu o arquivo sozinho). O ritmo natural (4 min por ponto) não foi cronometrado em tempo real.
+Decisões tomadas pelo Claude (confirmar): o "sem comida" usa o raio e o modo da patrulha em andamento (ou os padrões da config se o JNPC fazia outra coisa); lutar conta como atividade pesada e fugir de pillagers como andar; as frases da saída por fome (`hunger.starvation_messages`) ficam só no arquivo de config, fora do comando (o comando separa listas por espaço).
+
+**Etapa 2 concluída (bolsa de expedição).** Testado com servidor + cliente Alice: `debug fillbag` encheu a bolsa do JNPC (27/27 espaços, 1728 itens, 50 de XP); ela sobreviveu a um desligamento e reinício; no login, com o inventário cheio de terra, as 27 pilhas foram para um baú de sobra ao lado da Alice e o XP foi de 0 para 50 pontos (nível 4); o attachment da bolsa sumiu do jogador; ao esvaziar o baú, ele virou ar e saiu da lista. A área `gather` ganhou `bag_slots` e `overflow_chest_radius`.
+
+**Etapa 3 concluída (quebra de blocos).** O `BlockBreaker` quebra pelo `ServerPlayerGameMode.handleBlockBreakAction` (o mesmo caminho do jogador: `LeftClickBlock`, `BreakBlockEvent`, proteção do spawn, modo aventura) e espera o progresso real da ferramenta antes do STOP. Escolhe a melhor ferramenta do inventário; tronco e terra (tag `i_still_here:jnpc_hand_breakable`) também vão na mão. Ferramenta ou arma com `gather.min_tool_durability` (padrão 10) ou menos de durabilidade restante não é usada (o combate passou a usar a mesma chave). Combate, fuga e troca de tarefa cancelam a quebra. Testado com servidor + cliente Alice e `/istillhere debug break`: minério de carvão e pedra com picareta (Fortuna III), tronco com machado, terra na mão; drops e o XP do carvão foram para a bolsa pelo `BlockDropsEvent` (carvão, tronco, terra, pedregulho, 1 de XP); desgaste conferido (picareta 2, machado 1); picareta com 10 restantes recusada ("sem ferramenta adequada"), com 11 aceita; em modo aventura a quebra foi recusada.
+
+**Etapa 4 concluída (minerar e coletar).** `minerar/coletar <alvo> [raio]` (inglês: mine, collect) com alvo por apelido (`data/<namespace>/jnpc_targets/*.json`, lidos pelo `AddServerReloadListenersEvent` e de novo no `/reload`; 50 apelidos no arquivo do mod) ou por tag com `#`. Nova config em `gather`: `default_radius` 16 e `max_radius` 32. Busca em cubo em volta da base, 4096 blocos por tick, só em chunks carregados; sem túneis (face aberta e visível); nada encostado em lava; troncos só de árvore natural (folhas `persistent=false`). O motivo de cada bloco deixado para trás vai para o log. Bolsa cheia ou fim da tarefa chamam `JnpcBrain.depositThen`, que até a etapa 5 só passa para a próxima linha (`TODO(fase3)`). Uma luta no meio da quebra devolve o bloco à lista (novo resultado `CANCELLED` no `BlockBreaker`). Testado com servidor + JNPC da Alice: 3 carvões expostos minerados e o escondido na pedra deixado; árvore com tronco exposto cortada inteira (o tronco de cima entrou na lista quando o de baixo saiu); tronco de construção (folhas colocadas) intacto; `mine #c:ores/coal 50` virou raio 32; linhas inválidas ignoradas; sem picareta a tarefa foi pulada ("no suitable tool"), com picareta de madeira funcionou. Os avisos do livro (alvo desconhecido, tag inexistente, raio reduzido) aparecem ao editar o livro no cliente: teste manual.
+
+**Dúvida de design aberta (etapa 4): árvores com folhas baixas.** No carvalho pequeno (`place feature minecraft:oak`), as folhas começam no 2º bloco do tronco: o tronco de baixo só é visto através das folhas e os de cima ficam cercados de folhas. Pela regra "sem túneis", o JNPC não corta nada dessa árvore (log: "o caminho acabou antes de chegar"). Proposta a levar ao usuário: permitir quebrar folhas naturais que bloqueiam o acesso a um tronco de árvore natural (elas vão para a bolsa e dão mudas, que a etapa 6 usa para replantar).
+
+**Decisão do usuário (2026-12-05, para levar ao `DESIGN.md`): exceção à regra "sem túneis" (etapa 4b).** O JNPC pode quebrar até 2 blocos de acesso (configurável) para alcançar (1) um bloco escondido de um veio já começado (só depois de quebrar um bloco do mesmo veio; nunca um minério isolado e escondido) e (2) um tronco de árvore natural atrás de folhas naturais. Os blocos de acesso vão para a bolsa (forçando idas ao baú, como um jogador). Todas as travas: não abre caminho para lava nem água, não quebra bloco que derrube areia ou cascalho, não abre buraco para baixo (caverna embaixo ou poço onde poderia cair).
+
+**Etapa 4b concluída (blocos de acesso).** Config `gather.access_blocks` (padrão 2; 0 = "sem túneis" puro) e tag `i_still_here:jnpc_diggable` (pedras-base do Overworld e do Nether, terra, `c:stones`, `c:netherracks`, `c:end_stones`); folhas entram na tag `jnpc_hand_breakable`. Veio: depois de quebrar um bloco-alvo, os da mesma tag em volta (com diagonais) que estão escondidos entram numa lista; uma busca em largura acha o caminho de acesso mais curto até um lugar onde o JNPC caiba de pé (com espaço para a cabeça e chão a até 4 blocos) e que ele enxergue do chão (na altura dos olhos qualquer profundidade; um acima da cabeça até 2 para dentro; na altura dos pés só 1, senão vira um túnel de 2 de altura, dentro do limite). Caminho que falha: até 3 caminhos diferentes, evitando o bloco que falhou. Árvores: o JNPC examina as linhas de visão até o tronco (centro e quinas de cada face) e quebra as folhas da linha com menos folhas, dentro do limite por tronco. Mira em 5 pontos de cada face (antes só o centro). Testado com servidor + JNPC da Alice: veio numa parede com carvão à mostra, um escondido na diagonal (1 bloco de acesso), um na altura dos pés 2 blocos para dentro (túnel de 2 de altura) e um de 3º nível (deixado: "escondido demais"); carvão isolado escondido intacto; carvão de veio encostado em lava intacto; dois carvalhos e uma bétula cortados inteiros (16 troncos, 11 folhas, 4 mudas na bolsa). Não testados por console: trava da água, da areia/cascalho e do buraco (estão no código, conferir num mundo normal). Observação para a etapa 6: com tesoura no inventário, o JNPC usa a tesoura nas folhas (mais rápida) e elas caem como folhas, sem muda.
+**Etapa 5 concluída (Baú de Expedição, 2 commits).** 5a: escolha com Shift + botão direito segurando o livro (`ExpeditionChest`, ouvinte do `RightClickBlock` com prioridade baixa para os claims recusarem antes; no cliente o clique é só cancelado, para a tela do livro não abrir); baú gravado no `custom_data` do livro; tag `i_still_here:jnpc_chest_refused`; comando `debug setchest`. 5b: `DepositBehavior` + `ExpeditionChest.deposit` (abre pelo `useItemOn`, insere com `ResourceHandlerUtil.insertStacking` numa `Transaction`), `OwnerNotices` (attachment, até 10, mostrados no login antes da bolsa), config `gather.chest_max_distance` (64), comando `debug depositfail` e o baú e os avisos no `debug bag`. Testado com servidor + JNPC da Alice e `bag_slots` 2 só no teste: `minerar minerios 12` com 6 minérios, a bolsa encheu 3 vezes e o JNPC guardou no baú e **retomou a mesma tarefa** (contador 2 → 4 → 6 blocos, sem esquecer os recusados); no fim, bolsa vazia → direto para a linha seguinte. Falhas, cada uma com o aviso e a próxima linha: `depositfail`, baú trancado (`lock`), baú cheio (64 entraram, 64 ficaram), baú destruído, longe (`chest_max_distance` 4) e bolsa cheia sem baú. Reinício real com o JNPC a caminho do baú: ele voltou, guardou os 128 itens e só então começou o minerar. No login (cliente Alice) os 6 avisos apareceram no chat, depois a bolsa; o attachment sumiu. `debug setchest` recusou fornalha (tag) e pedra (sem inventário).
+Propostas do Claude aceitas pelo usuário no "Confirmo" do plano (2026-12-05, para levar ao `DESIGN.md`): tag de blocos recusados como Baú de Expedição; `gather.chest_max_distance` = 64 (em linha reta, do JNPC ao baú); clicar de novo no mesmo baú desmarca; bolsa cheia sem baú gera aviso no login; o baú de sobra não pode ser Baú de Expedição. A decisão 5 (bolsa cheia na patrulha, 1 h sem baú e saída dramática) fica para a etapa 6, quando a colheita passar a encher a bolsa na patrulha.
+Decisões tomadas pelo Claude nesta etapa (confirmar): na escolha, o inventário é pedido sem lado (`null`); no depósito, pelo lado virado para o JNPC. Na escolha, um clique com o livro num bloco sem BlockEntity segue normal (o livro abre); num bloco com BlockEntity que não guarda itens, só aparece a mensagem.
+**Teste manual do usuário (etapa 5):** Shift + botão direito com o livro num baú, num barril, num baú duplo, numa fornalha (recusada), num baú trancado, num baú de sobra; livro sem dono (passa a ser seu); livro de outro jogador (recusado); clicar de novo no mesmo baú (desmarca); confirmar que a tela do livro não abre nesses cliques; mods de claim.
+
+**Decisões do usuário para a etapa 6 (2026-12-05, para levar ao `DESIGN.md`):** (1) nunca usar tesoura em folhas; o JNPC só quebra folhas geradas naturalmente e só as guarda como bloco se a tarefa pedir explicitamente folhas ou blocos de fungo do Nether; (2) depois dos troncos, quebra as folhas naturais alcançáveis para ganhar mudas, com enxada ou na mão, e replanta no lugar do tronco (árvore 2x2 precisa de 4 mudas); (3) plantas extras (cacau, frutas doces e brilhantes, flor-tocha, jarro, alga, coro) são coletadas por último, sem replantio por enquanto; (4) o tempo da patrulha sem baú cai de 1 h para **15 min**, com o relógio gravado na ficha; (5) a busca da colheita é um cubo em volta da base.
+**Etapa 6a concluída (colheita e replantio).** `HarvestWork` dentro da patrulha (pacífica, ativa e "sem comida"); tags `jnpc_crops`, `jnpc_tall_plants`, `jnpc_stem_fruits` e `jnpc_food_plants` (comida primeiro quando faminto); replantio com a semente da bolsa pelo `useItemOn`; o JNPC não pisoteia terra arada (`FarmlandTrampleEvent`); `DropClaims` leva para a bolsa a coluna de cana/bambu/cacto que cai sozinha; `BlockReach` saiu do `GatherBehavior` para ser compartilhado. Testado com servidor + JNPC da Alice (`patrulhar 8`): trigo, cenoura, batata e verruga maduros colhidos e replantados (o trigo verde ficou), cana e cacto cortados mantendo a base (2 de cada na bolsa), bambu cortado mantendo a base, melão preso ao caule colhido (caule intacto) e melão decorativo intacto; com `debug starve`, a patrulha "sem comida" também colheu. Não conferido no log: a ordem "comida primeiro". Bolsa cheia na patrulha ainda só para de colher (etapa 6c).
+**Etapa 6b concluída (árvores na patrulha).** A busca da colheita também anota troncos de baixo de árvores naturais (tronco sobre `#minecraft:dirt`, ligado a folhas naturais). Sem planta pronta, a patrulha corta uma árvore por vez com o `GatherBehavior` no "modo árvore" (`forPatrolTree`: começa no tronco de baixo, segue os troncos ligados, inclusive na diagonal, sem busca no cubo) e passa ao `TreeReplantBehavior`: quebra as folhas soltas ao alcance (distância 7, sem tronco perto), anota qual muda caiu delas e replanta essa muda no lugar do tronco (`Planting`, o mesmo clique do replantio de plantações). `BlockBreaker`: folhas e blocos de fungo do Nether não pedidos só com enxada sem Toque Suave ou com a mão; tesoura e Toque Suave só quando a tarefa pede folhas (e só folhas naturais). Correção no minerar/coletar: um bloco escondido de veio que precisaria de acesso demais não fica mais recusado para sempre (o miolo de um tronco 2x2 era deixado para trás). Testado com servidor + JNPC da Alice: carvalho (6 troncos, 42 folhas, muda replantada), carvalho com bétula no mesmo lugar (muda de carvalho replantada), carvalho escuro 2x2 (37 troncos; nenhuma folha solta porque a copa ficou presa, então a segunda rodada quebrou 34 folhas, caiu 1 muda e ele plantou 1 no canto), com tesoura no inventário (nenhum bloco de folha na bolsa), tronco de construção com folhas colocadas intacto.
+Decisões tomadas pelo Claude na etapa 6b (confirmar): (a) sem mudas suficientes nas folhas soltas, o JNPC quebra outras folhas naturais em volta dos troncos cortados, só até ter as mudas (pode tirar algumas folhas de uma árvore vizinha); (b) árvore 2x2 com menos de 4 mudas: planta 1 no canto (pinheiro e selva crescem pequenos; o carvalho escuro não cresce com 1); (c) a patrulha "sem comida" não corta árvores (a prioridade é comida); (d) troncos acima do alcance do braço ficam (o JNPC não sobe em blocos); (e) árvore só conta se o tronco de baixo estiver sobre terra (`#minecraft:dirt`); (f) se duas árvores se misturam, vale a primeira muda que caiu.
+**Etapa 6c concluída (bolsa cheia na patrulha).** `PatrolBehavior.checkFullBag`: bolsa cheia → leva ao Baú de Expedição e a mesma patrulha continua. Sem baú, ou com o depósito falhando, entra no "modo bolsa cheia" do `JnpcBrain`: só patrulha (sem colher nem cortar árvores) por `patrol.full_bag_patrol_time` (padrão 15 min), com o relógio gravado na ficha (`JnpcRecord.fullBagTicks`, campo novo opcional), e depois sai do servidor com uma frase sorteada de `patrol.full_bag_leave_messages` (só no arquivo; `{nick}` vira o nome; a primeira é a frase do usuário) e um aviso ao dono. Só um depósito que dá certo encerra o modo. O `/istillhere list` mostra "sem onde guardar a bolsa há N min". Testado com servidor + JNPC da Alice (`bag_slots` 2 e `full_bag_patrol_time` 3 só no teste): bolsa cheia → 147 itens guardados → "back to normal patrol"; `debug depositfail` + `debug fillbag` → depósito recusado e modo bolsa cheia; reinício do servidor no meio (voltou com "há 1 min"); aos 3 min a frase no chat e a saída; no login da Alice, os dois avisos e a bolsa (65 itens, 50 de XP); ao sair de novo, JNPC novo com o relógio zerado. Não testado: bolsa cheia sem baú no livro (mesmo caminho, só troca o aviso).
+Decisões tomadas pelo Claude na etapa 6c (confirmar): depois de uma falha, o JNPC não tenta guardar de novo durante o modo (nem depois de um reinício); a patrulha "sem comida" ignora o modo bolsa cheia (o relógio da fome já encerra o dia dele); a frase da saída aparece em amarelo, como as mensagens de entrada e saída do jogo, e não como fala do JNPC.
+**Etapa 6d concluída (plantas extras).** Tags `jnpc_extra_plants` (cacau, flor-tocha, jarro: quebrados; cacau só maduro, flor-tocha e jarro só em terra arada) e `jnpc_pickable_plants` (frutas doces e brilhantes: botão direito com a mão vazia pelo `PlantPicking`; as frutas que o jogo joga no chão vão para a bolsa, capturadas pelo `EntityJoinLevelEvent` só durante o clique; o que não couber cai no chão). Elas só entram quando não sobrou planta comum; frutas doces e brilhantes também entram na tag de comida. Sem replantio (decisão do usuário: update futuro, `TODO(futuro)` no `HarvestWork`). Alga e coro ficaram de fora (debaixo d'água e no End). Testado com servidor + JNPC da Alice: cacau maduro colhido (3 sementes) e o verde intacto; arbusto maduro colhido e ficou no lugar (idade 1), o novo intacto; frutas brilhantes colhidas (videira ficou sem fruta); flor-tocha e jarro em terra arada colhidos e a flor-tocha de enfeite na grama intacta; nenhum item solto no chão.
+**Etapa 7a concluída (regras da caça).** `HuntRules.problem(animal)`: tag de entidade `i_still_here:jnpc_huntable` (vaca, porco, galinha, ovelha, coelho, coguvaca); protegidos: nome, guia, domesticado ou com dono, selado, filhote; teste de saída (busca pelos blocos como o animal anda: sobe degrau de até 1 bloco, desce até 3; cerca, muro e portão fechado bloqueiam; não chegar a `patrol.pen_radius` blocos = cercado; chunk descarregado conta como barreira); população mínima (só caça se houver mais de `patrol.min_adults` adultos da espécie no raio, o próprio animal incluído). Config nova em `patrol`: `min_adults` (2), `pen_radius` (16), `hunt_interval` (2 min, usado na 7b), todas no comando `/istillhere patrol`. Comando de teste `/istillhere debug huntcheck <jogador>`. Testado com servidor + JNPC da Alice: vacas, ovelhas e galinhas soltas "pode caçar"; ovelha com nome, galinha filhote, vaca na guia, cavalo domesticado (fora da tag) recusados; 2 coelhos "população mínima"; porcos no cercado de cerca recusados, com um buraco ou portão aberto liberados, com portão fechado ou muro recusados de novo; vaca num buraco de 2 blocos "cercado".
+**Etapa 7b concluída (caça na patrulha ativa).** `HuntWork` dentro da `PatrolBehavior`, só no modo ativo, com espaço na bolsa e fora do modo bolsa cheia: escolhe o animal mais perto liberado pelo `HuntRules` (até 3 testes de cercado por segundo) e entrega ao `JnpcCombat` (motivo novo `HUNT`: sem escudo, para não ficar lento; desiste se o animal sai do raio + 4, com vida baixa ou 10 s sem acertar; autodefesa e invasores passam na frente). Animal morto: começa o intervalo `patrol.hunt_interval` (relógio no `JnpcBrain`, não gravado na ficha: um reinício zera); escapou: fica de lado 1 min. Drops e XP de qualquer mob morto pelo JNPC vão para a bolsa (`LivingDropsEvent` e `LivingExperienceDropEvent`; o que não cabe cai no chão). Ordem: sem fome, colher → árvores → caçar → andar; com fome, plantas de comida e frutas (`HarvestWork.tick(..., foodOnly)`) → caçar → o resto. Correção achada no teste: a busca de plantas agora avança também durante caças seguidas (antes ficava parada e o trigo não era achado). `/istillhere list` mostra "N caçados". Testado com servidor + JNPC da Alice: 4 vacas → 2 caçadas com 15 s entre elas (`hunt_interval` 0.25 só no teste) e as 2 últimas poupadas; porco com nome poupado; couro, carne e XP na bolsa, nenhum item nem orbe no chão; com fome e intervalo 0: 4 vacas caçadas em seguida, depois o trigo (comida) e por último a flor-tocha. Não visto no teste: trigo já conhecido e vaca disponível ao mesmo tempo (a busca só achou o trigo depois das caças); o código escolhe a planta de comida primeiro.
+Decisões tomadas pelo Claude na etapa 7b (confirmar): o intervalo da caça não sobrevive a um reinício; o animal que escapa fica 1 min de lado; com vida baixa o JNPC larga a caça; a patrulha pacífica não caça (só a tarefa "caçar", etapa 7c).
+**Etapa 7c concluída (tarefa "caçar").** Linha `caçar [alvo] [raio]` (ou `hunt`): sem alvo, qualquer animal caçável; alvo por apelido (arquivo novo `jnpc_hunt_targets`, com vaca, porco, galinha, ovelha, coelho, coguvaca e "animais", no singular e no plural, em português e inglês), tipo de entidade ou tag com `#`; uma espécie fora da `jnpc_huntable` é recusada já no livro. Raio: padrão e máximo do minerar/coletar. `HuntBehavior`: mesmas regras e intervalo da patrulha, em qualquer modo; espera o intervalo na base; bolsa cheia → guarda e continua; 3 buscas seguidas sem animal do alvo → guarda e segue para a próxima linha. Com fome, a primeira linha "caçar" do livro vem antes das plantas de comida, em qualquer modo de patrulha. O `HuntWork` agora deixa de lado por 30 s os animais recusados pelo `HuntRules`, para testar os próximos da fila. Testado com servidor + JNPC da Alice: `caçar vaca 12` caçou 2 de 4 vacas (porcos ignorados), terminou, guardou no baú e passou para `patrulhar 8`, que caçou porcos; `caçar lobo` e `caçar xyz` recusados, `caçar #minecraft:skeletons 10` terminou na hora, `hunt 20` começou; com fome e `patrulhar 8 pacifico` + `caçar galinha 10`, ele caçou galinhas (e não as vacas) logo ao ficar sem comida.
+Decisões tomadas pelo Claude na etapa 7c (confirmar): com fome vale só a PRIMEIRA linha "caçar" do livro; a tarefa espera o intervalo parada na base; um animal que escapou (1 min de lado) pode fazer a tarefa terminar antes da hora; sem baú, com a bolsa cheia, a tarefa passa para a próxima linha.
+**Etapa 8 (fechamento da Fase 3).** `GUIA_DO_CODIGO.md` completo para as etapas 1 a 7 (tabela de arquivos por pacote, fluxos de fome, bolsa, minerar/coletar, colheita e caça, onde mudar cada regra, glossário); `README.md` atualizado (tarefas minerar, coletar e caçar, fome, bolsa, Baú de Expedição, áreas `hunger` e `gather`, datapacks); revisão de comentários (cabeçalhos do `JnpcBehavior` e do `JnpcBrain`, Javadoc dos construtores privados). Teste das travas do minerar (Alice, `minerar carvão 12`, picareta de ferro; carvão à mostra + carvão escondido em diagonal, limite de 2 blocos de acesso): **controle** isolado sem perigo → abriu 2 blocos de acesso e minerou o escondido; **água** acima do caminho → escondido deixado ("too deep"), nenhum bloco de acesso aberto; **areia** em cima → o carvão à mostra com areia logo acima não foi minerado e o escondido foi deixado; **buraco** (ar embaixo dos blocos de acesso mais curtos) → o JNPC abriu o caminho por cima (altura da cabeça) e os blocos sobre os buracos continuam no lugar. Observação do teste: o primeiro controle ficava encostado na água do caso vizinho e foi recusado pela trava da água (certo); o controle válido foi refeito longe.
+**Dúvida resolvida (2026-12-06):** blocos de fungo do Nether não têm a marca "natural/colocado"; `coletar` passou a ignorá-los (etapa 9b) e reconhecer os naturais ficou em "Atualizações futuras" no `DESIGN.md`.
+
+**Ainda não testado:** a captura dos drops pelo `BlockDropsEvent` (depende da quebra de blocos, etapa 3). **Teste manual do usuário:** outro jogador tentando abrir o baú de sobra antes do dono (deve ser recusado) e qualquer jogador tentando quebrá-lo (deve ser impedido).
+Limitação: blocos que caem "de tabela" quando o JNPC quebra um bloco (ex.: a tocha em cima dele) não têm "quem quebrou" no evento e caem no chão.
+
+1. Fome real · 2. Bolsa de expedição · 3. Quebrar blocos · 4. Minerar e coletar · 5. Baú de Expedição · 6. Colheita e replantio · 7. Caça · 8. Fechamento.
+
+Achados da investigação: o NeoForge tem o `BlockDropsEvent` (drops e XP com quem quebrou), que substitui o mixin `BlockMixin` da versão Fabric; a quebra pelo `ServerPlayerGameMode` dispara `LeftClickBlock` e `BreakBlockEvent` (claims e logs); baús por `Capabilities.Item.BLOCK` (`ResourceHandler<ItemResource>`) com `Transaction`.
+
+---
+
+## Fase 2 em NeoForge: concluída (2026-12-05)
+
+Branch `neoforge-fase2`, um commit por etapa: config e comando → física e caminho → livro → tarefas e patrulha → seguir e viagem para casa → regras do jogador falso → combate → poções → pillagers e Mau Presságio → documentação.
+
+### Testes automáticos feitos (servidor com console por arquivo + clientes `runClientAlice`/`runClientBob`)
+
+| Critério | Resultado |
+|---|---|
+| Livro entregue uma vez no primeiro login; dono gravado no item | OK |
+| Texto do livro lido no logout; linhas inválidas ignoradas | OK (`/istillhere list` mostra a tarefa) |
+| Patrulha pacífica e ativa dentro do raio, em volta da cama | OK |
+| Seguir o Bob a pé; tarefa pulada com o Bob offline ou longe | OK |
+| Seguir através de portal do Nether | OK (o JNPC atravessou o mesmo portal atrás do Bob) |
+| End / `/tp` → aviso no chat e volta para casa (a pé ou por viagem) | OK |
+| Viagem para casa: chegada no horário, dono entra no meio da viagem | OK |
+| Itens, XP e flechas no pé do JNPC continuam no chão | OK |
+| Combate: zumbi na patrulha ativa, autodefesa, melhor arma, escudo, arco | OK |
+| Golpe letal (`/damage`) anulado → viagem para casa; retirada com vida baixa | OK |
+| Poções de cura, resistência ao fogo e buffs no Bob; veneno nunca | OK |
+| Fuga de pillager; encurralado numa caixa → luta | OK |
+| Mau Presságio: para na borda da vila, efeito mantido, sem raid | OK (vila de teste com aldeões, depois removida) |
+| `/istillhere <área> <chave> <valor>` valida e grava o arquivo | OK |
+
+**Fica com o usuário (manual):** a tela de edição do livro (escrever e assinar à mão); "ajudar no ataque" (o Bob bate num mob e o JNPC entra na luta: `/damage ... by Bob` não marca o alvo do Bob, então não deu para automatizar); escudo e poções vistos por outro jogador; skin e TAB com o JNPC andando; **reiniciar o servidor no meio de uma viagem** (o JNPC deve chegar no horário: a lógica existe, mas não foi conferida num reinício real).
+
+### Achados técnicos da 26.1.2 / NeoForge (conferidos nos fontes)
+
+- **Física do jogador falso:** chamar `doTick()` no `tick()` do JNPC; o `tick()` da conexão não serve (devolve o jogador à última posição confirmada pelo cliente). `isClientAuthoritative()` = false e `markClientLoaded` resolvem o `hasClientLoaded` da Fase 1.
+- **Edição do livro:** não há evento no NeoForge; continua mixin (`BookEditMixin`).
+- **Pegar do chão e conquistas:** um mixin só (`PlayerTouchMixin`) cobre itens, XP e flechas; conquistas, `PlayerAdvancementsMixin`.
+- **Portais:** o campo `Entity.portalProcess` diz por qual bloco o alvo entrou. Só a travessia por portal liga a "espera de portal" (`isOnPortalCooldown`), e é assim que um `/tp` é distinguido.
+- **Troca de dimensão do JNPC:** o jogo espera o cliente confirmar; no JNPC, `hasChangedDimension()` é chamado no `PlayerChangedDimensionEvent`.
+- **Dano:** `LivingDamageEvent.Pre` ainda permite zerar o dano antes da absorção e da vida; um totem nunca é gasto.
+- **Vila:** `ServerLevel.isVillage` só conta pontos **ocupados** por aldeões (um sino sozinho não é vila). O Mau Presságio vira Presságio de Raid em `BadOmenMobEffect.applyEffectTick`; `MobEffectEvent.Applicable` com `DO_NOT_APPLY` é a rede de segurança.
+
+### Decisões novas (para o usuário levar ao `DESIGN.md`)
+
+- `debug` também é palavra reservada do comando (`debug walk`, `debug restart`).
+- Armas com 10 ou menos de durabilidade restante não são usadas (para não quebrarem).
+- Encurralado = pillager a até 6 blocos por 2 s seguidos durante a fuga → 10 s de luta.
+- As áreas evitadas por causa de pillagers ficam só na memória (somem num reinício).
+- Caso raro: se o JNPC for empurrado para dentro de uma vila com Mau Presságio, a rede de segurança recusa o Presságio de Raid e o jogo também tira o Mau Presságio.
+- As chaves da viagem para casa (`home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`) ficaram na área `patrol`.
+- Fome congelada até a Fase 3: o JNPC não gasta comida, mas também não regenera vida pela fome.
+- As estatísticas do jogo (blocos andados, mobs mortos) contam para o dono.
+- O modo padrão da patrulha passou a ser **ativo** (`patrol.default_mode = ACTIVE`), decidido em 2026-12-05 depois do teste manual.
+
+### Pendências conhecidas
+
+- As da Fase 1 continuam (`/list` e sono contam o JNPC; chunks carregados em volta dele).
+- Fome real, colheita, replantio e caça da patrulha ativa: Fase 3 (`TODO(fase3)`).
+- **Vida baixa depois do golpe letal (achado no teste manual):** o JNPC chega em casa com a vida que tinha (ex.: 1/3 de coração) e não se cura, porque a fome está congelada. Abaixo de `follow.retreat_health` ele só recua, então parece "passivo" e o próximo golpe o manda para casa de novo. Decidido em 2026-12-05: fica assim até a Fase 3, quando a fome real trouxer a regeneração.
+- Risco, morte de verdade e simulação longe completa: Fase 4 (`TODO(fase4)`).
+- **Phantoms (pedido do usuário em 2026-12-05):** acordado, o JNPC soma o "tempo sem dormir" do dono (estatística `TIME_SINCE_REST`, dentro do `doTick()`); depois de 3 dias sem dormir, Phantoms podem aparecer para ele. Mantido por enquanto; a regra deve mudar no futuro (proposto: Fase 5, `TODO(fase5)` em `JnpcPlayer`). O NeoForge tem o evento `PlayerSpawnPhantomsEvent`, que permite isso sem mixin.
+- Mochilas e compatibilidade com mods do ATM: Fase 5.
+
+### Próximo passo: Fase 3 em NeoForge
+
+Investigar antes de codar: fome real (`FoodData` e ordem de consumo), quebra de blocos pelo caminho do jogador (`ServerPlayerGameMode.destroyBlock`), capabilities de itens do NeoForge para o Baú de Expedição (`Capabilities.Item.BLOCK`?), checagem de permissão ao abrir o baú, bolsa de expedição, `minerar`/`coletar` por tag, colheita, replantio e caça. Depois, plano curto e esperar a confirmação.
+
+---
+
+## Fase 1 em NeoForge: concluída (2026-12-05)
+
+Branch `neoforge`, um commit por etapa: projeto do MDK → ficha e lista salva → jogador falso e gerente → mixins, access transformer e canal obrigatório → comandos → documentação.
+
+### Testes automáticos feitos (servidor com console por arquivo + clientes `runClientAlice`/`runClientBob`)
+
+| Critério | Resultado |
+|---|---|
+| Logout gera JNPC com estado idêntico | OK: 5 diamantes, peitoral de ferro, nível 23 e posição iguais (`/data get entity`) |
+| Login remove o JNPC e devolve o estado (posição incluída) | OK: "You logged in from another location" → "state restored from their JNPC"; inventário, XP e posição iguais |
+| Reinício normal com JNPC ativo | OK: "saved for server shutdown" → "Restoring 1 JNPC(s)" |
+| Crash (processo morto) com JNPC ativo | OK: o JNPC voltou no início seguinte |
+| `/istillhere list` e `/istillhere clear <jogador>` | OK (nome sem diferença de maiúsculas; nome inexistente avisa) |
+| Limite de jogadores | OK: com `max-players=1` e um JNPC ativo, o Bob entrou ("2 of a max of 1") |
+| Mensagens de entrada e saída do JNPC | OK: nenhuma no log (o jogador real continua anunciado) |
+| Cliente com o mod passa na negociação de rede | OK (Alice e Bob entraram) |
+
+**Fica com o usuário (manual):** skin e equipamento visíveis para outro jogador; JNPC fora do TAB; dois JNPCs ao mesmo tempo; entra e sai rápido (login no meio da criação); cliente **sem** o mod (ou vanilla) sendo recusado.
+
+### Achados técnicos da 26.1.2 / NeoForge (conferidos nos fontes)
+
+- **Ordem do logout:** `PlayerEvent.PlayerLoggedOutEvent` dispara no começo de `PlayerList.remove`, antes de gravar o `.dat` e de tirar o jogador da lista, na thread principal. Continua valendo criar o JNPC no tick seguinte (`ServerTickEvent.Post`).
+- **Conexão falsa:** o NeoForge confere todo pacote de mod em `NetworkRegistry.checkPacket`, que lê `connection.channel()`. Solução sem mixin: `new EmbeddedChannel(connection)` (como `GameTestHelper`) + `NetworkRegistry.configureMockConnection(connection)`. O `send` continua descartando tudo.
+- **Criação do JNPC:** igual ao login da 26.1.2 (`PrepareSpawnTask`), incluindo o evento `PlayerEvent.LoadFromFile` depois do `load`. `CommonListenerCookie` ganhou o campo `ConnectionType` (usado `NEOFORGE`).
+- **SavedData:** armazenamento do servidor (`server.getDataStorage()`), id é `Identifier`; arquivo `world/data/i_still_here/jnpcs.dat`. `DataFixTypes` nulo é aceito oficialmente pelo NeoForge.
+- **Mixins:** TAB, limite e mensagens continuam precisando de mixin (sem evento equivalente). O accessor do login virou **access transformer**. MixinExtras 0.5.5 vem com o NeoForge.
+- **Cliente obrigatório:** um pacote de rede não opcional (`ModNetwork`) faz a negociação recusar clientes sem o mod.
+- **stdin do servidor de teste:** o ModDevGradle não repassa o teclado ao jogo; o `build.gradle` liga `standardInput = System.in` no `runServer`.
+- **`hasClientLoaded()`:** na 26.1.2 o servidor espera o cliente avisar que carregou; no JNPC isso nunca acontece. Hoje só afeta o tratamento de pacotes e a invulnerabilidade (já sobrescrita). **Conferir na Fase 2**, quando o JNPC passar a se mexer (`doTick`).
+
+### Pendências conhecidas (herdadas da versão Fabric, a reconferir)
+
+- `/list` do vanilla e o sono contam o JNPC (Fase 5).
+- `PlayerList.removeAll()` percorre a lista por índice e pode pular um JNPC no desligamento com jogador real online (sem perda: o `saveAll()` já gravou).
+- O JNPC mantém chunks carregados em volta dele (distância 2) até a simulação preguiçosa (Fase 4).
+
+---
+
+## Reconstruir o mod em NeoForge 26.1.2 (plano geral)
+
+### Por que recomeçar
+
+- Fabric e NeoForge são loaders diferentes: um mod de um não roda no outro. O Sinytra Connector (ponte Fabric → NeoForge) existe, mas não é recomendado para este mod, que mexe a fundo no jogador, na conexão e no salvamento.
+- A versão do jogo também muda (1.21.11 → 26.1.2), e a Mojang mudou coisas por dentro, principalmente no jogador e na rede.
+
+### Como fazer
+
+1. **Branch novo `neoforge`**, criado a partir do `master`. O código Fabric fica preservado na tag `v0.3.0-mc1.21.11` e no `master`. Quando o NeoForge alcançar a Fase 3, o `neoforge` vira o branch principal.
+2. **Projeto novo a partir do MDK oficial** (https://github.com/NeoForgeMDKs/MDK-26.1.2-ModDevGradle; conferido em 2026-12-04: `minecraft_version=26.1.2`, `neo_version=26.1.2.130`). Mod id `i_still_here`, pacote `dev.istillhere`, cliente e servidor obrigatórios. No branch `neoforge`, o código e o build da Fabric são substituídos; os documentos (`*.md`) continuam.
+3. **Refazer as fases na ordem 1, 2, 3**, com os mesmos critérios de aceite (registrados neste arquivo, mais abaixo) e um plano curto aprovado pelo usuário antes de cada fase.
+4. Para cada parte: ler a versão Fabric (tag) como referência de lógica, conferir as classes nos fontes da 26.1.2 e na documentação do NeoForge e reescrever. **Não copiar chamadas de API sem conferir.**
+5. Ao fim de cada fase: atualizar `GUIA_DO_CODIGO.md`, `README.md` (hoje ainda descreve Fabric 1.21.11) e este arquivo.
+
+### O que se aproveita
+
+- Todo o design e as decisões (`DESIGN.md`, decisões das Fases 1 a 3 neste arquivo).
+- A lógica de jogo: jogador falso com conexão falsa; estado viajando pelo `playerdata/<uuid>.dat`; remoção pelo caminho vanilla do "logado de outro lugar"; livro e parser de tarefas; cérebro, mob fantasma para o caminho, patrulha, seguir, viagem para casa; fome; bolsa e entrega no login; quebra de blocos pelo caminho normal; árvores naturais; Baú de Expedição.
+- Os arquivos de dados (receita, tags, traduções, apelidos `jnpc_targets`), conferindo o formato na 26.1.2.
+- As lições técnicas (seção no fim deste arquivo), que precisam ser **conferidas de novo** no NeoForge (ex.: a ordem do logout e o problema do TAB podem ser diferentes).
+
+### O que muda (conferir cada item na documentação)
+
+| Fabric (código antigo) | NeoForge |
+|---|---|
+| `fabric.mod.json`, Loom | `neoforge.mods.toml`, ModDevGradle |
+| `ModInitializer` | Classe com `@Mod` |
+| `ServerLifecycleEvents`, `ServerTickEvents`, `ServerPlayConnectionEvents`, `ServerEntityWorldChangeEvents` | Eventos do servidor, do tick e do jogador no `NeoForge.EVENT_BUS` |
+| `UseBlockCallback` com fase "late", `PlayerBlockBreakEvents` | Eventos de interação e de quebra de bloco do NeoForge, com prioridade |
+| `CommandRegistrationCallback`, `ResourceLoader` | Eventos de registro de comandos e de recarga de dados |
+| Data Attachments (livro entregue, bolsa, avisos) | Data attachments do NeoForge |
+| Transfer API (`ItemStorage.SIDED`, `Transaction`) | Capabilities de itens |
+| `SavedDataType` com `DataFixTypes` nulo (tratado pela Fabric) | Conferir como o NeoForge trata |
+| Tags de convenção `c:` da Fabric | Tags `c:` também existem no NeoForge; conferir os nomes |
+| Mixins (TAB, login, mensagens, livro, drops, pegar itens, conquistas) | Primeiro procurar evento do NeoForge (ex.: pegar itens, drops); mixin só se não houver |
+
+### Primeira conversa da reconstrução (Fase 1 em NeoForge, já feita)
+
+Investigar antes de codar e responder ao usuário: o MDK (Java, Gradle, tarefas de execução, onde ficam os fontes), os eventos de logout, login e tick do NeoForge e em que ordem disparam, se o jogador falso da Fase 1 ainda funciona igual na 26.1.2 (`ServerPlayer`, `Connection`, `PlayerList.placeNewPlayer`, leitura do `.dat`) e quais mixins ainda são necessários. Depois, plano curto e esperar a confirmação.
+
+---
+
+## Estado da versão Fabric 1.21.11 (referência, tag `v0.3.0-mc1.21.11`)
+
+**Fase 1 (MVP) concluída e testada.**
 
 | Item | Como foi verificado |
 |---|---|
@@ -17,21 +462,7 @@ Atualizado em 2026-12-04: Fases 1, 2 e 3 concluídas e testadas na Minecraft 1.2
 | `/istillhere list` e `/istillhere clear <jogador>` | Teste automatizado |
 | Visual (skin, equipamento, fora do TAB), dois JNPCs e entra-e-sai rápido | Testes manuais do usuário |
 
----
-
-## Próximo passo: port para a Minecraft 26.1.2 (antes da Fase 4)
-
-O usuário descobriu que o mod deve ser para a **Minecraft 26.1.2**, não para a 1.21.11. A Fase 3 foi terminada na 1.21.11 de propósito; o port é feito numa conversa separada, **antes da Fase 4**.
-
-- A versão 1.21.11 fica preservada na tag `v0.3.0-mc1.21.11` e no branch `master`. O port é feito num **branch novo**.
-- Referência: template oficial da 26.1.2 (https://github.com/FabricMC/fabric-example-mod, branch `26.1.2`). Não assumir nada de memória.
-- Informações já verificadas pelo usuário:
-  - 26.1.2 é uma versão estável suportada pela Fabric (26.2 e 26.3 também existem).
-  - Template da 26.1.2: `minecraft_version=26.1.2`, `loader_version=0.20.1`, `loom_version=1.19-SNAPSHOT`, `fabric_api_version=0.155.3+26.1.2`.
-  - `build.gradle`: plugin `net.fabricmc.fabric-loom` (não mais `fabric-loom-remap`); sem a linha de mappings (o jogo vem sem nomes embaralhados); dependências com `implementation` em vez de `modImplementation`; Java 25 (`options.release = 25`, `VERSION_25`).
-  - O código já usa os nomes oficiais da Mojang (os nomes do jogo na 26.1). O trabalho deve se concentrar no que a Mojang mudou por dentro do jogo, principalmente nos **mixins** e no **jogador falso**.
-  - Java 25 instalado em `C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot`.
-- Ordem combinada: investigar primeiro (gerar os fontes da 26.1.2, compilar e listar o que quebrou) e explicar ao usuário o tamanho do trabalho; só depois corrigir, validar mixins com servidor + cliente e refazer os testes das Fases 1, 2 e 3; atualizar `CLAUDE.md`, `DESIGN.md`, `GUIA_DO_CODIGO.md` e `README.md` para a 26.1.2, com commits pequenos.
+Os mesmos testes valem como critérios de aceite da Fase 1 em NeoForge.
 
 ---
 
@@ -333,6 +764,7 @@ Todas registradas no `DESIGN.md` (seções "Livro To Do List" e "Regras de patru
 - **Chunks:** o JNPC mantém chunks carregados ao redor dele (distância 2). A simulação preguiçosa da Fase 4 deve eliminar isso.
 - **Evento DISCONNECT da Fabric:** não dispara quando um JNPC sai, porque a `JnpcConnection` substitui o método onde a Fabric o dispara. Só importa se outro mod depender dele (Fase 5, compatibilidade).
 - **Pasta `run/` compartilhada:** cliente e servidor de teste usam a mesma pasta. Dá para separar no `build.gradle`, se incomodar.
+- **JNPC sem tarefa sob ataque em casa:** no teste da etapa 8, à noite, dois esqueletos perto da base atiravam no JNPC parado (sem tarefa); cada golpe fatal era anulado, ele "viajava para casa" (0 blocos) e voltava no mesmo lugar, num laço até o dia. Até a Fase 4 a regra é essa (dano fatal anulado + viagem para casa); a Fase 4 (morte e risco) deve resolver. Avaliar se o JNPC parado deveria ao menos se defender.
 - **Pequenos itens:** `LICENSE` (CC0 do template), ícone do template e pacote provisório `dev.istillhere`; o usuário decide.
 
 ---
