@@ -1,17 +1,10 @@
 /*
- * ARQUIVO: JnpcSavedData.java
- * PAPEL NO MOD: a lista de JNPCs ativos, gravada nos "dados salvos do mundo".
+ * JnpcSavedData.java: a lista de JNPCs ativos, salva junto com o mundo.
  *
- * DADOS SALVOS DO MUNDO (SavedData): é o mecanismo do Minecraft para um mod guardar informações
- * próprias junto com o mundo. Vira um arquivo em world/data/i_still_here_jnpcs.dat, em formato
- * NBT. O jogo salva esse arquivo no salvamento automático (a cada 5 minutos, por padrão) e ao
- * desligar. Nós também pedimos um salvamento logo após cada mudança, para reduzir o que se
- * perde num crash (ver JnpcManager.saveNow).
+ * Serve para o mod lembrar quais JNPCs existiam quando o servidor desligou (ou travou) e recriá-los
+ * no próximo início (JnpcManager.onServerStarted). Cada item da lista é uma ficha (JnpcRecord).
  *
- * POR QUE PRECISAMOS DELE: ao reiniciar o servidor, nenhum jogador falso existe mais (jogadores
- * não ficam gravados nos chunks). Esta lista diz quais JNPCs recriar.
- *
- * CONEXÕES: usado pelo JnpcManager (adiciona/remove fichas) e pelo IStillHereCommand (lista).
+ * Arquivo no disco: world/data/i_still_here/jnpcs.dat
  */
 package dev.istillhere.data;
 
@@ -25,45 +18,49 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
- * Lista persistente de JNPCs ativos (uma ficha {@link JnpcRecord} por jogador).
+ * Lista de fichas de JNPC, guardada como "saved data" do mundo.
+ *
+ * <p><b>Saved data</b> é o jeito do jogo guardar dados que não pertencem a um bloco nem a uma entidade
+ * (ex.: o placar, os raides). O jogo grava em NBT (o formato binário de dados salvos do Minecraft)
+ * nas gravações automáticas e ao desligar, mas só se o objeto estiver marcado como "sujo"
+ * ({@link #setDirty()}): por isso todo método que muda a lista chama {@code setDirty()}.
+ *
+ * <p>Na 26.1.2 existe um armazenamento do servidor inteiro ({@link MinecraftServer#getDataStorage()}),
+ * independente das dimensões; é ele que guarda esta lista.
  */
 public class JnpcSavedData extends SavedData {
 
-	/**
-	 * Receita de leitura/escrita em NBT. O arquivo fica assim: { jnpcs: [ ficha, ficha, ... ] }.
-	 * Usamos um campo com nome ("jnpcs") em vez de uma lista solta para poder acrescentar
-	 * outros campos em fases futuras sem quebrar mundos já salvos.
-	 */
+	/** Codec da lista: no arquivo, um campo "jnpcs" com a lista de fichas. */
 	public static final Codec<JnpcSavedData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 			JnpcRecord.CODEC.listOf().fieldOf("jnpcs").forGetter(data -> List.copyOf(data.records.values()))
 	).apply(instance, JnpcSavedData::new));
 
 	/**
-	 * "Tipo" dos dados salvos: o nome do arquivo (id), como criar uma lista vazia e o codec.
-	 *
-	 * <p>O último argumento (DataFixTypes) serve para o jogo converter arquivos de versões antigas.
-	 * Mods não têm conversores próprios, então passamos {@code null}; a Fabric API trata esse caso
-	 * (mixin DimensionDataStorageMixin do módulo fabric-object-builder-api).
+	 * Tipo do saved data: id (que vira o caminho do arquivo), como criar um vazio e como ler/gravar.
+	 * O id {@code i_still_here:jnpcs} vira o arquivo {@code world/data/i_still_here/jnpcs.dat}.
+	 * Sem conversor de versões (DataFixTypes): o NeoForge aceita isso oficialmente (comentário no
+	 * próprio SavedDataType); se o formato mudar, os campos novos entram como opcionais no codec.
 	 */
-	public static final SavedDataType<JnpcSavedData> TYPE =
-			new SavedDataType<>(IStillHere.MOD_ID + "_jnpcs", JnpcSavedData::new, CODEC, null);
+	public static final SavedDataType<JnpcSavedData> TYPE = new SavedDataType<>(
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpcs"), JnpcSavedData::new, CODEC);
 
-	/** Fichas indexadas pelo UUID do jogador. LinkedHashMap mantém a ordem de criação (útil no /list). */
+	/** Fichas por UUID do dono. LinkedHashMap mantém a ordem de criação (o /istillhere list fica estável). */
 	private final Map<UUID, JnpcRecord> records = new LinkedHashMap<>();
 
-	/** Cria uma lista vazia (usado quando o mundo ainda não tem o arquivo). */
+	/** Cria uma lista vazia (mundo novo ou mundo sem o arquivo ainda). */
 	public JnpcSavedData() {
 	}
 
 	/**
-	 * Cria a lista a partir das fichas lidas do arquivo (chamado pelo CODEC ao carregar o mundo).
+	 * Cria a lista a partir das fichas lidas do disco (usado só pelo CODEC).
 	 *
-	 * @param loaded fichas lidas do disco
+	 * @param loaded fichas lidas do arquivo
 	 */
 	private JnpcSavedData(List<JnpcRecord> loaded) {
 		for (JnpcRecord record : loaded) {
@@ -72,23 +69,20 @@ public class JnpcSavedData extends SavedData {
 	}
 
 	/**
-	 * Pega (ou cria, se não existir) a lista deste mundo.
+	 * Pega a lista do servidor, criando uma vazia se ainda não existir.
+	 * Só funciona com o servidor já carregado (do evento "servidor ligando" em diante).
 	 *
-	 * <p>Os dados ficam no "overworld" (o mundo normal), que existe enquanto o servidor estiver
-	 * ligado. Só chame com o servidor já iniciado.
-	 *
-	 * @param server o servidor
-	 * @return a lista única de JNPCs deste mundo
+	 * @param server servidor atual
+	 * @return a lista de JNPCs (sempre o mesmo objeto enquanto o servidor estiver ligado)
 	 */
 	public static JnpcSavedData get(MinecraftServer server) {
-		return server.overworld().getDataStorage().computeIfAbsent(TYPE);
+		return server.getDataStorage().computeIfAbsent(TYPE);
 	}
 
 	/**
-	 * Adiciona (ou substitui) a ficha de um jogador e marca os dados como "sujos"
-	 * (setDirty = "mudou, precisa ser salvo no próximo salvamento").
+	 * Adiciona ou substitui a ficha de um JNPC.
 	 *
-	 * @param record a ficha do JNPC
+	 * @param record ficha nova
 	 */
 	public void put(JnpcRecord record) {
 		this.records.put(record.uuid(), record);
@@ -96,10 +90,10 @@ public class JnpcSavedData extends SavedData {
 	}
 
 	/**
-	 * Remove a ficha de um jogador, se existir.
+	 * Tira a ficha de um JNPC da lista.
 	 *
-	 * @param uuid UUID do jogador
-	 * @return a ficha removida, ou vazio se não havia ficha
+	 * @param uuid UUID do dono
+	 * @return a ficha removida, ou vazio se não havia
 	 */
 	public Optional<JnpcRecord> remove(UUID uuid) {
 		JnpcRecord removed = this.records.remove(uuid);
@@ -110,25 +104,24 @@ public class JnpcSavedData extends SavedData {
 	}
 
 	/**
-	 * @param uuid UUID do jogador
-	 * @return a ficha do jogador, ou vazio se ele não tem JNPC registrado
+	 * @param uuid UUID do dono
+	 * @return a ficha do JNPC desse jogador, ou vazio
 	 */
 	public Optional<JnpcRecord> get(UUID uuid) {
 		return Optional.ofNullable(this.records.get(uuid));
 	}
 
 	/**
-	 * Procura uma ficha pelo nome do jogador, sem diferenciar maiúsculas e minúsculas.
-	 * Usado pelo comando /istillhere clear.
+	 * Procura uma ficha pelo nome do dono, sem diferenciar maiúsculas (usado pelo /istillhere clear).
 	 *
-	 * @param name nome digitado
-	 * @return a ficha, ou vazio se não encontrar
+	 * @param name nome do jogador
+	 * @return a ficha, ou vazio
 	 */
 	public Optional<JnpcRecord> findByName(String name) {
 		return this.records.values().stream().filter(record -> record.name().equalsIgnoreCase(name)).findFirst();
 	}
 
-	/** @return todas as fichas, só para leitura (não dá para alterar a lista por aqui). */
+	/** @return todas as fichas, só para leitura (para mudar, use put/remove) */
 	public Collection<JnpcRecord> all() {
 		return Collections.unmodifiableCollection(this.records.values());
 	}

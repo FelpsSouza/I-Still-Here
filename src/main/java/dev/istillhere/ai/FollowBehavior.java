@@ -1,71 +1,77 @@
 /*
- * ARQUIVO: FollowBehavior.java
- * PAPEL NO MOD: a tarefa "seguir <jogador>": o JNPC anda atrás do jogador como um companheiro,
- * inclusive atravessando o portal do Nether atrás dele.
+ * FollowBehavior.java: a tarefa "seguir <jogador>" (a parte de andar atrás do alvo e de portais).
  *
- * REGRAS (decididas na Fase 2):
- *  - Só começa se o alvo for um jogador real, online, vivo, na mesma dimensão e a até
- *    followStartDistance blocos (config, padrão 48). Senão, o cérebro passa para a próxima linha.
- *  - Alvo atravessa um portal do Nether para uma dimensão permitida (config followDimensions):
- *    o JNPC anda até o MESMO portal (sem teleporte direto), espera o atraso natural do portal e
- *    continua seguindo do outro lado.
- *  - Desiste (e avisa o alvo) quando:
- *      * o alvo vai para o End ou para uma dimensão fora da lista: "Não posso ir para lá.";
- *      * o alvo troca de dimensão sem portal do Nether (/tp, morte...): "Estou voltando para casa.";
- *      * o alvo fica longe demais (followLoseDistance, padrão 64: correu, voou, /tp, pérola);
- *      * o JNPC não chega ao portal em portalTimeoutSeconds (padrão 10 s);
- *      * o alvo morre ou sai do servidor (sem mensagem: ele não está lá para ler).
- *  - Depois de desistir, o JNPC volta para casa e segue a próxima linha do livro.
+ * Regras (DESIGN.md, "Regras de patrulha e seguir"):
+ *  - só começa com o alvo online, na mesma dimensão e a até follow.start_distance blocos;
+ *  - o alvo atravessa um portal para uma dimensão permitida (follow.dimensions): o JNPC anda até o
+ *    mesmo portal, atravessa (com o atraso natural do portal) e continua seguindo. Nada de
+ *    teleporte direto para perto do jogador;
+ *  - o alvo vai para uma dimensão fora da lista (End, dimensões de mods): o JNPC avisa
+ *    "Não posso ir para lá." e volta para casa;
+ *  - não chega ao portal no prazo (follow.portal_timeout), ou o alvo some sem portal (/tp, pérola,
+ *    morte, logout), ou fica mais longe que follow.lose_distance: desiste ("Estou voltando para casa.");
+ *  - desistiu: a tarefa não volta até o dono relogar (o cérebro passa para a linha seguinte depois
+ *    de chegar em casa).
  *
- * ESTADOS: FOLLOWING (seguindo), TO_PORTAL (indo ao portal), IN_PORTAL (parado dentro do portal,
- * esperando o jogo fazer a travessia).
+ * PORTAIS DE OUTROS MODS: o mod não procura o portal do Nether pelo nome. Ele usa o bloco por onde o
+ * alvo entrou (Entity.portalProcess, público na 26.1.2): qualquer bloco que implemente a interface
+ * Portal do jogo serve, desde que a dimensão de destino esteja na lista permitida.
  *
- * CONEXÕES: criado pelo JnpcBrain; recebe eventos de troca de dimensão via JnpcBrain
- * (registrados no JnpcManager).
+ * A defesa do alvo fica em JnpcCombat e as poções em PotionSupport (rodam antes desta classe).
+ * O prazo do "seguir" é a comida: quando ela acaba, o JnpcBrain troca esta tarefa pelo
+ * StarvingBehavior (ver JnpcHunger).
+ *
+ * CONEXÕES: criado pelo JnpcBrain (tryStart); recebe do JnpcManager os avisos de troca de dimensão.
  */
 package dev.istillhere.ai;
 
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.PortalProcessor;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Portal;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Comportamento de seguir um jogador.
+ * Comportamento de seguir um jogador, inclusive por portais.
  */
 public class FollowBehavior implements JnpcBehavior {
 
-	/** Distância (blocos) que o JNPC tenta manter do alvo. Mais perto que isso, ele para e olha. */
+	/** Distância (blocos) em que o JNPC para perto do alvo, para não ficar "empurrando" o jogador. */
 	private static final double KEEP_DISTANCE = 3.0;
 
-	/** Acima desta distância (blocos) o JNPC corre para alcançar o alvo. */
+	/** Mais longe que isto (blocos), o JNPC corre para alcançar o alvo. */
 	private static final double SPRINT_DISTANCE = 8.0;
 
-	/** De quantos em quantos ticks o caminho até o alvo é recalculado (o alvo se mexe). 10 = 0,5 s. */
+	/** De quantos em quantos ticks recalcular o caminho até o alvo (o alvo se move). 10 = 0,5 s. */
 	private static final int REPATH_INTERVAL_TICKS = 10;
 
 	/**
-	 * Tempo máximo (ticks) parado dentro do portal esperando a travessia. O atraso normal de um
-	 * jogador no modo sobrevivência é 80 ticks (4 s); 300 ticks (15 s) cobre gamerules diferentes.
-	 * Se passar disso (portal desligado, por exemplo), o JNPC desiste.
+	 * Limite (ticks) parado dentro do portal esperando a travessia. O portal do Nether leva 80 ticks
+	 * (4 s) para um jogador em sobrevivência; 300 (15 s) cobre portais de mods mais lentos.
 	 */
 	private static final int MAX_TICKS_IN_PORTAL = 300;
 
-	/** Mensagem quando o alvo vai para uma dimensão proibida. */
+	/** Fala do JNPC quando o alvo vai para uma dimensão proibida. */
 	private static final String CANNOT_GO_MESSAGE = "Não posso ir para lá.";
 
-	/** Mensagem nas outras desistências. */
+	/** Fala do JNPC quando desiste por outro motivo. */
 	private static final String GOING_HOME_MESSAGE = "Estou voltando para casa.";
 
-	/** Os estados do seguir (ver explicação no topo do arquivo). */
-	private enum State { FOLLOWING, TO_PORTAL, IN_PORTAL }
+	/** Em que parte do "seguir" o JNPC está. */
+	private enum State {
+		/** Andando atrás do alvo. */
+		FOLLOWING,
+		/** O alvo atravessou um portal: indo até o mesmo portal. */
+		TO_PORTAL,
+		/** Parado dentro do portal, esperando a travessia. */
+		IN_PORTAL
+	}
 
-	/** Nome do alvo, como escrito no livro. */
+	/** A tarefa do livro (nome do alvo). */
 	private final String targetName;
 
 	/** Estado atual. */
@@ -74,29 +80,34 @@ public class FollowBehavior implements JnpcBehavior {
 	/** Bloco do portal por onde o alvo entrou (só nos estados de portal). */
 	private @Nullable BlockPos portalEntry;
 
-	/** Contador de ticks do estado atual (para o prazo do portal e para recalcular o caminho). */
+	/** O bloco de portal (tipo) que o alvo usou, para reconhecer o mesmo portal. */
+	private @Nullable Portal portalType;
+
+	/** Ticks desde a última troca de estado. */
 	private int stateTicks;
 
 	/**
-	 * @param targetName nome do jogador a seguir
+	 * Cria o "seguir" (use {@link #tryStart}).
+	 *
+	 * @param targetName nome do alvo
 	 */
 	private FollowBehavior(String targetName) {
 		this.targetName = targetName;
 	}
 
 	/**
-	 * Cria o comportamento se o alvo estiver disponível agora (regras no topo do arquivo).
+	 * Tenta começar o "seguir". Só começa com o alvo online, vivo, na mesma dimensão e perto.
 	 *
 	 * @param brain      o cérebro
 	 * @param targetName nome do alvo
-	 * @return o comportamento, ou {@code null} se a tarefa não pode começar
+	 * @return o comportamento, ou {@code null} se não pode começar agora
 	 */
 	public static @Nullable FollowBehavior tryStart(JnpcBrain brain, String targetName) {
 		ServerPlayer target = findTarget(brain, targetName);
 		if (target == null || target.level() != brain.jnpc().level()) {
 			return null;
 		}
-		double maxDistance = brain.config().followStartDistance;
+		double maxDistance = IStillHereConfig.FOLLOW_START_DISTANCE.get();
 		if (target.distanceToSqr(brain.jnpc()) > maxDistance * maxDistance) {
 			return null;
 		}
@@ -104,11 +115,11 @@ public class FollowBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Procura o alvo entre os jogadores online. JNPCs não contam: só se segue jogador de verdade.
+	 * Procura o alvo entre os jogadores online. JNPCs, espectadores e mortos não contam.
 	 *
 	 * @param brain      o cérebro
-	 * @param targetName nome do alvo
-	 * @return o jogador vivo, ou {@code null}
+	 * @param targetName nome do alvo (sem diferença de maiúsculas)
+	 * @return o jogador, ou {@code null}
 	 */
 	private static @Nullable ServerPlayer findTarget(JnpcBrain brain, String targetName) {
 		ServerPlayer player = brain.jnpc().level().getServer().getPlayerList().getPlayerByName(targetName);
@@ -118,11 +129,21 @@ public class FollowBehavior implements JnpcBehavior {
 		return player;
 	}
 
+	/**
+	 * O jogador seguido, se continua válido (usado também pelo combate e pelas poções).
+	 *
+	 * @param brain o cérebro
+	 * @return o alvo, ou {@code null}
+	 */
+	public @Nullable ServerPlayer target(JnpcBrain brain) {
+		return findTarget(brain, this.targetName);
+	}
+
 	@Override
 	public void tick(JnpcBrain brain) {
 		ServerPlayer target = findTarget(brain, this.targetName);
 		if (target == null) {
-			// Saiu do servidor, morreu ou virou espectador: desiste em silêncio.
+			// Saiu do servidor, morreu ou virou espectador: desiste em silêncio (não há a quem avisar).
 			brain.abandonTask();
 			return;
 		}
@@ -135,7 +156,7 @@ public class FollowBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Seguindo normalmente, na mesma dimensão.
+	 * Andando atrás do alvo.
 	 *
 	 * @param brain  o cérebro
 	 * @param target o alvo
@@ -143,12 +164,13 @@ public class FollowBehavior implements JnpcBehavior {
 	private void tickFollowing(JnpcBrain brain, ServerPlayer target) {
 		JnpcNavigator navigator = brain.navigator();
 		if (target.level() != brain.jnpc().level()) {
-			// Trocou de dimensão sem passarmos pelo evento de portal (não deveria acontecer): desiste.
+			// Trocou de dimensão sem passar pelo aviso de portal (não deveria acontecer): desiste.
 			this.giveUp(brain, target, GOING_HOME_MESSAGE);
 			return;
 		}
 		double distance = Math.sqrt(target.distanceToSqr(brain.jnpc()));
-		if (distance > brain.config().followLoseDistance) {
+		if (distance > IStillHereConfig.FOLLOW_LOSE_DISTANCE.get()) {
+			// /tp, pérola do Ender, cavalo rápido, elytra...
 			this.giveUp(brain, target, GOING_HOME_MESSAGE);
 			return;
 		}
@@ -159,16 +181,16 @@ public class FollowBehavior implements JnpcBehavior {
 		}
 		// Recalcula de tempos em tempos, ou logo se parou (chegou ou ficou preso).
 		if (!navigator.isMoving() || this.stateTicks % REPATH_INTERVAL_TICKS == 0) {
-			// Precisão 2: chegar a até 2 blocos do alvo já basta (não "empurrar" o jogador).
+			// Precisão 2: chegar a até 2 blocos do alvo já basta.
 			navigator.moveTo(target.blockPosition(), 2, distance > SPRINT_DISTANCE);
 		}
 	}
 
 	/**
-	 * Indo até o portal por onde o alvo passou.
+	 * Indo até o portal por onde o alvo entrou.
 	 *
 	 * @param brain  o cérebro
-	 * @param target o alvo (já do outro lado)
+	 * @param target o alvo
 	 */
 	private void tickToPortal(JnpcBrain brain, ServerPlayer target) {
 		if (target.level() == brain.jnpc().level()) {
@@ -176,26 +198,26 @@ public class FollowBehavior implements JnpcBehavior {
 			this.enterState(State.FOLLOWING);
 			return;
 		}
-		if (this.stateTicks > brain.config().portalTimeoutSeconds * 20) {
+		if (this.stateTicks > IStillHereConfig.FOLLOW_PORTAL_TIMEOUT.get() * 20) {
 			this.giveUp(brain, target, GOING_HOME_MESSAGE);
 			return;
 		}
 		// isInsidePortalThisTick: o jogo marca isso quando a entidade encosta num bloco de portal.
 		PortalProcessor portal = brain.jnpc().portalProcess;
-		if (portal != null && portal.isInsidePortalThisTick() && portal.isSamePortal((Portal) Blocks.NETHER_PORTAL)) {
+		if (portal != null && portal.isInsidePortalThisTick() && this.portalType != null && portal.isSamePortal(this.portalType)) {
 			this.enterState(State.IN_PORTAL);
 			brain.navigator().stop(); // fica parado dentro do portal até o jogo fazer a travessia
 			return;
 		}
 		JnpcNavigator navigator = brain.navigator();
-		if (!navigator.isMoving() || this.stateTicks % REPATH_INTERVAL_TICKS == 0) {
+		if (this.portalEntry != null && (!navigator.isMoving() || this.stateTicks % REPATH_INTERVAL_TICKS == 0)) {
 			// Precisão 0: precisa pisar dentro do bloco do portal.
 			navigator.moveTo(this.portalEntry, 0, true);
 		}
 	}
 
 	/**
-	 * Parado dentro do portal, esperando a travessia (ver onSelfChangedDimension).
+	 * Parado dentro do portal, esperando a travessia (o jogo a faz sozinho depois do atraso).
 	 *
 	 * @param brain  o cérebro
 	 * @param target o alvo
@@ -207,7 +229,7 @@ public class FollowBehavior implements JnpcBehavior {
 		}
 		PortalProcessor portal = brain.jnpc().portalProcess;
 		if (portal == null || !portal.isInsidePortalThisTick()) {
-			// Foi empurrado para fora do portal: tenta entrar de novo (o prazo do portal recomeça a contar).
+			// Foi empurrado para fora do portal: tenta entrar de novo (o prazo recomeça a contar).
 			this.enterState(State.TO_PORTAL);
 		}
 	}
@@ -219,18 +241,27 @@ public class FollowBehavior implements JnpcBehavior {
 			return;
 		}
 		// O alvo foi para uma dimensão que não está na lista permitida (o End, dimensões de mods).
-		if (!brain.config().followDimensions.contains(destination.identifier().toString())) {
+		if (!IStillHereConfig.FOLLOW_DIMENSIONS.get().contains(destination.identifier().toString())) {
 			this.giveUp(brain, player, CANNOT_GO_MESSAGE);
 			return;
 		}
-		// Atravessou um portal do Nether? O portalProcess do alvo ainda guarda o bloco de entrada.
+		// Atravessou um portal? O portalProcess do alvo ainda guarda o bloco de entrada. O bloco
+		// precisa ser um portal de verdade (interface Portal), no mundo de onde o alvo saiu.
+		// O jogo liga a "espera de portal" (portal cooldown) logo antes de fazer a travessia; um /tp
+		// não liga. Assim um portalProcess antigo, que ainda não expirou, não engana a checagem.
 		PortalProcessor portal = player.portalProcess;
-		if (portal == null || !portal.isSamePortal((Portal) Blocks.NETHER_PORTAL)) {
-			// Sem portal (/tp, morte e renascimento em outra dimensão...): desiste.
+		if (portal == null || !player.isOnPortalCooldown()) {
+			// Sem portal (/tp, morte e renascimento noutra dimensão...): desiste.
 			this.giveUp(brain, player, GOING_HOME_MESSAGE);
 			return;
 		}
-		this.portalEntry = portal.getEntryPosition();
+		BlockPos entry = portal.getEntryPosition();
+		if (!(brain.jnpc().level().getBlockState(entry).getBlock() instanceof Portal portalBlock) || !portal.isSamePortal(portalBlock)) {
+			this.giveUp(brain, player, GOING_HOME_MESSAGE);
+			return;
+		}
+		this.portalEntry = entry;
+		this.portalType = portalBlock;
 		this.enterState(State.TO_PORTAL);
 		brain.navigator().stop();
 	}
@@ -240,15 +271,16 @@ public class FollowBehavior implements JnpcBehavior {
 		// Atravessou o portal: volta a seguir. Se o alvo não estiver mais por perto, tickFollowing
 		// desiste sozinho (distância ou dimensão diferente).
 		this.portalEntry = null;
+		this.portalType = null;
 		this.enterState(State.FOLLOWING);
 	}
 
 	/**
-	 * Desiste de seguir: avisa o alvo e pede ao cérebro para voltar para casa.
+	 * Desiste: avisa o alvo e volta para casa (a tarefa só volta quando o dono relogar).
 	 *
 	 * @param brain   o cérebro
-	 * @param target  o alvo (recebe a mensagem)
-	 * @param message a "fala" do JNPC
+	 * @param target  o alvo, que recebe a fala
+	 * @param message a fala
 	 */
 	private void giveUp(JnpcBrain brain, ServerPlayer target, String message) {
 		brain.sayTo(target, message);
@@ -256,9 +288,9 @@ public class FollowBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Troca de estado e zera o contador.
+	 * Troca de estado e zera o contador de ticks.
 	 *
-	 * @param newState o novo estado
+	 * @param newState o estado novo
 	 */
 	private void enterState(State newState) {
 		this.state = newState;

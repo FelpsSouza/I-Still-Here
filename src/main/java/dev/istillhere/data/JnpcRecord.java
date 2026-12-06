@@ -1,19 +1,12 @@
 /*
- * ARQUIVO: JnpcRecord.java
- * PAPEL NO MOD: é a "ficha" de um JNPC ativo. Guarda só o necessário para recriar o JNPC
- * depois de um reinício ou crash do servidor: o perfil do jogador (UUID, nome e skin) e
- * duas preferências visuais (camadas da skin e mão principal).
+ * JnpcRecord.java: a "ficha" de um JNPC.
  *
- * O QUE ELE NÃO GUARDA: inventário, vida, XP, posição... Isso tudo já fica no arquivo do
- * próprio jogador (world/playerdata/<uuid>.dat), que o jogo salva sozinho. Ter uma cópia
- * aqui seria perigoso: duas cópias do inventário = risco de duplicar itens.
+ * Guarda o mínimo para recriar o JNPC depois de um reinício do servidor: quem ele é (perfil com UUID,
+ * nome e skin) e a aparência (camadas da skin e mão principal). O resto do estado (inventário, posição,
+ * vida, XP...) NÃO fica aqui: fica no arquivo do próprio jogador (playerdata/<uuid>.dat), que o JNPC
+ * lê ao nascer e grava ao sair. Ver JnpcManager.
  *
- * FASE 2: a ficha também guarda em que linha do To Do List o JNPC está (taskIndex) e, se ele
- * estiver na "viagem para casa" (fora do mundo), a hora em que chega (arrivalAtMillis).
- *
- * CONEXÕES:
- *  - JnpcSavedData guarda uma lista destas fichas nos dados salvos do mundo.
- *  - JnpcManager cria a ficha no logout e usa a ficha para criar o JnpcPlayer.
+ * As fichas são guardadas em lista por JnpcSavedData.
  */
 package dev.istillhere.data;
 
@@ -29,103 +22,140 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.ChatVisiblity;
 
 /**
- * Ficha de um JNPC ativo.
+ * Ficha de um JNPC (um "record" do Java: uma classe só de dados, que não muda depois de criada).
  *
- * <p>É um {@code record} do Java: uma classe só de dados, imutável, em que o Java cria sozinho
- * o construtor e os métodos de leitura ({@code profile()}, {@code mainHand()}, etc.).
- *
- * @param profile            perfil do jogador: UUID, nome e "properties" (onde fica a skin, assinada pela Mojang)
- * @param modelCustomisation camadas visíveis da skin (chapéu, jaqueta, mangas...), como um conjunto de bits
- * @param mainHand           mão principal do jogador (direita ou esquerda), para o item aparecer na mão certa
- * @param createdAtMillis    quando o JNPC foi criado (milissegundos desde 1970), usado no /istillhere list
- * @param taskIndex          linha do To Do List (0 = primeira) por onde o JNPC continua ao ser recriado
- * @param arrivalAtMillis    se for maior que 0, o JNPC está viajando para casa (fora do mundo) e
- *                           reaparece na base nesta hora (milissegundos desde 1970)
+ * @param profile perfil do jogador: UUID, nome e propriedades (a skin vem daqui)
+ * @param modelCustomisation camadas da skin ligadas (chapéu, jaqueta, mangas...), copiadas do cliente do jogador
+ * @param mainHand mão principal do jogador (direita ou esquerda)
+ * @param createdAtMillis quando o JNPC foi criado (relógio do computador, em milissegundos); usado no /istillhere list
+ * @param taskIndex número (a partir de 0) da linha do livro que o JNPC está fazendo; sobrevive a reinícios
+ * @param arrivalAtMillis 0 se o JNPC está no mundo; senão, a hora (relógio do computador, em
+ *                        milissegundos) em que ele termina a "viagem para casa" e reaparece na base
+ * @param starvingTicks relógio do "sem comida" (Fase 3): ticks desde que a comida acabou, ou -1 se
+ *                      ainda há comida. Gravado para um reinício continuar a contagem de onde parou
+ * @param fullBagTicks relógio da "bolsa cheia sem baú" (Fase 3, etapa 6c): ticks patrulhando com a
+ *                     bolsa cheia sem conseguir guardá-la, ou -1 fora desse modo. Gravado pelo mesmo
+ *                     motivo do starvingTicks
  */
 public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
-		int taskIndex, long arrivalAtMillis) {
+		int taskIndex, long arrivalAtMillis, double starvingTicks, double fullBagTicks) {
+
+	/** Valor de {@link #starvingTicks} que quer dizer "ainda há comida" (igual a JnpcHunger.NOT_STARVING). */
+	public static final double NOT_STARVING = -1.0;
+
+	/** Valor de {@link #fullBagTicks} que quer dizer "fora do modo bolsa cheia" (igual a JnpcBrain.NOT_FULL_BAG). */
+	public static final double NOT_FULL_BAG = -1.0;
 
 	/**
-	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor.
-	 *
-	 * <p>Um jogador falso mantém carregados os chunks ao redor dele, como qualquer jogador.
-	 * 2 é o mínimo que o jogo aceita; assim o JNPC pesa o mínimo possível no servidor.
-	 * Para mudar, altere o número (o servidor ainda limita pelo próprio view-distance).
-	 * TODO(fase4): na simulação preguiçosa o JNPC longe não deve carregar chunk nenhum.
+	 * Distância de visão (em chunks) que o JNPC "pede" ao servidor, como um cliente pediria.
+	 * O jogo mantém carregados os chunks em volta de cada jogador conforme esse valor; 2 é o mínimo
+	 * aceito pelo jogo e evita que um JNPC parado carregue uma área grande à toa.
+	 * TODO(fase4): a simulação preguiçosa deve eliminar até isso.
 	 */
 	public static final int JNPC_VIEW_DISTANCE = 2;
 
 	/**
-	 * CODEC: "receita" que ensina o Minecraft a transformar esta ficha em NBT (o formato
-	 * binário dos arquivos salvos do jogo) e a ler de volta. Cada campo ganha um nome no arquivo.
-	 *
-	 * <p>STORED_GAME_PROFILE é o codec que o próprio jogo usa para salvar perfis (por exemplo, em
-	 * cabeças de jogador); ele grava "id", "name" e "properties" (a skin).
+	 * Codec da ficha: a "receita" para transformar a ficha em NBT (dados salvos) e de volta.
+	 * Um codec descreve cada campo (nome no arquivo e tipo) uma vez só, e serve tanto para salvar
+	 * quanto para ler. Os nomes dos campos ("model_customisation"...) são os que aparecem no arquivo.
 	 */
 	public static final Codec<JnpcRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+			// STORED_GAME_PROFILE guarda UUID, nome e propriedades (skin) no formato padrão do jogo.
 			ExtraCodecs.STORED_GAME_PROFILE.forGetter(JnpcRecord::profile),
 			Codec.INT.fieldOf("model_customisation").forGetter(JnpcRecord::modelCustomisation),
 			HumanoidArm.CODEC.fieldOf("main_hand").forGetter(JnpcRecord::mainHand),
 			Codec.LONG.fieldOf("created_at").forGetter(JnpcRecord::createdAtMillis),
-			// optionalFieldOf: campos novos da Fase 2. Fichas salvas na Fase 1 não os têm; nesse
-			// caso valem os padrões (primeira tarefa, sem viagem) e o mundo antigo continua abrindo.
+			// optionalFieldOf: campo novo da Fase 2. Fichas salvas na Fase 1 não o têm; nesse caso vale
+			// 0 (primeira tarefa) e o mundo antigo continua abrindo sem erro.
 			Codec.INT.optionalFieldOf("task_index", 0).forGetter(JnpcRecord::taskIndex),
-			Codec.LONG.optionalFieldOf("arrival_at", 0L).forGetter(JnpcRecord::arrivalAtMillis)
+			Codec.LONG.optionalFieldOf("arrival_at", 0L).forGetter(JnpcRecord::arrivalAtMillis),
+			// Campo novo da Fase 3: fichas antigas não o têm e começam "com comida".
+			Codec.DOUBLE.optionalFieldOf("starving_ticks", NOT_STARVING).forGetter(JnpcRecord::starvingTicks),
+			// Campo novo da etapa 6c: fichas antigas não o têm e começam fora do modo bolsa cheia.
+			Codec.DOUBLE.optionalFieldOf("full_bag_ticks", NOT_FULL_BAG).forGetter(JnpcRecord::fullBagTicks)
 	).apply(instance, JnpcRecord::new));
 
 	/**
-	 * Cria a ficha a partir do jogador real que acabou de sair.
+	 * Monta a ficha a partir do jogador real que está saindo.
+	 * Chamado no evento de logout (JnpcManager), enquanto o jogador ainda está no mundo.
 	 *
-	 * <p>Chamado pelo JnpcManager no evento de desconexão. Nessa hora o servidor ainda tem o
-	 * perfil completo do jogador (com a skin), então não precisamos buscar nada na internet.
-	 *
-	 * @param player o jogador real que está saindo
-	 * @return a ficha pronta para criar o JNPC
+	 * @param player jogador real que está saindo
+	 * @return ficha com perfil e aparência do jogador, marcada com a hora atual
 	 */
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
-		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L);
+		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING, NOT_FULL_BAG);
 	}
 
 	/**
-	 * @param index a nova linha do To Do List
-	 * @return uma cópia da ficha com a linha trocada (o record é imutável)
+	 * Cópia da ficha com outra tarefa atual (records não mudam: "mudar" é criar uma cópia).
+	 *
+	 * @param index número da linha do livro (a partir de 0)
+	 * @return a ficha nova
 	 */
 	public JnpcRecord withTaskIndex(int index) {
-		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis);
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis, this.starvingTicks,
+				this.fullBagTicks);
 	}
 
 	/**
-	 * @param arrivalAt hora de chegada da viagem para casa, ou 0 para "não está viajando"
-	 * @return uma cópia da ficha com a hora de chegada trocada
+	 * Cópia da ficha com outra hora de chegada da viagem para casa.
+	 *
+	 * @param arrivalAt hora da chegada em milissegundos, ou 0 para "não está viajando"
+	 * @return a ficha nova
 	 */
 	public JnpcRecord withArrivalAt(long arrivalAt) {
-		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt);
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt, this.starvingTicks,
+				this.fullBagTicks);
 	}
 
-	/** @return {@code true} se o JNPC está na viagem para casa (fora do mundo) */
+	/**
+	 * Cópia da ficha com outro valor no relógio do "sem comida".
+	 *
+	 * @param ticks ticks desde que a comida acabou, ou {@link #NOT_STARVING}
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withStarvingTicks(double ticks) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis, ticks,
+				this.fullBagTicks);
+	}
+
+	/**
+	 * Cópia da ficha com outro valor no relógio da bolsa cheia.
+	 *
+	 * @param ticks ticks patrulhando com a bolsa cheia, ou {@link #NOT_FULL_BAG}
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withFullBagTicks(double ticks) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
+				this.starvingTicks, ticks);
+	}
+
+	/**
+	 * Diz se o JNPC está fora do mundo, "viajando" para a base.
+	 *
+	 * @return {@code true} durante a viagem
+	 */
 	public boolean isTraveling() {
-		return this.arrivalAtMillis > 0L;
+		return this.arrivalAtMillis > 0;
 	}
 
-	/** @return o UUID do jogador (identificador único e permanente da conta). */
+	/** @return UUID do jogador dono do JNPC (o JNPC usa o mesmo UUID) */
 	public UUID uuid() {
 		return this.profile.id();
 	}
 
-	/** @return o nome do jogador no momento em que o JNPC foi criado. */
+	/** @return nome do jogador dono do JNPC */
 	public String name() {
 		return this.profile.name();
 	}
 
 	/**
-	 * Monta as "configurações de cliente" do JNPC.
-	 *
-	 * <p>Todo jogador manda ao servidor as preferências do cliente dele (idioma, distância de
-	 * visão, camadas da skin...). O JNPC não tem cliente, então inventamos um conjunto fixo,
+	 * Monta as "informações de cliente" do JNPC. Um jogador real manda isso ao entrar (idioma,
+	 * distância de visão, camadas da skin...). O JNPC não tem cliente, então o mod inventa valores,
 	 * copiando só o que muda a aparência.
 	 *
-	 * @return as configurações usadas no construtor do JnpcPlayer
+	 * @return informações de cliente para criar o JnpcPlayer
 	 */
 	public ClientInformation clientInformation() {
 		return new ClientInformation(

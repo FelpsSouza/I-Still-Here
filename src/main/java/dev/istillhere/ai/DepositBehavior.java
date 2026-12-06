@@ -1,31 +1,32 @@
 /*
- * ARQUIVO: DepositBehavior.java
- * PAPEL NO MOD: o JNPC leva a bolsa de expedição até o Baú de Expedição: anda até o baú, abre e
- * guarda tudo (ExpeditionChest.deposit). Depois volta à lista de tarefas.
+ * DepositBehavior.java: o JNPC leva a bolsa de expedição até o Baú de Expedição: anda até o baú,
+ * abre e guarda tudo (ExpeditionChest.deposit). Depois volta ao que estava fazendo.
  *
- * QUANDO ACONTECE (decidido na Fase 3): ao encher a bolsa no meio de minerar/coletar (depois do
- * depósito, a mesma tarefa continua) e ao terminar uma tarefa de minerar/coletar (depois, a linha
- * seguinte do livro). Quem pede é o JnpcBrain.depositThen.
+ * QUANDO ACONTECE (DESIGN.md, "Regras da bolsa e do Baú de Expedição"): quando a bolsa enche no meio
+ * de minerar/coletar (depois do depósito, a MESMA tarefa continua, do ponto onde parou), ao terminar
+ * cada minerar/coletar (depois, a linha seguinte do livro) e quando a bolsa enche na patrulha (etapa
+ * 6c: depois, a mesma patrulha continua). Quem pede é o JnpcBrain.depositThen.
  *
- * FALHAS (decididas na Fase 3): baú cheio, destruído, recusado (tranca, claim) ou inalcançável →
- * o JNPC passa para a próxima tarefa, e o dono recebe um aviso no chat no próximo login
- * (OwnerNotices). O que não coube continua na bolsa e é entregue ao dono no login (BagDelivery).
+ * FALHAS: baú cheio, destruído, recusado (tranca, claim) ou fora de alcance → o JNPC passa para a
+ * próxima tarefa, e o dono recebe um aviso no chat no próximo login (OwnerNotices). O que não coube
+ * continua na bolsa e é entregue ao dono no login (BagDelivery).
  *
- * LIMITES DESTA FASE: o JNPC só vai a pé até um baú na mesma dimensão e a até homeWalkDistance
- * blocos (config). TODO(fase4): baú em outra dimensão ou longe (simulação da caminhada, chunk
- * carregado à força, baú gerado no login).
+ * LIMITES DESTA FASE: só a pé, na mesma dimensão e a até gather.chest_max_distance blocos (64).
+ * TODO(fase4): baú em outra dimensão ou longe (simulação da caminhada, chunk carregado à força).
  *
- * CONEXÕES: criado por JnpcBrain.depositThen; usa ExpeditionChest, OwnerNotices e JnpcNavigator.
+ * CONEXÕES: criado pelo JnpcBrain.depositThen; usa ExpeditionChest, OwnerNotices e JnpcNavigator.
  */
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionChest;
 import dev.istillhere.bag.OwnerNotices;
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Comportamento "levar a bolsa ao Baú de Expedição".
@@ -38,13 +39,22 @@ public class DepositBehavior implements JnpcBehavior {
 	/** Quantas vezes tenta um caminho novo até o baú antes de desistir. */
 	private static final int MAX_PATH_ATTEMPTS = 3;
 
-	/** Tempo máximo (ticks) para chegar ao baú. 1200 ticks = 60 s. */
+	/**
+	 * Tempo máximo (ticks) para chegar ao baú. 1200 ticks = 60 s: a 64 blocos, andando, o JNPC
+	 * chega em cerca de 15 s; o resto é folga para desvios.
+	 */
 	private static final int TIMEOUT_TICKS = 1200;
 
 	/** O baú (dimensão e posição), lido do livro. */
 	private final GlobalPos chest;
 
-	/** Linha do livro por onde continuar se o depósito der certo. */
+	/**
+	 * O comportamento a retomar depois de um depósito que deu certo (ex.: o mesmo minerar, que
+	 * continua de onde parou), ou {@code null} para recomeçar o livro na linha successIndex.
+	 */
+	private final @Nullable JnpcBehavior resumeWith;
+
+	/** Linha do livro por onde continuar se o depósito der certo (e resumeWith for nulo). */
 	private final int successIndex;
 
 	/** Linha do livro por onde continuar se o depósito falhar. */
@@ -57,12 +67,16 @@ public class DepositBehavior implements JnpcBehavior {
 	private int ticks;
 
 	/**
+	 * Cria o comportamento (só o JnpcBrain.depositThen cria).
+	 *
 	 * @param chest        o Baú de Expedição
-	 * @param successIndex linha por onde continuar depois de guardar tudo
+	 * @param resumeWith   comportamento a retomar se der certo, ou {@code null}
+	 * @param successIndex linha por onde continuar depois de guardar tudo (se resumeWith for nulo)
 	 * @param failIndex    linha por onde continuar se não der para guardar
 	 */
-	DepositBehavior(GlobalPos chest, int successIndex, int failIndex) {
+	DepositBehavior(GlobalPos chest, @Nullable JnpcBehavior resumeWith, int successIndex, int failIndex) {
 		this.chest = chest;
+		this.resumeWith = resumeWith;
 		this.successIndex = successIndex;
 		this.failIndex = failIndex;
 	}
@@ -81,24 +95,26 @@ public class DepositBehavior implements JnpcBehavior {
 			this.fail(brain, "o baú está em outra dimensão"); // TODO(fase4): levar até lá
 			return;
 		}
-		if (jnpc.position().distanceTo(Vec3.atCenterOf(pos)) > brain.config().homeWalkDistance) {
-			this.fail(brain, "o baú está longe demais (mais de " + (int) brain.config().homeWalkDistance + " blocos)"); // TODO(fase4)
+		int maxDistance = IStillHereConfig.GATHER_CHEST_MAX_DISTANCE.get();
+		if (jnpc.position().distanceTo(Vec3.atCenterOf(pos)) > maxDistance) {
+			this.fail(brain, "o baú está longe demais (mais de " + maxDistance + " blocos)"); // TODO(fase4)
 			return;
 		}
-		// Ao alcance do braço: guarda agora (não precisa chegar "colado" no baú).
+		// Ao alcance do braço: guarda agora (não precisa chegar "colado" no baú). O 0.0 é a folga
+		// além do alcance normal do jogador (4,5 blocos).
 		if (jnpc.isWithinBlockInteractionRange(pos, 0.0)) {
 			brain.navigator().stop();
 			this.depositNow(brain);
 			return;
 		}
 		if (++this.ticks > TIMEOUT_TICKS) {
-			this.fail(brain, "não consegui chegar ao baú");
+			this.fail(brain, "não consegui chegar ao baú a tempo");
 			return;
 		}
 		if (!brain.navigator().isMoving()) {
-			// Primeiro caminho, ou o anterior acabou sem chegar perto o bastante: tenta de novo.
+			// Primeiro caminho, ou o anterior acabou (ou travou) sem chegar perto o bastante: tenta de novo.
 			if (this.pathAttempts >= MAX_PATH_ATTEMPTS) {
-				this.fail(brain, "não consegui chegar ao baú");
+				this.fail(brain, "não achei caminho até o baú");
 				return;
 			}
 			this.pathAttempts++;
@@ -107,7 +123,7 @@ public class DepositBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Guarda a bolsa (o JNPC já está ao alcance do baú) e volta à lista de tarefas.
+	 * Guarda a bolsa (o JNPC já está ao alcance do baú) e volta ao que estava fazendo.
 	 *
 	 * @param brain o cérebro
 	 */
@@ -127,7 +143,13 @@ public class DepositBehavior implements JnpcBehavior {
 			this.fail(brain, "o baú encheu; " + result.left() + " itens ficaram na bolsa");
 			return;
 		}
-		brain.resumeAt(this.successIndex);
+		// A bolsa foi guardada: se a patrulha estava no modo bolsa cheia, ele acaba (etapa 6c).
+		brain.endFullBagMode();
+		if (this.resumeWith != null) {
+			brain.resumeBehavior(this.resumeWith);
+		} else {
+			brain.resumeAt(this.successIndex);
+		}
 	}
 
 	/**
@@ -140,12 +162,16 @@ public class DepositBehavior implements JnpcBehavior {
 		JnpcPlayer jnpc = brain.jnpc();
 		IStillHere.LOGGER.info("JNPC of {} could not deposit in the expedition chest at {}: {}", jnpc.getPlainTextName(),
 				this.chest.pos().toShortString(), reason);
-		OwnerNotices.add(jnpc, "Seu personagem não conseguiu guardar a bolsa no Baú de Expedição (" + this.chest.pos().toShortString()
-				+ "): " + reason + ".");
+		OwnerNotices.add(jnpc, "Seu personagem não conseguiu guardar a bolsa no Baú de Expedição ("
+				+ this.chest.pos().toShortString() + "): " + reason + ".");
 		brain.resumeAt(this.failIndex);
 	}
 
-	/** @return o estado em palavras, para o /istillhere list */
+	/**
+	 * Texto para o /istillhere list.
+	 *
+	 * @return o estado em palavras
+	 */
 	@Override
 	public String describe() {
 		return "levando a bolsa ao Baú de Expedição (" + this.chest.pos().toShortString() + ")";

@@ -1,13 +1,14 @@
 /*
- * ARQUIVO: JnpcBehavior.java
- * PAPEL NO MOD: o "contrato" de um comportamento do JNPC. Cada comportamento é a execução de uma
- * tarefa (patrulhar, seguir) ou de uma situação (voltar para casa).
+ * JnpcBehavior.java: o "contrato" de um comportamento do JNPC (patrulhar, seguir, minerar, caçar,
+ * guardar a bolsa, voltar para casa...).
  *
- * O JnpcBrain guarda UM comportamento ativo por vez e chama tick() nele a cada tick. O
- * comportamento decide para onde andar (usando o JnpcNavigator) e, quando termina ou desiste,
- * avisa o cérebro (brain.abandonTask, brain.goHome, brain.resumeAt).
+ * INTERFACE: em Java, uma interface lista métodos que uma classe promete ter. O cérebro (JnpcBrain)
+ * só conhece esta interface; cada comportamento a implementa do seu jeito. Assim o cérebro não
+ * precisa saber os detalhes de cada tarefa.
  *
- * CONEXÕES: implementado por PatrolBehavior, FollowBehavior e ReturnHomeBehavior; usado por JnpcBrain.
+ * CONEXÕES: implementada por PatrolBehavior, FollowBehavior, GatherBehavior, HuntBehavior,
+ * DepositBehavior, TreeReplantBehavior, ReturnHomeBehavior e StarvingBehavior;
+ * chamada pelo JnpcBrain a cada tick; o JnpcHunger lê o workload() para cobrar a fome.
  */
 package dev.istillhere.ai;
 
@@ -16,46 +17,52 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 
 /**
- * Um comportamento do JNPC.
+ * Um comportamento ativo do JNPC.
  */
 public interface JnpcBehavior {
 
 	/**
-	 * Roda a cada tick, antes da física do JNPC.
+	 * Roda a cada tick, ANTES do navegador e da física: decide o que fazer neste tick (pedir um
+	 * caminho, parar, trocar de tarefa pelo cérebro...).
 	 *
-	 * @param brain o cérebro dono deste comportamento (dá acesso ao JNPC, ao navegador e à base)
+	 * @param brain o cérebro do JNPC (dá acesso ao JNPC, ao navegador e à base)
 	 */
 	void tick(JnpcBrain brain);
 
-	/** @return o estado em palavras, para o /istillhere list (ex.: "patrulhando (raio 16)") */
+	/**
+	 * Texto curto para o /istillhere list (ex.: "patrulhando (raio 16, pacífico)").
+	 *
+	 * @return a descrição em português
+	 */
 	String describe();
 
 	/**
-	 * Quanto este comportamento cansa o JNPC (custo-base de fome por minuto, ver JnpcHunger).
-	 * O padrão é leve, que vale para patrulhar, seguir e voltar para casa; tarefas pesadas
-	 * (minerar, coletar) sobrescrevem e devolvem {@link Workload#WORK}.
+	 * Quanto este comportamento cansa o JNPC (decide o custo de fome por minuto, ver Workload).
+	 * Por padrão, {@link Workload#LIGHT}: patrulhar, seguir e voltar para casa são "só andar".
+	 * Comportamentos pesados (minerar, coletar) e o parado do "sem comida" mudam isso.
 	 *
-	 * @return o peso do comportamento
+	 * @return o peso da atividade
 	 */
 	default Workload workload() {
 		return Workload.LIGHT;
 	}
 
 	/**
-	 * Algum jogador real trocou de dimensão. Só o FollowBehavior se interessa.
+	 * Avisado quando QUALQUER jogador real troca de dimensão (portal, comando). Usado pelo "seguir".
+	 * Por padrão não faz nada.
 	 *
-	 * @param brain       o cérebro
-	 * @param player      o jogador que trocou de dimensão
-	 * @param origin      a dimensão de onde saiu
-	 * @param destination a dimensão para onde foi
+	 * @param brain       o cérebro deste JNPC
+	 * @param player      quem trocou de dimensão
+	 * @param origin      de onde saiu
+	 * @param destination para onde foi
 	 */
 	default void onPlayerChangedDimension(JnpcBrain brain, ServerPlayer player, ResourceKey<Level> origin, ResourceKey<Level> destination) {
 	}
 
 	/**
-	 * O próprio JNPC trocou de dimensão (atravessou um portal).
+	 * Avisado quando o PRÓPRIO JNPC troca de dimensão (atravessou um portal). Por padrão não faz nada.
 	 *
-	 * @param brain o cérebro
+	 * @param brain o cérebro deste JNPC
 	 */
 	default void onSelfChangedDimension(JnpcBrain brain) {
 	}
