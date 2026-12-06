@@ -7,7 +7,7 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 ## Stack e decisões fixas
 
 - **Minecraft 26.1.2, loader NeoForge.** O mod é para o modpack **All The Mods** (ATM), que roda em NeoForge 26.1.2. Compatibilidade com os mods do ATM é um objetivo do projeto.
-- **Histórico:** as Fases 1 a 3 foram feitas em **Fabric na Minecraft 1.21.11** (erro de versão e de loader, descoberto depois). Esse código está preservado na tag `v0.3.0-mc1.21.11` e serve de **referência de lógica**, não de API. O projeto está sendo **reconstruído em NeoForge**, fase por fase, no branch `neoforge` (ver `PROXIMOS_PASSOS.md`).
+- **Histórico:** as Fases 1 a 3 foram feitas em **Fabric na Minecraft 1.21.11** (erro de versão e de loader, descoberto depois). Esse código está preservado na tag `v0.3.0-mc1.21.11` e serve de **referência de lógica**, não de API. O projeto foi **reconstruído em NeoForge**, fase por fase (branches `neoforge`, `neoforge-fase2`, `neoforge-fase3`; ver `PROXIMOS_PASSOS.md`).
 - **Template oficial:** MDK do NeoForge para a 26.1.2 com ModDevGradle (https://github.com/NeoForgeMDKs/MDK-26.1.2-ModDevGradle). Valores conferidos em 2026-12-04: `minecraft_version=26.1.2`, `neo_version=26.1.2.130`. Use o que o MDK recomendar para Java, Gradle e plugins. Não assuma nada de memória: confirme na documentação (https://docs.neoforged.net) e nos fontes da 26.1.2.
 - **A 26.1 vem sem nomes embaralhados:** o código usa os nomes oficiais da Mojang (os mesmos do código Fabric antigo, que já usava os mappings da Mojang). Mas a Mojang mudou coisas por dentro entre a 1.21.11 e a 26.1.2: confira cada classe e método nos fontes antes de usar.
 - **Mod universal: cliente e servidor obrigatórios** (no `neoforge.mods.toml`, o mod é exigido nos dois lados). O núcleo roda no servidor. O código de cliente (GUIs, itens e blocos com visual próprio) só entra na Fase 7.
@@ -53,7 +53,10 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 - **Anti-farm:** -15% de desempenho a cada 3 h, eficiência de 70% + qualidade dos itens, desgaste 15% maior, 24 h ou mais de inatividade encerra as tarefas, limite de JNPCs definido pelo host.
 - **Eventos:** raros, com cooldown. O primeiro é o Pedido de Socorro (só ao vivo, onde o JNPC já estaria).
 - **Seguir:** `seguir <jogador>`. O JNPC defende o alvo (ataca mobs hostis que o machucam, sem copiar a IA do lobo), joga poções de arremesso benéficas e se afasta com vida baixa. Sem modo pacífico por enquanto.
-- **Patrulha:** `patrulhar [raio] [pacifico ou ativo]`; sem a palavra de modo, vale o padrão da config (inicial: pacífico). Pacífica só ataca em autodefesa e pode colher e replantar. Ativa também caça animais fora de cercados e combate invasores, com ordem de prioridade (mais urgência para comida quando faminto).
+- **Patrulha:** `patrulhar [raio] [pacifico ou ativo]`; sem a palavra de modo, vale o padrão da config (inicial: **ativo**). Pacífica só ataca em autodefesa e pode colher, replantar e cortar árvores. Ativa também caça animais fora de cercados e combate invasores, com ordem de prioridade (mais urgência para comida quando faminto).
+- **Caçar:** `caçar [alvo] [raio]` (tag `i_still_here:jnpc_huntable`); intervalo entre animais gravado na ficha; animal que escapa 3 vezes é ignorado; a tarefa acaba quando não sobra animal do alvo. Linha `caçar` depois de patrulha pacífica é recusada.
+- **Bolsa e baús (Fase 3):** baú recusado ou cheio → baús temporários ao lado do Baú de Expedição (máx. 3); sem solução, na patrulha, 15 min só patrulhando e depois sai com uma fala. Falas do JNPC em datapack (`jnpc_messages`).
+- **Árvores e torre (Fase 3):** muda da espécie de folha mais quebrada; sem muda, não replanta; árvore 2x2 com menos de 4 mudas fica reservada. Para alcançar blocos altos o JNPC monta uma torre com blocos da bolsa (tag `jnpc_pillar_blocks`, até 8) e a desmonta depois.
 - **Pillagers:** o JNPC foge deles (bruxa fora da lista) e só se defende se encurralado. Mau Presságio que o dono já tinha continua correndo no JNPC até acabar; enquanto durar, o JNPC evita áreas de vila (sem raid offline).
 - **Dano até a Fase 4:** o JNPC leva dano normal; um golpe que o mataria é anulado e ele faz a viagem para casa.
 - **Configuração:** os valores dessas regras ficam no arquivo de config e podem ser ajustados por operadores com `/istillhere <área> <chave> [valor]` (áreas: `follow`, `potions`, `patrol`, `raids`, `hunger`). `list` e `clear` são palavras reservadas do comando.
@@ -61,12 +64,12 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 ## Fases
 
-As Fases 1 a 3 foram concluídas em Fabric 1.21.11 (2026-12-04, tag `v0.3.0-mc1.21.11`) e estão sendo **refeitas em NeoForge 26.1.2**, com os mesmos critérios de aceite (registrados em `PROXIMOS_PASSOS.md`).
+As Fases 1 a 3 foram concluídas em Fabric 1.21.11 (2026-12-04, tag `v0.3.0-mc1.21.11`) e foram **refeitas em NeoForge 26.1.2** (concluídas em 2026-12-06), com os mesmos critérios de aceite (registrados em `PROXIMOS_PASSOS.md`).
 
 1. MVP: JNPC aparece no logout e some no login (**concluída em NeoForge em 2026-12-05**, branch `neoforge`)
-2. Livro To Do List: tarefas por texto, patrulhar (modos pacífico e ativo) e seguir (defesa do alvo e poções), fuga de pillagers (**próxima fase, a refazer em NeoForge**)
-3. Coleta: minerar e coletar por tag, Baú de Expedição, fome, colheita, replantio e caça na patrulha ativa (a refazer em NeoForge)
-4. Longe: simulação preguiçosa, risco, combate esperado, morte, defesa e invasores por valor esperado (pendências em `PROXIMOS_PASSOS.md`)
+2. Livro To Do List: tarefas por texto, patrulhar (modos pacífico e ativo) e seguir (defesa do alvo e poções), fuga de pillagers (**concluída em NeoForge em 2026-12-05**, branch `neoforge-fase2`)
+3. Coleta: minerar e coletar por tag, Baú de Expedição, fome, colheita, replantio e caça na patrulha ativa, tarefa caçar (**concluída em NeoForge em 2026-12-06**, branch `neoforge-fase3`)
+4. Longe: simulação preguiçosa, risco, combate esperado, morte, defesa e invasores por valor esperado (**próxima fase**; pendências em `PROXIMOS_PASSOS.md`)
 5. Equilíbrio: anti-farm, configuração completa por área e compatibilidade com outros mods, inclusive mochilas (com foco nos mods do All The Mods)
 6. Eventos: Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição
 7. Cliente: GUIs e materiais personalizados
@@ -110,3 +113,4 @@ O usuário vai estudar o código e alterá-lo sem depender de IA. Por isso, **to
 - Vários JNPCs ao mesmo tempo: impacto no servidor.
 - Mochilas de outros mods: como tratar (adiado para a Fase 5).
 - Revisar o modo pacífico do seguir (removido por enquanto).
+- Blocos de fungo/verruga do Nether naturais e replantio das plantas extras: "Atualizações futuras" do `DESIGN.md`.

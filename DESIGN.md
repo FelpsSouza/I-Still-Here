@@ -1,6 +1,6 @@
 I Still Here — Documento de Design
 
-Dec 5, 2026 · @Felps
+Dec 6, 2026 · @Felps
 
 Visão geral
 
@@ -80,14 +80,16 @@ O livro To Do List, entregue ao jogador no início, define as tarefas que o JNPC
 | Validação | Ao fechar o livro; erros avisados no chat | Decidido na Fase 2: linha com erro é avisada e ignorada, as outras valem; raio opcional (padrão 16), acima do máximo da config (padrão 64) é reduzido com aviso |
 | Item (Fase 2) | Livro e Pena comum, com nome próprio e marca escondida (UUID do dono) | Sem textura própria; tela na Fase 7 |
 | Formato do texto (Fase 2) | Uma tarefa por linha, palavras em português ou inglês; a ordem das linhas é a prioridade | Ex.: "patrulhar 16", "patrulhar 16 ativo", "seguir Bob". Na patrulha, a palavra de modo (pacifico ou ativo; inglês: peaceful, active) é opcional; sem ela vale o modo padrão da config |
+| Linha "caçar" depois de patrulha pacífica | Recusada (a ordem das linhas é a prioridade, e a patrulha pacífica não caça) | Decidido no fechamento da Fase 3 |
 
 Tarefas
 
 | Tarefa | Parâmetros | Status |
 | Minerar | Alvo por apelido ou tag (ex.: "minerar carvão 16"), raio em volta da base | Implementada (Fase 3) |
 | Coletar madeira | Alvo por apelido ou tag (ex.: "coletar madeira"), raio em volta da base | Implementada (Fase 3) |
-| Patrulhar | Raio ao redor da base ou cama; modo opcional (pacífico ou ativo) | Implementada (Fase 2); modos e ações novas na refação em NeoForge |
-| Seguir como companion | Jogador alvo; sem modo pacífico por enquanto | Implementada (Fase 2); defesa do alvo e apoio com poções na refação em NeoForge |
+| Patrulhar | Raio ao redor da base ou cama; modo opcional (pacífico ou ativo; padrão: ativo) | Implementada (Fases 2 e 3 em NeoForge), com colheita, replantio, árvores e caça |
+| Caçar | Alvo opcional por apelido, tipo de animal ou tag (ex.: "caçar vaca 12"), raio em volta da base | Implementada (Fase 3 em NeoForge) |
+| Seguir como companion | Jogador alvo; sem modo pacífico por enquanto | Implementada (Fase 2 em NeoForge), com defesa do alvo e apoio com poções |
 
 Regras de patrulha e seguir (decididas no início da Fase 2)
 
@@ -107,6 +109,10 @@ Regras de patrulha e seguir (decididas no início da Fase 2)
 | Itens e XP do chão | O JNPC não pega itens, XP nem flechas do chão | Fase 2, para o dono voltar com inventário e XP idênticos; desde a Fase 3, o que ele quebra vai direto para a bolsa de expedição; o mesmo vale para os drops de colheita e de caça da patrulha |
 | Caça de animais | Só na patrulha ativa; animais passivos comestíveis, fora de cercados | Decidido; ver "Seguir, patrulha e pillagers" |
 | Plantação e colheita | Dentro do raio da patrulha; colhe o que está maduro e replanta | Decidido; ver "Seguir, patrulha e pillagers" |
+| Plantas extras | Cacau, frutas doces e brilhantes, flor-tocha e jarro são colhidos por último, sem replantio | Decidido na Fase 3 em NeoForge; alga e coro ficam de fora; replantio em "Atualizações futuras" |
+| Armas e ferramentas gastas | Com 10 ou menos de durabilidade restante não são usadas | Decidido na Fase 2 em NeoForge (gather min_tool_durability) |
+| Estatísticas do jogo | Blocos andados, mobs mortos etc. contam para o dono | Decidido na Fase 2 em NeoForge |
+| Comandos de teste | /istillhere debug ... (só operadores); "debug" também é palavra reservada | Decidido na Fase 2 em NeoForge |
 
 Regras de minerar e coletar (decididas na Fase 3)
 
@@ -122,6 +128,10 @@ Regras de minerar e coletar (decididas na Fase 3)
 | Quebra | Pelo caminho normal do jogador; drops pela loot table real (Fortuna e Toque Suave) | Proteção do spawn, claims e logs funcionam; bloco recusado não é tentado de novo na mesma tarefa |
 | Fim da tarefa | Sem nada ao alcance, sem ferramenta ou com a bolsa cheia sem baú: leva a bolsa ao Baú de Expedição (se houver) e passa para a próxima linha | Bolsa cheia com baú: guarda e continua a mesma tarefa |
 | Longe da base | Em outra dimensão ou a mais de 64 blocos: viagem para casa (igual à patrulha) | |
+| Blocos de acesso | Exceção ao "sem túneis": até 2 blocos de acesso (gather access_blocks; 0 = sem túneis puro) para alcançar um bloco escondido de um veio já começado ou um tronco atrás de folhas naturais | Decidido na Fase 3 em NeoForge. Nunca um minério isolado e escondido; não abre caminho para lava nem água, não derruba areia ou cascalho, não abre buraco para baixo. Os blocos de acesso vão para a bolsa |
+| Folhas | Nunca usa tesoura nem Toque Suave em folhas; só quebra folhas naturais, e só as guarda como bloco se a tarefa pedir folhas | Decidido na Fase 3 em NeoForge |
+| Blocos de fungo do Nether | "coletar" ignora blocos de verruga e de fungo (não há como saber se são naturais) | Decidido no fechamento da Fase 3; ver "Atualizações futuras" |
+| Bloco alto | Constrói uma torre de blocos embaixo de si (ver "Árvores, replantio e torre de blocos") | Decidido no fechamento da Fase 3 |
 
 Seguir, patrulha e pillagers (decididas após a Fase 3)
 
@@ -129,7 +139,7 @@ Estas regras ampliam as tarefas "seguir" e "patrulhar". Entram na refação das 
 
 | Caso | Comportamento | Notas |
 | Seguir | "seguir <jogador>" (inglês: follow <player>). O modo pacífico foi removido por enquanto: o JNPC que segue sempre defende e apoia o alvo | Decidido; o modo pacífico do seguir pode ser revisado mais tarde |
-| Patrulhar | "patrulhar [raio] [pacifico ou ativo]" (inglês: patrol [radius] [peaceful ou active]) | Decidido; sem a palavra de modo, vale o modo padrão da config (patrol default_mode, valor inicial: pacífico) |
+| Patrulhar | "patrulhar [raio] [pacifico ou ativo]" (inglês: patrol [radius] [peaceful ou active]) | Decidido; sem a palavra de modo, vale o modo padrão da config (patrol default_mode, valor inicial: ativo, decidido depois do teste da Fase 2 em NeoForge) |
 | Patrulha pacífica | Só realiza ações hostis (atacar) para se defender. Pode colher e replantar plantas e árvores, mas não caça | Decidido |
 | Patrulha ativa | Realiza todas as ações abaixo, por ordem de prioridade | Decidido |
 
@@ -161,7 +171,7 @@ Seguir: apoio com poções
 Patrulha ativa: recursos renováveis e invasores
 
 | Ação | Regra | Notas |
-| Árvores | Reaproveita a regra da Fase 3: só troncos ligados a folhas naturais, sem túneis. Replanta com a muda que a árvore deu, no solo válido do mesmo ponto | A muda vem da bolsa de expedição. Árvore 2x2 só é replantada se houver 4 mudas. Sem muda, não replanta |
+| Árvores | Reaproveita a regra da Fase 3: só troncos ligados a folhas naturais, sem túneis. Replanta com a muda que a árvore deu, no solo válido do mesmo ponto | A muda vem da bolsa de expedição. Sem muda, não replanta. Árvore 2x2 com menos de 4 mudas fica reservada (ver "Árvores, replantio e torre de blocos") |
 | Plantações | Colhe só o que estiver maduro e replanta com uma semente da própria colheita | Cana, bambu e cacto: corta e deixa a base. Melão e abóbora: quebra o fruto e deixa o caule. Cultura desconhecida de outro mod: ignorada |
 | Caça | Só animais passivos comestíveis, fora de cercados | Ver "Animais protegidos" abaixo |
 | Invasores | Ataca mobs hostis dentro do raio da patrulha, com as regras de defesa de "Seguir: defesa do alvo" | Creepers e pillagers seguem as exceções |
@@ -183,13 +193,44 @@ Animais protegidos (nunca caçados)
 | Com nome, atrelado, domesticado, selado, filhote | Dados da própria entidade | |
 | Em cercado ou fazenda | Teste de saída: se o animal não tem caminho até espaço aberto num raio de 16 blocos, está cercado | Heurística: acha a maioria dos casos, não todos |
 | População mínima | Nunca reduz uma espécie abaixo de 2 adultos no raio | Decidido; é a segunda proteção quando o teste de cercado falha |
+| Espécies caçáveis | Tag i_still_here:jnpc_huntable (vaca, porco, galinha, ovelha, coelho, coguvaca), mudável por datapack | Decidido na Fase 3 em NeoForge |
+
+Caça (decidida na Fase 3 em NeoForge)
+
+| Caso | Comportamento | Notas |
+| Onde caça | Na patrulha ativa e na tarefa "caçar [alvo] [raio]" (inglês: hunt), em qualquer modo de patrulha | A patrulha pacífica não caça |
+| Intervalo | Entre um animal morto e o próximo, 2 min (patrol hunt_interval) | Gravado na ficha: sobrevive a um reinício |
+| Animal que escapa | Fica de lado por 1 min; depois de 3 fugas, é ignorado até a patrulha ou a tarefa acabar | |
+| Fim da tarefa "caçar" | Quando não sobra animal do alvo no raio (os de lado por fuga contam como restantes; os recusados pelas regras e os que saíram do raio não) | Guarda a bolsa e segue para a próxima linha |
+| Esperando o intervalo | A tarefa "caçar" passeia em volta da base, dentro do raio, sem colher | Custo de fome reduzido: 1 ponto a cada 8 min (hunger hunt_wait_cost) |
+| Com fome | A primeira linha "caçar" do livro vem antes das plantas de comida | |
+| Desistência no combate | Desiste se o animal sai do raio, com vida baixa, ou depois de 10 s sem um golpe que tire vida | Só um golpe que tira vida conta: um alvo invulnerável ou protegido faz o JNPC desistir (vale também para mobs hostis) |
+| Drops e XP | De qualquer mob morto pelo JNPC vão para a bolsa | O que não couber cai no chão |
+
+Árvores, replantio e torre de blocos (decididos na Fase 3 em NeoForge)
+
+| Caso | Comportamento | Notas |
+| Árvores na patrulha | Nas duas patrulhas (pacífica e ativa), uma árvore por vez; a patrulha "sem comida" não corta árvores | Árvore só conta se o tronco de baixo estiver sobre terra |
+| Mudas | Depois dos troncos, quebra as folhas naturais ao alcance, com enxada ou na mão, até ter as mudas; nunca quebra folhas de uma árvore vizinha de pé | |
+| Qual muda | A da espécie de folha mais quebrada | Resolve árvores misturadas |
+| Sem muda | Não replanta | |
+| Árvore 2x2 com menos de 4 mudas | Fica reservada: o lugar é gravado na ficha e as mudas ficam na bolsa até chegarem a 4; aí a patrulha volta e planta as quatro | A reserva é esquecida no login do dono |
+| Torre de blocos | Para alcançar troncos, folhas e blocos altos (patrulha e coletar), o JNPC pula e coloca blocos da bolsa embaixo de si (tag de item i_still_here:jnpc_pillar_blocks: terra, pedregulho, pedregulho de ardósia, netherrack, pedra-negra, pedra do End) | Até 8 blocos de altura (gather max_pillar_height; 0 = nunca). Só onde o alvo é visível do topo, exceto troncos (as folhas no caminho são quebradas) |
+| Fim da torre | Desmontada pelo caminho normal de quebrar; os blocos voltam para a bolsa | E vão para o Baú de Expedição como qualquer item |
+| Torre interrompida | Luta, troca de tarefa, saída do mundo ou crash: os blocos são tirados direto (sem quebrar) e voltam para a bolsa; o JNPC fica na base da torre | A torre é gravada na ficha para ser desfeita depois de um crash |
+
+Falas do JNPC (decididas no fechamento da Fase 3)
+
+| Caso | Comportamento | Notas |
+| Onde ficam | Num datapack: data/<namespace>/jnpc_messages/*.json, por motivo (saída por fome, saída com a bolsa cheia, desistência do seguir) | O host e outros mods somam frases; "replace": true troca as anteriores; {nick} vira o nome do jogador |
+| Como aparecem | Como fala do JNPC no chat: "<Nick> frase" | Motivo sem frase: o JNPC fica calado |
 
 Pillagers e raids
 
 | Caso | Comportamento | Notas |
 | Quem conta | Pillager, vindicator, evoker, ravager e illusioner (e qualquer um que carregue estandarte) | Por tag de datapack (i_still_here:jnpc_flee_from), sem IDs fixos. A bruxa fica fora da lista de fuga: é tratada como mob hostil comum (decidido no início da Fase 2 em NeoForge) |
 | Reação | O JNPC não os ataca por iniciativa. Ao ver um a até 24 blocos, se afasta em direção à base (ou ao alvo seguido) e evita a área por 5 min | Decidido |
-| Encurralado | O JNPC tenta se defender | Decidido |
+| Encurralado | O JNPC tenta se defender | Encurralado = pillager a até 6 blocos por 2 s seguidos durante a fuga → 10 s de luta. As áreas evitadas ficam só na memória (somem num reinício) |
 | Capitães | Só os ataca em autodefesa | Na 26.1.2, matar um capitão (quem carrega o estandarte) não dá Mau Presságio: ele deixa cair uma Garrafa Sinistra, e o efeito só vem ao beber. O JNPC não pega itens nem bebe |
 | Mau Presságio do dono | Se o dono deslogou com Mau Presságio, o efeito continua no JNPC e corre até acabar (continuidade). Enquanto ele durar, o JNPC não entra em área de vila; se a base fica numa vila, ele espera fora dela | Decidido no início da Fase 2 em NeoForge (substitui a remoção do efeito ao devolver o estado). Evita raid disparada offline |
 | Revisão futura | Reavaliar quando existir o complemento They Are Here | |
@@ -206,9 +247,10 @@ Chaves sugeridas (nomes e padrões iniciais; o Claude Code pode ajustar)
 | Área | Chaves e padrões | Notas |
 | follow | defend_range 16 blocos, chase_limit 24 blocos, retreat_health 30%, assist_attack ligado | |
 | potions | heal_below 40%, cooldown 3 s | |
-| patrol | default_mode pacífico, min_adults 2, pen_radius 16 blocos | |
+| patrol | default_mode ativo, min_adults 2, pen_radius 16 blocos, hunt_interval 2 min, full_bag_patrol_time 15 min | |
 | raids | flee_distance 24 blocos, avoid_time 5 min | |
-| hunger | active_cost 1 ponto a cada 1,5 min | |
+| hunger | work_cost 1 ponto a cada 1,5 min (minerar, coletar, colher, caçar, lutar), walk_cost 1 ponto a cada 4 min (andar), hunt_wait_cost 1 ponto a cada 8 min (esperando o intervalo da caça) | Nomes reais da Fase 3 em NeoForge |
+| gather | default_radius 16, max_radius 32, min_tool_durability 10, bag_slots 27, access_blocks 2, chest_max_distance 64, overflow_chest_radius 5, max_temporary_chests 3, max_pillar_height 8 | Área criada na Fase 3 |
 
 Campos de cada tarefa
 
@@ -226,14 +268,16 @@ O tempo que o JNPC trabalha é limitado pelo gasto real de comida do inventário
 
 | Campo | Valor | Notas |
 | Limite de tempo | Gasto real de comida no inventário | Usa a mecânica de fome do jogo |
-| Custo por tarefa | Além dos gastos normais do jogo: minerar e coletar, 1 ponto de fome a cada 1,5 min; patrulhar, seguir e voltar para casa, 1 ponto a cada 4 min enquanto só anda; parado, nada. Ações ativas da patrulha e do seguir (colher, caçar, lutar) custam como minerar: 1 ponto a cada 1,5 min | Decidido na Fase 3; o custo por ação ativa foi decidido depois (ver "Seguir, patrulha e pillagers"); configurável (hunger active_cost) |
+| Custo por tarefa | Além dos gastos normais do jogo: minerar e coletar, 1 ponto de fome a cada 1,5 min; patrulhar, seguir e voltar para casa, 1 ponto a cada 4 min enquanto só anda; parado, nada. Ações ativas da patrulha e do seguir (colher, caçar, lutar) custam como minerar: 1 ponto a cada 1,5 min | Decidido na Fase 3; o custo por ação ativa foi decidido depois (ver "Seguir, patrulha e pillagers"); configurável (hunger work_cost e walk_cost). Esperando o intervalo da caça, 1 ponto a cada 8 min (hunger hunt_wait_cost) |
 | Ordem de consumo | Da comida que enche menos a barra de fome para a que mais enche. | Ordem fixa, sem escolha do jogador |
 | Quando come | Assim que a comida cabe inteira na barra (sem desperdício) | Decidido na Fase 3 |
 | Comidas excluídas | Tag de datapack (jnpc_inedible): maçã dourada, maçã dourada encantada, fruta do coro, carne podre, olho de aranha, baiacu, ensopado suspeito | Decidido na Fase 3 |
 | Piso da fome | "Sem comida" = nenhuma comida no inventário e fome ≤ 6; a fome nunca desce abaixo de 6 | Decidido na Fase 3; configurável |
 | Sem comida (opção A) | Patrulha os arredores da base por 10 min | Decidido na Fase 3; configurável. Na patrulha ativa o JNPC já busca comida para o dono (ver "Seguir, patrulha e pillagers"), mas isso não prolonga o tempo offline nem reinicia este relógio |
 | Sem comida (opção B) | Depois da patrulha, fica 2 min parado e desloga de vez do servidor | Remove o JNPC e salva o estado; o dono volta onde o JNPC estava |
-| Escolha entre A e B | A e depois B (decidido na Fase 3) | Ao sair, o JNPC fala no chat (só para quem estiver online) uma frase dramática sobre a fome, sorteada de uma lista configurável |
+| Vida baixa | Ferido e com comida, o JNPC come mesmo desperdiçando um pouco, para a fome chegar a 18 e a vida voltar pela regeneração normal | Decidido na Fase 3 em NeoForge; sem descanso forçado na base |
+| Relógio do "sem comida" | Gravado na ficha: um reinício continua a contagem | Decidido na Fase 3 em NeoForge |
+| Escolha entre A e B | A e depois B (decidido na Fase 3) | Ao sair, o JNPC fala no chat (só para quem estiver online) uma frase dramática sobre a fome, sorteada de uma lista num datapack (ver "Falas do JNPC") |
 
 Risco e combate
 
@@ -289,8 +333,22 @@ Regras da bolsa e do Baú de Expedição decididas na Fase 3
 | Armazenamentos aceitos | Qualquer um que a API de inventário do loader reconhece (capabilities de itens no NeoForge) (baú, barril, baús de outros mods) | Armazenamento de outro mod sem tela conta como recusado |
 | Quando deposita | Quando a bolsa enche (depois continua a mesma tarefa) e ao terminar cada minerar/coletar | |
 | Depósito | O JNPC anda até o baú e o abre como um jogador (tranca e claims valem) | Na Fase 3, só a pé, na mesma dimensão e a até 64 blocos |
-| Baú cheio, destruído, recusado ou inalcançável | O JNPC passa para a próxima tarefa; o que não coube fica na bolsa | O dono recebe um aviso no chat no próximo login (no máximo 10 avisos guardados) |
+| Como guarda | Pela face do baú virada para o JNPC; se ela recusar, pelo bloco inteiro (sem lado) | Decidido no fechamento da Fase 3 |
+| Baú cheio, destruído ou recusado | O JNPC cria um baú temporário ao lado do Baú de Expedição e guarda nele, e segue como se o depósito tivesse dado certo | Decidido no fechamento da Fase 3; ver "Baús temporários" |
+| Baú inalcançável (outra dimensão, longe, sem caminho) ou sem lugar para o baú temporário | O que não coube fica na bolsa; na patrulha, vale o "modo bolsa cheia" | O dono recebe um aviso no chat no próximo login (no máximo 10 avisos guardados) |
+| Bolsa cheia na patrulha | Leva ao Baú de Expedição e a mesma patrulha continua. Sem baú, ou com o depósito falhando: só patrulha (sem colher, cortar árvores nem caçar) por 15 min e depois sai do servidor com uma fala sorteada | Relógio gravado na ficha (um reinício continua a contagem); só um depósito que dá certo encerra o modo; a patrulha "sem comida" ignora este modo |
+| Com fome e bolsa cheia | Guarda a bolsa primeiro e depois procura comida | Decidido no fechamento da Fase 3 |
+| Clique com o livro | Shift + botão direito com o livro em qualquer bloco nunca abre a tela do livro; num bloco que não serve de Baú de Expedição não faz nada (um armazenamento recusado pela tag ainda mostra a mensagem) | Decidido no fechamento da Fase 3 |
 | Baú duplo construído pelo JNPC | Fica para a Fase 5 | |
+
+Baús temporários (decididos no fechamento da Fase 3)
+
+| Caso | Comportamento | Notas |
+| Quando aparece | O JNPC chega ao Baú de Expedição e não consegue guardar (cheio, quebrado, trancado, área protegida) | |
+| Onde e como | Ao lado do Baú de Expedição, colocado pelo caminho normal de colocar bloco (mods de claim podem recusar) | |
+| Quantos | No máximo 3 por dono (gather max_temporary_chests; 0 = nunca cria) | Os próximos depósitos tentam primeiro o Baú de Expedição, depois os temporários que já existem, e só então criam outro |
+| Regras do baú | As mesmas do baú de sobra: só o dono abre na primeira vez, ninguém quebra, some (sem soltar o bloco) quando fica vazio e fechado | O dono recebe um aviso no login com o lugar dos baús |
+| Sem lugar ou no limite | Vale a regra de baú inalcançável (bolsa fica com os itens; na patrulha, modo bolsa cheia de 15 min) | |
 
 Anti-farm
 
@@ -375,9 +433,9 @@ O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só d
 
 | Fase | Objetivo | Entregas | Status |
 | 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída em Fabric 1.21.11 (2026-12-04) e em NeoForge 26.1.2 (2026-12-05) |
-| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar (com modo pacífico ou ativo) e seguir (com defesa do alvo e apoio com poções), fuga de pillagers | Concluída em Fabric 1.21.11 (2026-12-04); a refazer em NeoForge 26.1.2, já com as regras novas de seguir e patrulha |
-| 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome, colheita, replantio e caça na patrulha ativa (com animais protegidos e prioridade com fome) | Concluída em Fabric 1.21.11 (2026-12-04); a refazer em NeoForge 26.1.2, já com as regras novas de patrulha |
-| 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte, defesa e invasores por valor esperado | Não iniciada |
+| 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar (com modo pacífico ou ativo) e seguir (com defesa do alvo e apoio com poções), fuga de pillagers | Concluída em Fabric 1.21.11 (2026-12-04) e em NeoForge 26.1.2 (2026-12-05) |
+| 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome, colheita, replantio e caça na patrulha ativa (com animais protegidos e prioridade com fome) | Concluída em Fabric 1.21.11 (2026-12-04) e em NeoForge 26.1.2 (2026-12-06), com a tarefa caçar, baús temporários e torre de blocos |
+| 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte, defesa e invasores por valor esperado | Próxima fase |
 | 5. Equilíbrio | Anti-farm e compatibilidade | Rendimento decrescente, desgaste, lista de bloqueio, testes com outros mods, configuração completa por área (/istillhere <área> <chave>), mochilas de outros mods (adiado) | Não iniciada |
 | 6. Eventos | Vida ao mundo | Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição | Não iniciada |
 | 7. Cliente | GUIs e materiais personalizados | Tela do To Do List, itens e blocos com visual próprio | Não iniciada |
@@ -407,3 +465,11 @@ Ideias futuras
 | Estado de perigo com tempo no Pedido de Socorro | Permite ajuda mesmo com a simulação longe |
 | Recompensas dinâmicas mais elaboradas | Aprofundar sorte e integração com loots de outros mods |
 | Rendimento decrescente por repetição na mesma área | Mudar se o farm no mesmo ponto virar problema; por enquanto o rendimento por área segue o perigo da área |
+
+Atualizações futuras
+
+Mudanças já pedidas pelo autor, sem fase marcada.
+
+| Atualização | Notas |
+| Blocos de fungo e de verruga do Nether | Hoje "coletar" os ignora, porque o jogo não diz se foram gerados ou colocados. Criar uma forma de reconhecer os naturais (por exemplo, ligados a um caule do Nether natural) |
+| Replantio das plantas extras | Cacau, frutas doces e brilhantes, flor-tocha e jarro são colhidos sem replantio |
