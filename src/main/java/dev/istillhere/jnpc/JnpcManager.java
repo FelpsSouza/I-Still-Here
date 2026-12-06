@@ -28,6 +28,7 @@ import dev.istillhere.ai.RaiderAvoidance;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.data.JnpcRecord;
+import dev.istillhere.data.TravelInfo;
 import dev.istillhere.data.PendingReplant;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.task.JnpcTask;
@@ -821,7 +822,9 @@ public final class JnpcManager {
 	 *   <li>marca o destino no JNPC (muda a posição gravada no .dat) e o tira do mundo pelo caminho
 	 *       normal de saída, que grava o .dat.</li>
 	 * </ol>
-	 * TODO(fase4): durante a viagem nada acontece com o JNPC (sem risco, sem gasto de comida).
+	 * Etapa 7 da Fase 4: a sessão longe começa na PARTIDA (farSince = agora) e a ficha guarda a viagem
+	 * (TravelInfo: de onde, quando e quanto dura). O FarClock cobra a fome de andar durante a viagem e só
+	 * sorteia lutas depois de far.travel_safe_minutes.
 	 *
 	 * @param server servidor
 	 */
@@ -852,17 +855,19 @@ public final class JnpcManager {
 			// A base também vira o "lugar" da ficha (farPos): é onde o JNPC estará ao chegar, e é ali
 			// que checkArrivals e a FarSimulation procuram jogadores por perto.
 			GlobalPos homePos = GlobalPos.of(home.level().dimension(), home.blockPos());
-			// Fim previsto (etapa 2) contado a partir da chegada: até a etapa 7, a viagem em si não gasta
-			// fome (TODO(fase4): etapa 7). 50 ms = 1 tick.
-			long arrivalTick = server.overworld().getGameTime() + millis / 50L;
+			// A sessão longe começa agora, na partida (etapa 7): a viagem gasta fome (FarClock). 50 ms = 1 tick.
+			long now = System.currentTimeMillis();
+			long departureTick = server.overworld().getGameTime();
+			TravelInfo travel = new TravelInfo(now + millis, now,
+					Optional.of(GlobalPos.of(jnpc.level().dimension(), jnpc.blockPosition())), millis / 50L);
 			// Perigo da área (etapa 3) e rendimento possível (etapa 6): a área da tarefa fica em volta da
 			// base, que pode estar descarregada agora (o JNPC está longe dela). Aí o perigo sai
 			// "desconhecido" (terras desconhecidas, etapa 4) e a lista de blocos sai vazia (nada rende
 			// longe nesta sessão; a próxima saída, já na base, anota de novo).
-			JnpcRecord traveling = record.get().withArrivalAt(System.currentTimeMillis() + millis).withFar(homePos, arrivalTick)
+			JnpcRecord traveling = record.get().withTravel(travel).withFar(homePos, departureTick)
 					.withDanger(DangerScanner.scan(jnpc, record.get().taskIndex()))
 					.withWork(WorkScanner.scan(jnpc, record.get().taskIndex()));
-			data.put(traveling.withFarEndsAt(FarClock.predictEnd(jnpc, traveling, arrivalTick)));
+			data.put(traveling.withFarEndsAt(FarClock.predictEnd(jnpc, traveling, departureTick)));
 			saveNow(server);
 			jnpc.stopRiding();
 			jnpc.setTravelDestination(home);
@@ -907,20 +912,25 @@ public final class JnpcManager {
 			if (server.getPlayerList().getPlayer(record.uuid()) != null || isLoggingIn(server, record.uuid())) {
 				continue;
 			}
-			JnpcRecord arrived = record.withArrivalAt(0L);
+			// A viagem acabou, mas a duração dela fica na ficha (TravelInfo.arrived): a sessão longe, que
+			// começou na partida, continua, e o FarClock ainda cobra a fome da viagem.
+			JnpcRecord arrived = record.withTravel(record.travel().arrived());
 			Optional<GlobalPos> home = record.farPos();
 			ServerLevel homeLevel = home.map(pos -> server.getLevel(pos.dimension())).orElse(null);
 			if (home.isPresent() && homeLevel != null && !FarSimulation.hasRealPlayerNear(homeLevel,
 					ChunkPos.containing(home.get().pos()), server.getPlayerList().getSimulationDistance())) {
-				data.put(arrived.withFar(home.get(), server.overworld().getGameTime()));
+				// farSince NÃO muda: a sessão continua a mesma (etapa 7).
+				data.put(arrived);
 				saveNow(server);
 				IStillHere.LOGGER.info("JNPC of {} arrived home with no real player nearby: it stays as data", record.name());
 				continue;
 			}
 			// Ficha antiga (viagem começada antes da Fase 4, sem farPos) ou jogador perto: nasce na base.
+			// A sessão da viagem (fome do caminho) é aplicada no spawn, pelo FarClock, com a ficha "arrived".
+			JnpcRecord session = arrived.farPos().isPresent() ? arrived : null;
 			arrived = arrived.withoutFar();
 			data.put(arrived);
-			if (spawn(server, arrived)) {
+			if (spawn(server, arrived, session)) {
 				IStillHere.LOGGER.info("JNPC of {} arrived home", record.name());
 			} else {
 				data.remove(record.uuid());

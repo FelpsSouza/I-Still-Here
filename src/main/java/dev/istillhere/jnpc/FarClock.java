@@ -21,7 +21,10 @@
  * O QUE MAIS ACONTECE LONGE: lutas esperadas (etapa 4, FarCombat) e o rendimento da tarefa (etapa 6,
  * FarWork: este cálculo só conta quanto tempo o JNPC passou trabalhando na linha, em taskTicks; o
  * FarWork transforma esse tempo em itens). A linha do livro não muda longe.
- * TODO(fase4): etapa 6b (caça) e etapa 7 (baú longe e viagem).
+ *
+ * VIAGEM PARA CASA (etapa 7): a sessão longe de uma viagem começa na partida. Os primeiros
+ * travel.ticks da sessão são a viagem: gastam a fome de andar (hunger.walk_cost) e não rendem trabalho.
+ * Lutas só depois de far.travel_safe_minutes (numa viagem curta, só depois da chegada).
  *
  * O que fica DE FORA de propósito: efeitos de comer (ex.: o veneno do baiacu, o teleporte da fruta do
  * coro). O cálculo só soma fome e saturação, para nada acontecer "no vazio" fora do mundo.
@@ -196,6 +199,14 @@ public final class FarClock {
 		double walkRate = rate(IStillHereConfig.HUNGER_WALK_COST.get());
 		double taskRate = taskRate(ToDoListBook.readTasksQuietly(player), record.taskIndex());
 
+		// Etapa 7: a sessão de uma viagem para casa começa na partida. Os primeiros travelTicks são a
+		// viagem: gasta a fome de andar e não conta como trabalho da linha do livro.
+		long travelTicks = Math.max(0L, record.travel().ticks());
+		// Risco da viagem (decisão do usuário): os primeiros far.travel_safe_minutes são seguros; numa
+		// viagem curta, ela toda. Nenhuma luta é sorteada antes de noFightEnd.
+		long safeTicks = (long) (IStillHereConfig.FAR_TRAVEL_SAFE_MINUTES.get() * TICKS_PER_MINUTE);
+		long noFightEnd = travelTicks <= safeTicks ? travelTicks : safeTicks;
+
 		List<Food> foods = edibleFoods(player.getInventory());
 		Map<Integer, Integer> eaten = new LinkedHashMap<>();
 		End end = End.NONE;
@@ -204,12 +215,14 @@ public final class FarClock {
 
 		// Sem tarefa nenhuma (ou só "seguir"), sem "sem comida" e fora do modo bolsa cheia, o JNPC ao vivo
 		// fica parado e "dormindo" (JnpcPlayer.isAwake): nem a fome nem a regeneração rodam. Longe, igual.
-		boolean idle = taskRate < 0.0 && starvingTicks < 0.0 && fullBagTicks < 0.0;
+		// A viagem para casa (etapa 7) não é "parado": ele está andando.
+		boolean idle = taskRate < 0.0 && starvingTicks < 0.0 && fullBagTicks < 0.0 && record.travel().ticks() <= 0L;
 
 		// Lutas esperadas (etapa 4). O JNPC parado e "dormindo" também não luta (decisão a nivelar).
 		FarCombat.Plan fights = idle ? null : FarCombat.plan(player, record, clockAtStart);
 		FarCombat.Tally tally = new FarCombat.Tally();
-		long nextFight = fights == null ? Long.MAX_VALUE : fights.nextFight(0L);
+		// nextFight(t) sorteia uma luta DEPOIS de t: partir de noFightEnd - 1 pula a parte segura da viagem.
+		long nextFight = fights == null ? Long.MAX_VALUE : fights.nextFight(Math.max(0L, noFightEnd - 1L));
 
 		while (!idle && t < ticks) {
 			long left = ticks - t;
@@ -279,14 +292,19 @@ public final class FarClock {
 				continue;
 			}
 
-			// 3b. Com comida: atividade da linha do livro, ou andar no modo bolsa cheia.
-			boolean fullBag = fullBagTicks >= 0.0;
+			// 3b. Com comida: a viagem para casa (etapa 7), a atividade da linha do livro, ou andar no
+			// modo bolsa cheia. Na viagem os relógios da bolsa cheia não andam (ele está a caminho).
+			boolean traveling = t < travelTicks;
+			if (!traveling && taskRate < 0.0 && fullBagTicks < 0.0) {
+				break; // chegou e não tem tarefa: na base ele fica parado e "dormindo" (ver idle acima)
+			}
+			boolean fullBag = !traveling && fullBagTicks >= 0.0;
 			if (fullBag && fullBagTicks >= fullBagEnd) {
 				end = End.FULL_BAG;
 				break;
 			}
-			double rate = fullBag ? walkRate : Math.max(0.0, taskRate);
-			long dt = left;
+			double rate = traveling || fullBag ? walkRate : Math.max(0.0, taskRate);
+			long dt = traveling ? Math.min(left, travelTicks - t) : left;
 			if (rate > 0.0) {
 				dt = Math.min(dt, (long) Math.ceil(Math.max(0.0F, EXHAUSTION_DROP - exhaustion) / rate) + 1L);
 			}
@@ -310,7 +328,9 @@ public final class FarClock {
 			// 4. Avança até o acontecimento e o aplica.
 			exhaustion = Math.min(MAX_EXHAUSTION, exhaustion + (float) (rate * dt));
 			tickTimer = regenInterval > 0 ? tickTimer + (int) Math.min(dt, Integer.MAX_VALUE) : 0;
-			if (fullBag) {
+			if (traveling) {
+				// viagem: só a fome de andar, nada rende
+			} else if (fullBag) {
 				fullBagTicks += dt;
 			} else if (rate > 0.0) {
 				taskTicks += dt; // fazendo a linha do livro (rende no FarWork)

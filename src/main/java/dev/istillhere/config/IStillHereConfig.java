@@ -240,6 +240,13 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue FAR_BLOCKS_PER_TICK;
 
 	/**
+	 * far.travel_safe_minutes: minutos da viagem para casa sem risco (Fase 4, etapa 7; decisão do
+	 * usuário em 2026-12-06). Viagem mais longa: só o tempo que passar disso tem lutas esperadas, com o
+	 * perigo da área da base (o caminho não é olhado). Ver FarClock.
+	 */
+	public static final ModConfigSpec.DoubleValue FAR_TRAVEL_SAFE_MINUTES;
+
+	/**
 	 * risk.encounters_per_hour: monstros enfrentados por hora (de servidor ligado) longe, numa área em
 	 * que a soma das chances do perigo (DangerScanner) fosse 100%. A área real usa a fração dela: na
 	 * planície à noite (~27%) o padrão 40 dá cerca de 11 lutas por hora. Ver FarCombat.
@@ -448,6 +455,9 @@ public final class IStillHereConfig {
 		FAR_BLOCKS_PER_TICK = register(builder
 				.comment("Na volta ao mundo, a colheita e as árvores da patrulha longe são feitas de verdade, em ritmo acelerado: no máximo este número de blocos quebrados ou plantados por tick.")
 				.defineInRange("blocks_per_tick", 4, 1, 64));
+		FAR_TRAVEL_SAFE_MINUTES = register(builder
+				.comment("A viagem para casa gasta fome (hunger.walk_cost). Os primeiros minutos dela são seguros; numa viagem mais longa, o tempo além deste tem lutas esperadas (perigo da área da base).")
+				.defineInRange("travel_safe_minutes", 3.0, 0.0, 1440.0));
 		builder.pop();
 
 		builder.comment("Risco (Fase 4): lutas esperadas enquanto o JNPC está longe, morte e punição.").push("risk");

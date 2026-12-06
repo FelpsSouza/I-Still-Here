@@ -154,6 +154,18 @@ Decisões tomadas pelo Claude na etapa 6c (**confirmar com o usuário**):
 - O tempo que sobra depois da lista se perde (decisão B); a patrulha continua normal depois.
 - A quebra acelerada não dispara o evento de clique esquerdo (LeftClickBlock), só o de quebra (BreakBlockEvent); mods de claim que só olham o clique não recusam. Ao vivo continua o caminho completo.
 
+### Etapa 7: decisões do usuário (2026-12-06)
+
+- **Risco da viagem para casa:** os primeiros **3 minutos** são seguros (config nova `far.travel_safe_minutes`, padrão 3). Numa viagem mais longa, **só o tempo além disso** tem lutas esperadas, com o perigo da área da base (o caminho não é olhado).
+- **Baú longe ou em outra dimensão com o JNPC ao vivo:** **viagem de depósito**. Na mesma dimensão, ele some como na viagem para casa, guarda no baú (chunk carregado só naquele instante) e reaparece onde estava depois do tempo de ida e volta. Em outra dimensão (sem portal conhecido), a bolsa fica para o login, como hoje.
+- **Depósito longe quando o dono entra:** o mod dispara para o dono o **mesmo evento de clique com o botão direito** que os mods de claim escutam, sem abrir a tela. Se ninguém negar, guarda pela capability do baú, e o trabalho longe continua rendendo depois de cada depósito.
+
+**Etapa 7a concluída (fome e risco da viagem para casa).** A ficha chegou ao limite de 16 campos, então a viagem virou um grupo, `TravelInfo` (pacote `data`). Ele fica no lugar do antigo `arrival_at`, com campos soltos (`MapCodec`), e fichas antigas continuam abrindo. Guarda a hora da chegada, a hora e o lugar da partida e a duração em ticks. A sessão longe de uma viagem agora começa **na partida** (`farSince` = partida). No `FarClock`, os primeiros `travel.ticks` da sessão gastam a fome de andar (`hunger.walk_cost`), não rendem trabalho e não andam o relógio da bolsa cheia. Lutas só depois de `min(duração, far.travel_safe_minutes)`. Ao chegar sem ninguém perto, a sessão continua a mesma (antes ela recomeçava na chegada). Ao chegar com alguém perto, o JNPC nasce aplicando a sessão da viagem. Se o dono entra no meio da viagem, a fome do caminho até ali é aplicada nele. Depois da viagem, sem tarefa, o relógio para (ele fica parado e "dormindo" na base). Config nova em `far`: `travel_safe_minutes` (3). Testado com servidor + clientes Alice e Bob (Bob na base, "patrulhar 8 pacifico", meia-noite):
+- `/tp` do JNPC a 977 blocos → viagem de 226 s; com `travel_safe_minutes` 1 e `risk.encounters_per_hour` 1000 (só no teste), na chegada: "3 min away, ate 1 item", 4 lutas e morte por zumbi (ele estava sem armadura), punição aplicada.
+- Viagem de 156 s com `travel_safe_minutes` 3 e `walk_cost` 0,5 (só no teste): 0 lutas; saturação de 5,4 para 0,4 (cansaço esperado de 1,9 + 20,8 = 5 quedas de saturação, igual à conta).
+
+**Não testado:** reinício do servidor no meio da viagem; o dono entrando no meio da viagem (mesmo caminho do login com o JNPC longe).
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)

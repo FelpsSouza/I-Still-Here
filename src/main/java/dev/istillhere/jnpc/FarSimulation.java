@@ -239,7 +239,9 @@ public final class FarSimulation {
 		}
 		MinecraftServer server = player.level().getServer();
 		JnpcSavedData.get(server).get(player.getUUID())
-				.filter(JnpcRecord::isFar)
+				// Longe OU viajando para casa (etapa 7: a viagem também gasta fome; a ficha de uma viagem
+				// tem farPos, a base, e a sessão começou na partida).
+				.filter(record -> record.farPos().isPresent())
 				.flatMap(record -> FarClock.catchUp(player, record, server.overworld().getGameTime()))
 				.filter(result -> result.end() == FarClock.End.DEATH)
 				.ifPresent(result -> {
