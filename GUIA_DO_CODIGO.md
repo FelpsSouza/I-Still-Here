@@ -1,9 +1,12 @@
 # Guia do Código — I Still Here (NeoForge 26.1.2)
 
-Atualizado no **fechamento da Fase 3 em NeoForge** (2026-12-06): além da Fase 2 (livro To Do List, patrulhar, seguir com portais,
-viagem para casa, combate, poções, fuga de pillagers, Mau Presságio, configuração do host), a fome real, a bolsa de
+Atualizado no **fechamento da Fase 4 em NeoForge** (2026-12-06). Fases 1 a 3: livro To Do List, patrulhar, seguir com portais,
+viagem para casa, combate, poções, fuga de pillagers, Mau Presságio, configuração do host, a fome real, a bolsa de
 expedição, quebrar blocos, minerar e coletar, o Baú de Expedição (com baús temporários), colheita e árvores na
 patrulha (com a torre de blocos), a caça e as falas do JNPC em datapack.
+Fase 4: a **simulação longe** (o JNPC sem jogador real por perto vira "só dados"): o perigo da área, as lutas
+esperadas, a morte e a punição, o rendimento da tarefa longe, a viagem para casa com fome, risco e encontro no
+caminho, o Baú de Expedição longe e o arco ou a besta.
 
 O mod está sendo **reconstruído em NeoForge 26.1.2**, fase por fase. A versão anterior (Fabric 1.21.11, Fases 1 a 3)
 e o guia dela continuam na tag `v0.3.0-mc1.21.11`: `git show v0.3.0-mc1.21.11:GUIA_DO_CODIGO.md`.
@@ -39,7 +42,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | Arquivo | Para que serve |
 |---|---|
 | `templates/META-INF/neoforge.mods.toml` | "RG" do mod para o NeoForge (substitui o `fabric.mod.json`). É um modelo: os valores vêm do `gradle.properties` no build. Declara os mixins. **Armadilha:** não escreva cifrão + chaves nos comentários dele (o build tenta substituir e falha). |
-| `resources/META-INF/accesstransformer.cfg` | **Access transformer**: torna público um campo privado do jogo (`authenticatedProfile`, do login). O NeoForge o acha sozinho nesse caminho. |
+| `resources/META-INF/accesstransformer.cfg` | **Access transformer**: torna públicos campos privados do jogo: `authenticatedProfile` (do login) e, na Fase 4, `exhaustionLevel` e `tickTimer` da fome (`FoodData`), que o relógio longe lê e grava. O NeoForge o acha sozinho nesse caminho. |
 | `resources/i_still_here.mixins.json` | Lista os mixins do mod. **Todo mixin novo precisa entrar aqui**, senão é ignorado. `defaultRequire: 1` = se um mixin não encaixar no jogo, o jogo para com erro (melhor que falhar em silêncio). |
 | `resources/data/i_still_here/recipe/to_do_list.json` | Receita do livro To Do List: livro + pena + carne (tag `animal_meat`), sem forma, cabe na grade 2x2. |
 | `resources/data/i_still_here/tags/item/animal_meat.json` | Tag "carne de animal": junta as tags `c:foods/raw_meat` e `c:foods/cooked_meat` (carnes de outros mods entram sozinhas). |
@@ -56,6 +59,9 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/tags/block/jnpc_hand_breakable.json` | Blocos que o JNPC também quebra com a mão (tronco, terra, folhas, plantas), quando não tem ferramenta melhor. |
 | `resources/data/i_still_here/tags/block/jnpc_diggable.json` | Blocos que podem ser "blocos de acesso" (pedras-base, terra, netherrack...): os únicos que o JNPC quebra para alcançar um veio escondido. |
 | `resources/data/i_still_here/tags/entity_type/jnpc_huntable.json` | Animais caçáveis (vaca, porco, galinha, ovelha, coelho, coguvaca). |
+| `resources/data/i_still_here/tags/entity_type/jnpc_risk_ignored.json` | Monstros que **não** contam no perigo da área (Fase 4): chefes e o Warden (Wither, Dragão, Warden, Guardião Ancião). |
+| `resources/data/i_still_here/tags/entity_type/jnpc_risk_own_rules.json` | Monstros com regras próprias de criação (slime, blaze, ghast, cubo de magma, piglins, hoglin): o perigo os confere com as regras normais do jogo, sem a conta de luz. |
+| `resources/data/i_still_here/tags/entity_type/jnpc_unknown_lands_mobs.json` | Monstros das "terras desconhecidas" (área que não pôde ser olhada): zumbi, esqueleto, aranha e creeper. |
 | `resources/data/i_still_here/tags/block/jnpc_chest_refused.json` | Tag dos blocos com inventário que **não** servem de Baú de Expedição (fornalhas, funil, suporte de poções, ejetor, compostor, estantes...). O host muda por datapack. |
 
 ### `src/main/java/dev/istillhere`
@@ -67,8 +73,8 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | Arquivo | Papel |
 |---|---|
 | `IStillHere.java` | **Classe `@Mod` (entrada do mod).** Registra a config e os attachments e liga todos os eventos. Comece a leitura por aqui. |
-| `config/IStillHereConfig.java` | **A configuração do host** (`config/i_still_here-server.toml`): todas as chaves das áreas `follow`, `potions`, `patrol`, `raids`, `hunger` e `gather`, com padrão, limites e comentário. |
-| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear` e `debug ...` (walk, restart, hunger, speed, starve, bag, depositfail, fillbag, overflow, break, setchest, huntcheck, pillarblocks; só OP). |
+| `config/IStillHereConfig.java` | **A configuração do host** (`config/i_still_here-server.toml`): todas as chaves das áreas `follow`, `potions`, `patrol`, `raids`, `hunger`, `gather`, `far` e `risk` (as duas últimas da Fase 4), com padrão, limites e comentário. |
+| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear` e `debug ...` (walk, restart, hunger, speed, starve, bag, depositfail, fillbag, overflow, break, setchest, huntcheck, pillarblocks e, na Fase 4, farclock, risk e combat; só OP). |
 | `command/ConfigCommand.java` | `/istillhere <área> [chave] [valor]`: mostra e muda a configuração, validando e gravando no arquivo. |
 | `network/ModNetwork.java` | Canal de rede obrigatório: é o que impede um cliente sem o mod de entrar. |
 
@@ -76,7 +82,15 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 
 | Arquivo | Papel |
 |---|---|
-| `jnpc/JnpcManager.java` | **O gerente.** Cria e remove JNPCs, mantém a lista salva em dia, faz a **viagem para casa** (sumir, esperar, reaparecer), as saídas por fome e por bolsa cheia e grava os relógios na ficha. |
+| `jnpc/JnpcManager.java` | **O gerente.** Cria e remove JNPCs, mantém a lista salva em dia, faz a **viagem para casa** e a **viagem de depósito** (sumir, esperar, reaparecer), as saídas por fome e por bolsa cheia, a morte (`requestDeath`) e grava os relógios na ficha. Ao reaparecer, aplica o tempo passado longe (`FarClock.catchUp`). |
+| `jnpc/FarSimulation.java` | **A fronteira perto/longe** (Fase 4): a cada 1 s tira do mundo o JNPC sem jogador real na distância de simulação (vira "só dados") e o traz de volta quando alguém chega perto, na hora prevista do fim ou no meio da viagem para casa (no chão seguro mais perto do ponto do caminho). No login do dono com o JNPC longe, aplica o cálculo direto no dono. |
+| `jnpc/FarClock.java` | **O relógio longe**: calcula de uma vez, "por eventos", o que o tempo longe fez com a fome (comer, vida, "sem comida", bolsa cheia, viagem) e chama as lutas (`FarCombat`) e o rendimento (`FarWork`). Também prevê quando a sessão longe acaba. |
+| `jnpc/DangerScanner.java` | **O perigo da área**: na saída para longe, olha a área da tarefa uma vez e anota a chance de cada monstro de dia e de noite, com as regras de criação do jogo (bioma, estrutura, luz). |
+| `jnpc/FarCombat.java` | **As lutas esperadas**: plano de luta por monstro (golpes, dano tomado, desgaste, XP; espada ou arco, o que tomar menos dano), sorteio repetível das lutas e, no fim, desgaste, flechas, drops e XP aplicados de verdade. Também "terras desconhecidas". |
+| `jnpc/JnpcDeath.java` | **A morte e a punição**: perda de parte da bolsa e desgaste dos itens (regras diferentes com keepInventory ou mod de lápide), sem tela de morte; o dono volta na base com um aviso. |
+| `jnpc/WorkScanner.java` | Na saída para longe, anota o que a tarefa pode render: os blocos-alvo à mostra de minerar/coletar e os animais caçáveis (com as regras da caça). |
+| `jnpc/FarWork.java` | **O rendimento longe** por valor esperado: cada bloco ou animal anotado vira o sorteio da loot table real, com o tempo de trabalho e o freio anti-farm; bolsa cheia → `FarDeposit`. |
+| `jnpc/FarDeposit.java` | A ida ao Baú de Expedição no cálculo longe: tira a ida e volta do tempo de trabalho e guarda a bolsa de verdade (chunk do baú carregado só naquele instante). |
 | `jnpc/JnpcPlayer.java` | O JNPC em si: um `ServerPlayer` (jogador falso). Roda a física só quando está "acordado" (com tarefa, luta ou fuga) e chama o cérebro a cada tick. |
 | `jnpc/JnpcConnection.java` | A "conexão de mentira" do JNPC: canal embutido de teste, configurado como cliente NeoForge completo; descarta tudo o que o servidor manda. |
 | `jnpc/JnpcFoodData.java` | A barra de fome do JNPC: a do jogo (gasta e regenera), com um piso em `hunger.starving_level` para ele nunca morrer de fome. |
@@ -87,10 +101,13 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 
 | Arquivo | Papel |
 |---|---|
-| `data/JnpcRecord.java` | A "ficha" de um JNPC: perfil (UUID, nome, skin), aparência, hora de criação, linha atual do livro, hora da viagem para casa, os relógios do "sem comida" e da bolsa cheia, as árvores 2x2 reservadas, os blocos de uma torre em pé (para desfazê-la depois de um crash) e a hora da próxima caça. |
+| `data/JnpcRecord.java` | A "ficha" de um JNPC: perfil (UUID, nome, skin), aparência, hora de criação, linha atual do livro, a viagem (`TravelInfo`), os relógios do "sem comida" e da bolsa cheia, as árvores 2x2 reservadas, os blocos de uma torre em pé (para desfazê-la depois de um crash), a hora da próxima caça e, na Fase 4, a sessão longe: onde (`farPos`), desde quando (`farSince`), o fim previsto (`farEndsAt`), o perigo (`DangerProfile`) e o rendimento possível (`WorkProfile`). **Armadilha:** o codec já tem 16 campos, o máximo; dado novo entra num record aninhado (como o `TravelInfo`). |
+| `data/TravelInfo.java` | A viagem para casa ou de depósito: hora da chegada, hora da partida, de onde partiu e quantos ticks dura. Campos soltos na ficha (fichas antigas continuam sendo lidas). |
+| `data/DangerProfile.java` | O perigo da área gravado na ficha: cada monstro com a chance de dia, de noite e o tamanho do grupo (ou "desconhecido"). |
+| `data/WorkProfile.java` | O que a tarefa pode render longe, gravado na ficha: os blocos-alvo e os animais caçáveis da área, com quantidades. |
 | `data/PendingReplant.java` | Uma árvore 2x2 reservada: onde plantar as 4 mudas e de qual espécie (gravada na ficha até a bolsa ter as mudas; esquecida no login do dono). |
 | `data/JnpcSavedData.java` | A lista de fichas, salva em `world/data/i_still_here/jnpcs.dat`. |
-| `data/ModAttachments.java` | Os dados que o mod pendura no jogador (gravados no `.dat` dele): "livro já entregue", a bolsa de expedição e os avisos do JNPC ao dono. |
+| `data/ModAttachments.java` | Os dados que o mod pendura no jogador (gravados no `.dat` dele): "livro já entregue", a bolsa de expedição, os avisos do JNPC ao dono e a marca da última sessão longe já aplicada (`FAR_CLOCK_APPLIED`, contra cobrança dupla). |
 
 **`book/` e `task/`: o livro e as tarefas**
 
@@ -116,9 +133,10 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `ai/FollowBehavior.java` | Seguir: anda atrás do alvo, atravessa o mesmo portal e desiste com aviso (End, `/tp`, logout, longe demais). |
 | `ai/GatherBehavior.java` | **Minerar e coletar** (etapa 4): busca os blocos da tag num cubo em volta da base, sem túneis (com a exceção dos blocos de acesso), anda e quebra; bolsa cheia → baú e continua; acabou → baú e próxima linha. Também corta uma árvore da patrulha ("modo árvore"). |
 | `ai/HuntBehavior.java` | A tarefa "caçar [alvo] [raio]" (etapa 7c): caça com as regras e o intervalo da patrulha, em qualquer modo; esperando o intervalo, passeia em volta da base (custo de fome `hunger.hunt_wait_cost`); bolsa cheia → guarda e continua; nenhum animal do alvo sobrando → guarda e segue para a próxima linha. |
-| `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia. Baú cheio, quebrado ou recusado → guarda em **baús temporários** ao lado (`OverflowChests.placeTemporary`); sem solução → próxima linha (ou modo bolsa cheia na patrulha). |
+| `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia. Baú cheio, quebrado ou recusado → guarda em **baús temporários** ao lado (`OverflowChests.placeTemporary`); sem solução → próxima linha (ou modo bolsa cheia na patrulha). Baú na mesma dimensão a mais de `gather.chest_max_distance`: **viagem de depósito** (Fase 4): anda um pouco na direção dele, guarda com o clique normal e some pelo tempo de ida e volta. |
 | `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão; pela torre se estiverem altas) para ganhar mudas e replanta com a muda da espécie de folha mais quebrada no lugar do tronco. Sem muda, não replanta; árvore 2x2 com menos de 4 mudas vira uma reserva (`PendingReplant`). Depois volta à patrulha. |
-| `ai/ReturnHomeBehavior.java` | Volta para casa: a pé se a base está perto; senão some longe dos jogadores e pede a viagem ao gerente. |
+| `ai/ReturnHomeBehavior.java` | Volta para casa: a pé se a base está perto; senão some longe dos jogadores e pede a viagem ao gerente. No fim de uma viagem encontrada no caminho (Fase 4), vai a pé até a base enquanto alguém o vê. |
+| `ai/FarCatchUp.java` | A colheita e as árvores que a patrulha teria feito longe, aplicadas **de verdade** quando o JNPC volta ao mundo, em ritmo acelerado (`far.blocks_per_tick`) e sem o JNPC andar. |
 | `ai/HomePoint.java` | A base: ponto de respawn (cama, âncora) ou spawn do mundo. |
 | `ai/JnpcNavigator.java` | As "pernas": caminho calculado por um zumbi fantasma (nunca colocado no mundo) e as "teclas" de andar, pular e correr. |
 | `ai/BlockBreaker.java` | **As "mãos"** (etapa 3): quebra um bloco pelo mesmo caminho do servidor para um jogador real (claims, proteção do spawn, loot table, desgaste), escolhendo a melhor ferramenta; folhas não pedidas só com enxada ou mão. |
@@ -129,10 +147,10 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `ai/PlantPicking.java` | Colhe frutas doces e brilhantes com o botão direito e a mão vazia; as frutas que o jogo joga no chão vão direto para a bolsa (captura pelo `EntityJoinLevelEvent` só durante o clique). |
 | `ai/HuntRules.java` | Regras da caça (etapa 7): quem pode ser caçado. Só animais da tag `jnpc_huntable`; nunca com nome, na guia, domesticado, selado ou filhote; nunca em cercado (teste de saída); nunca deixando a espécie com `patrol.min_adults` adultos ou menos no raio. |
 | `ai/HuntWork.java` | A caça dentro da patrulha ativa (etapa 7b) e da tarefa "caçar" (etapa 7c, com o filtro do alvo): a cada segundo procura o animal mais perto que o `HuntRules` libera (só com espaço na bolsa e passado o intervalo `patrol.hunt_interval`), entrega ao combate e vê se o animal morreu (conta e começa o intervalo, gravado na ficha) ou escapou (1 min de lado; na 3ª fuga, ignorado até a patrulha ou a tarefa acabar). |
-| `ai/JnpcCombat.java` | **O combate**: autodefesa, defesa do alvo, ajuda no ataque, invasores da patrulha ativa, caça, creepers, escudo e retirada com vida baixa. Desiste depois de 10 s sem um golpe que **tire vida** (alvo invulnerável ou protegido). |
+| `ai/JnpcCombat.java` | **O combate**: autodefesa, defesa do alvo, ajuda no ataque, invasores da patrulha ativa, caça, creepers, escudo e retirada com vida baixa. Com arco ou besta e munição, atira quando o alvo está a mais de 5 blocos e ninguém está na linha de tiro (Fase 4); perto, espada. Desiste depois de 10 s sem um golpe que **tire vida** (alvo invulnerável ou protegido). |
 | `ai/CombatTargets.java` | Quem pode ser atacado (só hostis; nunca jogadores, pets, aldeões e golems) e quem pode ser atacado por iniciativa. |
 | `ai/CombatEquipment.java` | Escolhe a melhor arma pelos atributos do item, arco/besta com munição e escudo na mão secundária. |
-| `ai/CombatEvents.java` | Eventos de dano: o golpe que mataria vira viagem para casa; quem bate vira alvo; e a rede de segurança contra raids. |
+| `ai/CombatEvents.java` | Eventos de dano: o golpe que mataria é anulado e vira a **morte do JNPC** (Fase 4, `JnpcDeath`); quem bate vira alvo; e a rede de segurança contra raids. |
 | `ai/PotionSupport.java` | Poções de arremesso no alvo seguido (cura, fogo, ar, buffs), com mira por simulação do voo. |
 | `ai/RaiderAvoidance.java` | Fuga de pillagers (áreas evitadas, encurralado) e Mau Presságio (não entra em vila). |
 
@@ -143,7 +161,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `bag/ExpeditionBag.java` | **A bolsa de expedição** (etapa 2): itens e XP que o JNPC coletou, separados do inventário, num attachment do `.dat`. Recebe os drops de blocos (`BlockDropsEvent`) e de mobs mortos pelo JNPC (`LivingDropsEvent`, `LivingExperienceDropEvent`). |
 | `bag/BagDelivery.java` | No login do dono: mostra os avisos do JNPC e entrega a bolsa (itens no inventário, sobra no baú de sobra, XP somado). |
 | `bag/OverflowChests.java` | O "baú de sobra" (criado perto do dono quando a bolsa não cabe no inventário) e os **baús temporários** (criados pelo JNPC ao lado do Baú de Expedição que recusou, até `gather.max_temporary_chests`): só o dono abre primeiro, ninguém quebra, somem quando vazios. |
-| `bag/ExpeditionChest.java` | **Baú de Expedição** (etapa 5): escolha com Shift + botão direito segurando o livro (o livro nunca abre nesse clique) e o depósito da bolsa pela capability de itens do NeoForge (pela face virada para o JNPC e, se ela recusar, pelo bloco inteiro). |
+| `bag/ExpeditionChest.java` | **Baú de Expedição** (etapa 5): escolha com Shift + botão direito segurando o livro (o livro nunca abre nesse clique) e o depósito da bolsa pela capability de itens do NeoForge (pela face virada para o JNPC e, se ela recusar, pelo bloco inteiro). Na Fase 4, `depositByEvent`: o depósito com a permissão pelo evento de clique (sem abrir a tela), usado longe e no login do dono. |
 | `bag/DropClaims.java` | "Reserva" por 5 s as posições acima de uma cana/bambu/cacto cortado: os pedaços de cima caem sozinhos (sem "quem quebrou" no evento) e, com a reserva, vão para a bolsa do JNPC. |
 | `bag/OwnerNotices.java` | Avisos que o JNPC deixa para o dono ler no próximo login (no máximo 10), guardados num attachment do `.dat`. |
 
@@ -228,11 +246,17 @@ Jogador A conecta de novo
   └─ PlayerLoggedInEvent  ──►  JnpcManager.onPlayerLoggedIn: log "state restored from their JNPC"
 ```
 
+**JNPC longe (Fase 4):** ele não está no mundo, então não há nada para expulsar. O dono entra normalmente
+(o `.dat` tem a posição onde o JNPC saiu) e a `FarSimulation` aplica nele, de uma vez, o tempo passado longe:
+fome e comida (`FarClock`), lutas (`FarCombat`), rendimento (`FarWork`, com idas ao baú pelo `FarDeposit`) e,
+se a conta terminou em morte, a punição (`JnpcDeath`). Depois a ficha é apagada.
+
 ### Desligamento, reinício e crash
 
 - **Desligamento normal:** `ServerStoppingEvent` liga a flag `serverStopping` (dispara antes de o jogo gravar e tirar os jogadores).
   - Quem estava online **não** vira JNPC.
-  - Os JNPCs que já existiam saem, gravam o `.dat` e **continuam na lista**.
+  - Os JNPCs que estavam no mundo viram "só dados" onde estão (com o perigo e o rendimento anotados, Fase 4), gravam o `.dat` e **continuam na lista**.
+  - O relógio longe conta o tempo do servidor ligado (ticks do mundo): o tempo com o servidor desligado não conta.
 - **Início do servidor:** `ServerStartedEvent` → `onServerStarted` recria cada JNPC da lista. Fichas que não servem mais (sem `.dat`, jogador banido) são apagadas.
 - **Crash:** jogadores (falsos ou não) não ficam gravados nos chunks, então não sobra JNPC órfão. No reinício, a lista recria os JNPCs a partir do `.dat`, sem duplicar itens.
 - **Pior caso:** o servidor cai entre um logout e a gravação da lista. Aquele JNPC não volta, mas o jogador não perde nada.
@@ -393,7 +417,7 @@ Login do dono: avisos e bolsa entregues (BagDelivery), como sempre
 3. O JNPC anda até o bloco de portal por onde o alvo entrou (`portalProcess.getEntryPosition()`), fica parado dentro e o **jogo** faz a travessia, com o atraso normal.
 4. Ao chegar, o evento dispara de novo, agora para o JNPC: `hasChangedDimension()` (o aviso que um cliente real daria) e o "seguir" continua.
 
-### Viagem para casa (o primeiro pedaço da simulação preguiçosa)
+### Viagem para casa
 
 ```
 ReturnHomeBehavior: base longe (> patrol.home_walk_distance) ou em outra dimensão
@@ -404,16 +428,44 @@ ReturnHomeBehavior: base longe (> patrol.home_walk_distance) ou em outra dimens�
         3. desce da montaria; marca o destino no JnpcPlayer
         4. disconnect → o jogo grava o .dat; JnpcPlayer.saveWithoutId troca a posição pela da base
         5. onJnpcRemoved: viajando → a ficha FICA na lista
-JnpcManager.checkArrivals (a cada 1 s): hora chegou e o dono não está online → spawn (lê o .dat: nasce na base)
+JnpcManager.checkArrivals (a cada 1 s): hora chegou e o dono não está online
+        → jogador real perto da base: spawn (lê o .dat: nasce na base)
+        → ninguém perto: continua "só dados" na base (Fase 4), na mesma sessão longe
 Dono entra durante a viagem → aparece na base (o .dat já diz isso) e a ficha é apagada
 Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (relógio do computador)
 ```
 
+**Fase 4:** a viagem é o começo de uma sessão longe (`farSince` = partida). Ela gasta a fome de andar e, depois de
+`far.travel_safe_minutes`, tem lutas esperadas. Na mesma dimensão o JNPC "está" num ponto da linha reta da partida
+até a base (`FarSimulation.travelPoint`); um jogador real perto desse ponto o faz reaparecer ali e terminar a pé.
+A **viagem de depósito** (baú longe, ao vivo) usa o mesmo caminho, com destino no próprio lugar, e não pode ser encontrada.
+
+### Longe dos jogadores: a simulação preguiçosa (Fase 4)
+
+```
+JnpcManager.onServerTick → FarSimulation (a cada 1 s)
+  ├─ JNPC no mundo, nenhum jogador real na distância de simulação por far.vanish_delay s
+  │     1. DangerScanner.scan → DangerProfile (monstros da área, dia e noite)
+  │     2. WorkScanner        → WorkProfile (blocos-alvo e animais da área)
+  │     3. FarClock.simulate  → prevê o fim (fome, bolsa cheia, morte) → farEndsAt
+  │     4. ficha gravada (farPos, farSince) e o JNPC sai do mundo (os chunks descarregam)
+  ├─ jogador real chega perto de farPos (ou chega a hora do fim, ou do ponto da viagem)
+  │     → JnpcManager.spawn → FarClock.catchUp: fome e comida, FarCombat (lutas), FarWork (rendimento)
+  │       → patrulha: FarCatchUp faz a colheita e as árvores de verdade, acelerado
+  │       → acabou em morte: JnpcDeath; acabou por fome ou bolsa cheia: sai com a fala de sempre
+  └─ dono entra com o JNPC longe → o mesmo cálculo aplicado direto no dono (sem o FarCatchUp)
+```
+
+- **Sem cobrança dupla:** a sessão aplicada fica marcada no attachment `FAR_CLOCK_APPLIED` do dono, gravado no `.dat` junto com o inventário.
+- **Sorteio repetível:** as lutas usam uma semente fixa da sessão; a previsão do fim e o cálculo de verdade dão o mesmo resultado.
+- **Valor esperado:** longe, nenhum bloco é quebrado e nenhum animal morre. A lista anotada na saída vira sorteios das loot tables reais, com o freio anti-farm (`far.work_time_multiplier`, `far.hunt_interval_multiplier`), porque os blocos e animais reais continuam lá.
+
 ### Combate e dano
 
-- **Dano no JNPC:** normal (mobs, queda, lava). `CombatEvents.onLivingDamagePre` pega o golpe que mataria (dano ≥ vida + absorção), zera o dano e manda o JNPC viajar para casa. Um totem nunca é gasto.
+- **Dano no JNPC:** normal (mobs, queda, lava). `CombatEvents.onLivingDamagePre` pega o golpe que mataria (dano ≥ vida + absorção) e zera o dano; desde a Fase 4 isso é a **morte do JNPC** (`JnpcManager.requestDeath` → `JnpcDeath`: punição na bolsa e nos itens, saída do servidor, o dono volta na base). Um totem nunca é gasto.
 - **Quem o JNPC ataca:** quem o machucou (`CombatEvents.onLivingDamagePost` → `JnpcBrain.onHurtBy`), quem machucou o alvo seguido ou foi atacado por ele (anotações do próprio jogo: `getLastHurtByMob`, `getLastHurtMob`) e os invasores da patrulha ativa.
 - **Como:** melhor arma pela "nota" dano × velocidade; golpe só com a barra cheia (`Player.attack`, o mesmo do clique de um jogador); escudo levantado enquanto a barra enche; creeper só de longe (arco/besta) ou fugindo; vida abaixo de 30% → retirada.
+- **Arco e besta (Fase 4):** alvo a mais de 5 blocos (até 20), com munição, linha de visão e ninguém que não seja inimigo no caminho → para e atira. Longe, a conta (`FarCombat`) compara espada e arco e usa o que toma menos dano, enquanto houver flechas.
 - **Pillagers:** `RaiderAvoidance` os vê a até 24 blocos e foge (para o alvo seguido ou a base); a área fica evitada por 5 min; perto por 2 s seguidos mesmo fugindo = encurralado → luta por 10 s.
 - **Mau Presságio:** continua no JNPC; o JNPC não entra em vila (`ServerLevel.isVillage`); se a base fica numa vila, espera fora (a viagem também para fora da vila). Rede de segurança: `CombatEvents.onEffectApplicable` recusa o Presságio de Raid.
 
@@ -437,7 +489,14 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Apelidos de minerar/coletar | datapack: `data/<namespace>/jnpc_targets/*.json` |
 | O que pode ser bloco de acesso / o que a mão quebra | datapack: tags `block/jnpc_diggable.json` e `block/jnpc_hand_breakable.json` |
 | Raio do baú de sobra | config `gather.overflow_chest_radius` |
-| Golpe que mataria (hoje: viagem para casa) | `CombatEvents.onLivingDamagePre` |
+| Golpe que mataria (hoje: morte do JNPC) | `CombatEvents.onLivingDamagePre` e `JnpcDeath` |
+| Quando o JNPC vira "só dados" e quanto ele rende longe | config `far.vanish_delay`, `work_time_multiplier`, `walk_seconds_per_block`, `hunt_interval_multiplier`, `blocks_per_tick`, `travel_safe_minutes` |
+| Lutas longe, terras desconhecidas e punição da morte | config `risk.encounters_per_hour`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods` |
+| Monstros que não contam no perigo / com regras próprias / das terras desconhecidas | datapack: tags de entidade `jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` |
+| Quantos lugares o perigo olha e o tamanho da área | constantes no topo de `DangerScanner` (`SPOTS`...) |
+| Distância mínima e máxima do tiro de arco ao vivo | `JnpcCombat.RANGED_MIN_DISTANCE` (5) e `RANGED_MAX_DISTANCE` (20) |
+| Tempo de aproximação de graça na luta de arco longe | `FarCombat.RANGED_APPROACH_TICKS` (40 = 2 s) |
+| Margem do encontro no meio da viagem e busca do chão seguro | `FarSimulation.MEET_MARGIN`, `SAFE_GROUND_RADIUS`, `SAFE_GROUND_VERTICAL` |
 | Quem o JNPC pode atacar | `CombatTargets` |
 | De quem o JNPC foge | datapack: `data/i_still_here/tags/entity_type/jnpc_flee_from.json` |
 | Poções que o JNPC nunca joga | datapack: `data/i_still_here/tags/potion/jnpc_blocked.json` |
@@ -491,6 +550,23 @@ echo "istillhere list" >> run/console-in.txt           # manda um comando ao ser
 ```
 
 Comandos de teste do mod: `/istillhere debug walk <jogador> <x y z>` (anda até um bloco) e `/istillhere debug restart <jogador>` (relê o livro e recomeça da primeira linha, sem relogar o dono). `/istillhere debug huntcheck <jogador>` lista os animais perto do JNPC e diz se cada um pode ser caçado ou por que não (não caça nada).
+
+Comandos de teste da Fase 4:
+- `/istillhere debug risk <jogador>`: mostra o perigo da área (calculado agora, ou o gravado na ficha se o JNPC está longe).
+- `/istillhere debug combat <jogador> <minutos> [unknown]`: simula as lutas de N minutos com o JNPC no mundo, sem aplicar nada (com `unknown`, como terras desconhecidas).
+- `/istillhere debug farclock <jogador> <minutos>`: adianta o relógio de um JNPC longe (como se tivesse passado esse tempo).
+
+**Armadilhas de teste:** com o relógio do mundo parado (`gamerule advance_time false`), o perigo só noturno nunca gera lutas; mob com `NoAI` não cai (flutua onde nasceu).
+
+### Roteiro da Fase 4 (critérios de aceite)
+
+1. **Fronteira:** Bob longe do JNPC da Alice → depois de `far.vanish_delay` s ele sai do mundo ("now data only"); Bob volta → ele reaparece onde estava e `istillhere list` mostra a tarefa.
+2. **Relógio:** `debug farclock Alice 60` com o JNPC longe e o Bob voltando → a comida comida sai do inventário, na ordem certa.
+3. **Perigo e lutas:** `debug risk Alice` e `debug combat Alice 120` → monstros, chances, lutas e dano; à noite, a sessão longe aplica desgaste, drops e XP na bolsa.
+4. **Morte:** `debug combat` ou uma sessão longe longa sem armadura → "died ... a bolsa perdeu N%"; a Alice entra na base, com o aviso.
+5. **Rendimento:** "minerar carvão 8" longe por 30 min → blocos "minerados" viram carvão na bolsa; com a bolsa pequena, idas ao Baú de Expedição.
+6. **Viagem:** base longe → viagem com fome; o Bob no caminho → o JNPC aparece no chão perto dele e termina a pé.
+7. **Arco:** husk a 11 blocos → o JNPC atira; alguém na linha de tiro → não atira; sem flechas → espada.
 
 ### Roteiro da Fase 2 (critérios de aceite)
 
@@ -557,7 +633,14 @@ Comandos de teste do mod: `/istillhere debug walk <jogador> <x y z>` (anda até 
 | **Componente de dados** | Informação guardada num item (nome, dono, efeitos de poção...). Ex.: `custom_data`, `potion_contents`, `blocks_attacks` (escudo). |
 | **Atributo** | Número de uma entidade (dano, velocidade de ataque, vida máxima). Itens trazem modificadores que mudam esses números na mão. |
 | **Pathfinding (caminho)** | Cálculo da rota de um ponto a outro. O JNPC usa o de um zumbi "fantasma", que nunca entra no mundo. |
-| **Simulação preguiçosa** | Em vez de rodar o JNPC longe dos jogadores, o mod calcula o resultado pelo tempo passado. Na Fase 2 só existe a viagem para casa. |
+| **Simulação preguiçosa** | Em vez de rodar o JNPC longe dos jogadores, o mod calcula o resultado pelo tempo passado (Fase 4: `FarSimulation`, `FarClock`). |
+| **"Só dados" / sessão longe** | O JNPC fora do mundo, existindo só na ficha. A sessão começa quando ele sai (ou na partida de uma viagem) e termina quando o tempo é aplicado. |
+| **Ticket (de chunk)** | "Pedido" que mantém um chunk carregado. Todo jogador no mundo, o JNPC também, ganha um; por isso o JNPC sai do mundo quando ninguém está perto. |
+| **Distância de simulação** | Até quantos chunks em volta de um jogador o mundo "roda" (mobs, plantas). É a régua de "perto" da Fase 4. |
+| **Valor esperado** | A média do que aconteceria se a mesma coisa se repetisse muitas vezes. Longe, o mod usa médias e sorteios em vez de rodar o mundo. |
+| **Semente (do sorteio)** | Número que fixa a sequência de um sorteio: a mesma semente dá sempre os mesmos resultados. |
+| **Terras desconhecidas** | Área cujo perigo não pôde ser olhado: o perigo é sorteado pela dificuldade, e as recompensas contam em dobro. |
+| **MapCodec** | Variante do codec que grava os campos soltos dentro de outro objeto (usado pelo `TravelInfo` para não passar do limite de 16 campos da ficha). |
 | **Mau Presságio / Presságio de Raid** | Efeitos do jogo: com Mau Presságio, entrar numa vila troca o efeito pelo Presságio de Raid, que começa uma raid. |
 | **Vila (para o jogo)** | Área perto de pontos ocupados por aldeões (camas, sinos, locais de trabalho). Teste: `ServerLevel.isVillage`. |
 | **Heightmap** | Para cada coluna do mundo, a altura do bloco mais alto de cada tipo (usado para achar o chão). |
