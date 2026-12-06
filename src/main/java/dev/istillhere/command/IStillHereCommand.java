@@ -16,6 +16,8 @@
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
  *   /istillhere debug setchest <jogador> <x y z> -> grava o Baú de Expedição no livro (sem o clique)
  *   /istillhere debug risk <jogador>    -> mostra o perigo da área da tarefa (Fase 4, etapa 3)
+ *   /istillhere debug combat <jogador> <minutos> [unknown] -> simula N minutos longe (fome e lutas) sem mudar
+ *                                       nada (etapa 4); com "unknown", como se fossem terras desconhecidas
  *
  * BRIGADIER: é a biblioteca de comandos do Minecraft. Um comando é montado como uma árvore:
  * "literal" é uma palavra fixa (list, clear), "argument" é um valor digitado (o nome do jogador),
@@ -46,6 +48,8 @@ import dev.istillhere.data.DangerProfile;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.jnpc.DangerScanner;
+import dev.istillhere.jnpc.FarClock;
+import dev.istillhere.jnpc.FarCombat;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
@@ -183,7 +187,13 @@ public final class IStillHereCommand {
 										.executes(IStillHereCommand::debugFarClock))))
 				.then(Commands.literal("risk")
 						.then(jnpcArgument()
-								.executes(IStillHereCommand::debugRisk))));
+								.executes(IStillHereCommand::debugRisk)))
+				.then(Commands.literal("combat")
+						.then(jnpcArgument()
+								.then(Commands.argument(VALUE_ARGUMENT, DoubleArgumentType.doubleArg(1.0, MAX_DEBUG_FAR_MINUTES))
+										.executes(context -> debugCombat(context, false))
+										.then(Commands.literal("unknown")
+												.executes(context -> debugCombat(context, true)))))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
@@ -607,6 +617,43 @@ public final class IStillHereCommand {
 					+ ", noite " + DangerProfile.percent(entry.night())
 					+ String.format(java.util.Locale.ROOT, ", grupo de %.1f", entry.group())), false);
 		}
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug combat &lt;jogador&gt; &lt;minutos&gt; (teste da Fase 4, etapa 4): com o JNPC
+	 * no mundo, calcula o perigo da área agora e simula {@code minutos} minutos longe (fome, comida e
+	 * lutas esperadas), começando agora, SEM mudar nada no JNPC nem na ficha. Serve para nivelar os
+	 * números da área {@code risk}. Os drops não são sorteados (só no cálculo de verdade).
+	 *
+	 * @param context o contexto do comando
+	 * @param unknown {@code true} para simular "terras desconhecidas" (perigo desconhecido)
+	 * @return 1 se simulou, 0 se o JNPC não está no mundo
+	 */
+	private static int debugCombat(CommandContext<CommandSourceStack> context, boolean unknown) {
+		CommandSourceStack source = context.getSource();
+		String name = StringArgumentType.getString(context, PLAYER_ARGUMENT);
+		double minutes = DoubleArgumentType.getDouble(context, VALUE_ARGUMENT);
+		Optional<JnpcRecord> record = JnpcSavedData.get(source.getServer()).findByName(name);
+		if (record.isEmpty() || !(source.getServer().getPlayerList().getPlayer(record.get().uuid()) instanceof JnpcPlayer jnpc)) {
+			source.sendFailure(Component.literal("O JNPC de " + name + " não está no mundo."));
+			return 0;
+		}
+		long now = source.getServer().overworld().getGameTime();
+		// Uma ficha "de mentira" como se ele saísse agora: mesma conta da saída para longe.
+		JnpcRecord far = record.get().withFar(net.minecraft.core.GlobalPos.of(jnpc.level().dimension(), jnpc.blockPosition()), now)
+				.withDanger(unknown ? DangerProfile.UNKNOWN : DangerScanner.scan(jnpc, record.get().taskIndex()));
+		FarClock.Result result = FarClock.simulate(jnpc, far, (long) (minutes * 1200.0), jnpc.level().getOverworldClockTime());
+		FarCombat.Summary fights = result.fights();
+		source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+				"Simulação de %.0f min de %s (perigo: %s): %d min calculados, vida %.1f, fome %d, comeu %d, fim: %s",
+				minutes, name, fights.unknown() || !far.danger().isKnown() ? "terras desconhecidas" : "conhecido", result.simulatedTicks() / 1200L,
+				result.health(), result.food(), result.totalEaten(), result.end())), false);
+		source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+				"  %d luta(s), %.1f de dano tomado, %d golpe(s) da arma, desgaste de %d em cada peça de armadura, %d de XP",
+				fights.fights(), fights.damage(), fights.attacks(), fights.armorWear(), fights.xp())), false);
+		source.sendSuccess(() -> Component.literal("  derrotados: " + fights.kills()
+				+ (fights.killer() != null ? "; teria morrido para " + fights.killer() : "")), false);
 		return 1;
 	}
 

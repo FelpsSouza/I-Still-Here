@@ -16,6 +16,7 @@ package dev.istillhere.ai;
 
 import dev.istillhere.jnpc.JnpcPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
@@ -63,7 +64,7 @@ public final class CombatEquipment {
 	 * @param stack o item
 	 * @return a nota (maior = melhor)
 	 */
-	private static double meleeScore(JnpcPlayer jnpc, ItemStack stack) {
+	private static double meleeScore(ServerPlayer jnpc, ItemStack stack) {
 		ItemAttributeModifiers modifiers = stack.getAttributeModifiers();
 		double damage = modifiers.compute(Attributes.ATTACK_DAMAGE, jnpc.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), EquipmentSlot.MAINHAND);
 		double speed = modifiers.compute(Attributes.ATTACK_SPEED, jnpc.getAttributeBaseValue(Attributes.ATTACK_SPEED), EquipmentSlot.MAINHAND);
@@ -73,10 +74,13 @@ public final class CombatEquipment {
 	/**
 	 * Procura a melhor arma corpo a corpo do inventário principal.
 	 *
-	 * @param jnpc o JNPC
+	 * <p>Recebe um ServerPlayer (e não só o JnpcPlayer) porque o combate esperado da Fase 4 (FarCombat)
+	 * também roda sobre o dono real, no login, com o mesmo inventário.
+	 *
+	 * @param jnpc o JNPC (ou o dono, no cálculo do tempo longe)
 	 * @return a posição no inventário, ou {@link #NOT_FOUND} se nada é melhor que a mão vazia
 	 */
-	public static int bestMeleeSlot(JnpcPlayer jnpc) {
+	public static int bestMeleeSlot(ServerPlayer jnpc) {
 		Inventory inventory = jnpc.getInventory();
 		double best = meleeScore(jnpc, ItemStack.EMPTY); // a mão vazia é a referência
 		int bestSlot = NOT_FOUND;

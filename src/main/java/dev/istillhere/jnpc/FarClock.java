@@ -94,7 +94,12 @@ public final class FarClock {
 		/** Acabou por fome: patrulha e parada do "sem comida" completas. */
 		STARVATION,
 		/** Acabou por bolsa cheia sem onde guardar (patrol.full_bag_patrol_time completo). */
-		FULL_BAG
+		FULL_BAG,
+		/**
+		 * A vida acabou numa luta esperada (etapa 4). Até a etapa 5 (morte e punição) o JNPC fica com 1
+		 * de vida e volta ao mundo nessa hora. TODO(fase4): etapa 5 transforma isto em morte de verdade.
+		 */
+		DEATH
 	}
 
 	/**
@@ -109,10 +114,11 @@ public final class FarClock {
 	 * @param starvingTicks  relógio do "sem comida" no fim (-1 = ainda há comida)
 	 * @param fullBagTicks   relógio da bolsa cheia no fim (-1 = fora do modo)
 	 * @param eaten          quantas unidades foram comidas de cada espaço do inventário, na ordem
+	 * @param fights         o que as lutas esperadas deixaram (etapa 4; FarCombat)
 	 * @param end            se e como a sessão acabou
 	 */
 	public record Result(long simulatedTicks, int food, float saturation, float exhaustion, int tickTimer, float health,
-			double starvingTicks, double fullBagTicks, Map<Integer, Integer> eaten, End end) {
+			double starvingTicks, double fullBagTicks, Map<Integer, Integer> eaten, FarCombat.Summary fights, End end) {
 
 		/** @return quantas unidades de comida foram comidas ao todo */
 		public int totalEaten() {
@@ -151,16 +157,19 @@ public final class FarClock {
 	/**
 	 * Calcula, sem mudar nada no jogador, o que {@code ticks} ticks longe fariam com a fome dele.
 	 *
-	 * <p>O laço repete: (1) come o que puder; (2) vê se a comida acabou; (3) acha o próximo
-	 * acontecimento (cair um ponto, recuperar vida, acabar um relógio) e pula até ele; (4) aplica o
-	 * acontecimento. Para quando o tempo pedido acaba ou quando a sessão acaba (fome ou bolsa cheia).
+	 * <p>O laço repete: (1) come o que puder; (2) vê se a comida acabou; (3) se chegou a hora de uma
+	 * luta esperada (etapa 4, FarCombat), luta: perde vida e ganha cansaço; (4) acha o próximo
+	 * acontecimento (cair um ponto, recuperar vida, acabar um relógio, a próxima luta) e pula até ele;
+	 * (5) aplica o acontecimento. Para quando o tempo pedido acaba ou quando a sessão acaba (fome,
+	 * bolsa cheia ou vida no fim).
 	 *
-	 * @param player o jogador com o estado de partida (o JNPC, ou o dono no login)
-	 * @param record a ficha (linha do livro e relógios do "sem comida" e da bolsa cheia)
-	 * @param ticks  quantos ticks calcular
+	 * @param player       o jogador com o estado de partida (o JNPC, ou o dono no login)
+	 * @param record       a ficha (linha do livro, relógios do "sem comida" e da bolsa cheia, perigo)
+	 * @param ticks        quantos ticks calcular
+	 * @param clockAtStart relógio do dia do Overworld no começo da sessão (dia ou noite nas lutas)
 	 * @return o resultado
 	 */
-	public static Result simulate(ServerPlayer player, JnpcRecord record, long ticks) {
+	public static Result simulate(ServerPlayer player, JnpcRecord record, long ticks, long clockAtStart) {
 		FoodData foodData = player.getFoodData();
 		int food = foodData.getFoodLevel();
 		float saturation = foodData.getSaturationLevel();
@@ -192,6 +201,11 @@ public final class FarClock {
 		// fica parado e "dormindo" (JnpcPlayer.isAwake): nem a fome nem a regeneração rodam. Longe, igual.
 		boolean idle = taskRate < 0.0 && starvingTicks < 0.0 && fullBagTicks < 0.0;
 
+		// Lutas esperadas (etapa 4). O JNPC parado e "dormindo" também não luta (decisão a nivelar).
+		FarCombat.Plan fights = idle ? null : FarCombat.plan(player, record, clockAtStart);
+		FarCombat.Tally tally = new FarCombat.Tally();
+		long nextFight = fights == null ? Long.MAX_VALUE : fights.nextFight(0L);
+
 		while (!idle && t < ticks) {
 			long left = ticks - t;
 			boolean hurt = health < maxHealth;
@@ -217,6 +231,27 @@ public final class FarClock {
 				}
 			}
 
+			// 3. Hora de uma luta: perde a vida da luta e ganha o cansaço dos golpes. Depois volta ao
+			// começo do laço, para comer se a luta deixou o JNPC ferido e com fome baixa.
+			if (t >= nextFight) {
+				FarCombat.Fight fight = fights.fight(t, tally);
+				health -= fight.damage();
+				exhaustion = Math.min(MAX_EXHAUSTION, exhaustion + fight.foe().exhaustion());
+				float[] drained = drain(exhaustion, saturation, food, floor, peaceful);
+				exhaustion = drained[0];
+				saturation = drained[1];
+				food = (int) drained[2];
+				if (health <= 0.0F) {
+					// TODO(fase4): etapa 5 (morte e punição). Por enquanto o JNPC fica com 1 de vida.
+					health = 1.0F;
+					tally.killer = fight.foe().id();
+					end = End.DEATH;
+					break;
+				}
+				nextFight = fights.nextFight(t);
+				continue;
+			}
+
 			// 3a. "Sem comida": só os relógios andam (a fome está no piso; a vida não volta abaixo de 18).
 			if (starvingTicks >= 0.0) {
 				if (starvingTicks >= starvingEnd) {
@@ -225,7 +260,7 @@ public final class FarClock {
 				}
 				boolean patrolling = starvingTicks < starvingPatrolEnd;
 				double boundary = patrolling ? starvingPatrolEnd : starvingEnd;
-				long dt = Math.max(1L, Math.min(left, (long) Math.ceil(boundary - starvingTicks)));
+				long dt = Math.max(1L, Math.min(Math.min(left, nextFight - t), (long) Math.ceil(boundary - starvingTicks)));
 				if (patrolling) {
 					// Cansaço da patrulha: gasta a saturação que sobrou (a fome não desce do piso).
 					exhaustion += (float) (walkRate * dt);
@@ -264,6 +299,7 @@ public final class FarClock {
 			if (fullBag) {
 				dt = Math.min(dt, (long) Math.ceil(fullBagEnd - fullBagTicks));
 			}
+			dt = Math.min(dt, nextFight - t);
 			dt = Math.max(1L, dt);
 
 			// 4. Avança até o acontecimento e o aplica.
@@ -290,7 +326,8 @@ public final class FarClock {
 			food = (int) drained[2];
 		}
 
-		return new Result(Math.min(t, ticks), food, saturation, exhaustion, tickTimer, health, starvingTicks, fullBagTicks, eaten, end);
+		return new Result(Math.min(t, ticks), food, saturation, exhaustion, tickTimer, health, starvingTicks, fullBagTicks, eaten,
+				tally.summary(fights), end);
 	}
 
 	/**
@@ -394,7 +431,9 @@ public final class FarClock {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Prevê quando a sessão longe acabaria (fome ou bolsa cheia), a partir do estado atual.
+	 * Prevê quando a sessão longe acabaria (fome, bolsa cheia ou vida no fim numa luta), a partir do
+	 * estado atual. As lutas sorteiam com a semente da sessão: o cálculo de verdade, ao voltar, sorteia
+	 * as mesmas.
 	 *
 	 * @param player o JNPC (ainda no mundo, logo antes de sair)
 	 * @param record a ficha atual
@@ -402,7 +441,7 @@ public final class FarClock {
 	 * @return relógio do mundo do fim previsto, ou 0 se não acaba em {@link #MAX_PREDICTION_TICKS}
 	 */
 	public static long predictEnd(ServerPlayer player, JnpcRecord record, long start) {
-		Result result = simulate(player, record, MAX_PREDICTION_TICKS);
+		Result result = simulate(player, record, MAX_PREDICTION_TICKS, player.level().getOverworldClockTime());
 		return result.end() == End.NONE ? 0L : start + result.simulatedTicks();
 	}
 
@@ -429,8 +468,12 @@ public final class FarClock {
 			return Optional.empty();
 		}
 		long elapsed = Math.max(0L, now - session);
-		Result result = simulate(player, farRecord, elapsed);
+		// Relógio do dia no começo da sessão: o de agora menos o tempo passado (se o dia anda).
+		long clockNow = player.level().getOverworldClockTime();
+		long clockAtStart = player.level().getGameRules().get(GameRules.ADVANCE_TIME) ? clockNow - elapsed : clockNow;
+		Result result = simulate(player, farRecord, elapsed, clockAtStart);
 		apply(player, result);
+		FarCombat.apply(player, result.fights());
 		player.setData(ModAttachments.FAR_CLOCK_APPLIED, session);
 		IStillHere.LOGGER.info("Far clock of {}: {} min away, ate {} item(s) {}, hunger {}, saturation {}, health {}{}{}",
 				player.getPlainTextName(), elapsed / 1200L, result.totalEaten(), result.eaten(), result.food(),
@@ -438,6 +481,9 @@ public final class FarClock {
 				String.format(java.util.Locale.ROOT, "%.1f", result.health()),
 				result.starvingTicks() >= 0.0 ? ", out of food for " + (long) (result.starvingTicks() / TICKS_PER_MINUTE) + " min" : "",
 				result.end() == End.NONE ? "" : ", session ended: " + result.end());
+		if (result.fights().fights() > 0) {
+			IStillHere.LOGGER.info("Far fights of {}: {}", player.getPlainTextName(), result.fights().describe());
+		}
 		return Optional.of(result);
 	}
 

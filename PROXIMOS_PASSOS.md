@@ -80,6 +80,21 @@ Decisões tomadas pelo Claude nesta etapa (**confirmadas pelo usuário em 2026-1
 - Só chunks carregados contam; sem nenhum lugar carregado o perigo fica "desconhecido". Tempestade não entra. **Decisão do usuário para a etapa 4:** perigo desconhecido = "exploração em terras desconhecidas": perigo maior e recompensas maiores, com valores sorteados pela dificuldade do mundo, a nivelar com o uso.
 - Ao voltar ao mundo, o perfil é apagado da ficha (a próxima saída calcula outro).
 
+### Etapa 4 concluída (combate esperado)
+
+**O que foi feito:** `FarCombat` (pacote `jnpc`) faz as lutas "esperadas" enquanto o JNPC está longe. No começo do cálculo, um plano por monstro do perigo da área: golpes para derrotá-lo (dano da melhor arma pelos atributos do item, encantamentos de dano e armadura do monstro), dano tomado (dano de ataque do monstro, dificuldade, armadura, dureza e encantamentos de proteção do JNPC, um golpe por segundo de luta), cansaço (0,1 por golpe dado e levado), desgaste e XP. Tudo pelas regras do jogo, com uma cópia do monstro criada só para ler os atributos (mobs de outros mods funcionam). O `FarClock` ganhou o acontecimento "luta": a hora da próxima luta é sorteada (taxa média, diferente de dia e de noite pelo relógio do dia; com `advance_time` desligado a hora fica parada), o monstro é sorteado pela chance dele e o dano varia em volta da média. Sorteio com semente da sessão: a previsão do fim e o cálculo de verdade sorteiam as mesmas lutas. Vida no fim → fim `DEATH` (até a etapa 5 o JNPC volta com 1 de vida; `TODO(fase4)`). Ao aplicar: desgaste da arma (nunca abaixo de `gather.min_tool_durability`) e da armadura (pode quebrar, como ao vivo), drops pela loot table real de cada monstro derrotado e XP na bolsa. **Terras desconhecidas** (decisão do usuário): perigo desconhecido → monstros da tag nova `i_still_here:jnpc_unknown_lands_mobs` (zumbi, esqueleto, aranha, creeper), perigo à noite sorteado entre `risk.unknown_danger_min` e `max` (Fácil x0,6, Difícil x1,3, de dia 40%), drops e XP x`risk.unknown_reward_multiplier`. Área de config nova `risk`: `encounters_per_hour` (40), `damage_variation` (0,25), `unknown_danger_min` (0,30), `unknown_danger_max` (0,50), `unknown_reward_multiplier` (2). Comando novo `/istillhere debug combat <jogador> <minutos> [unknown]` (simula sem mudar nada). `CombatEquipment.bestMeleeSlot` passou a aceitar qualquer jogador (o dono, no login).
+
+Testado com servidor + clientes Alice e Bob (patrulha 8 na planície, mundo de teste com `advance_time` desligado, então "noite" é noite sem fim): ao meio-dia nenhuma luta; à meia-noite, sem arma nem armadura, morte em 49 min (zumbi); armadura de ferro e espada de ferro, 9 lutas em 60 min e morte em 124 min; espada de diamante Afiação V e peitoral Proteção IV, 101 lutas em 10 h sem morrer; Difícil, morte em 8 h; Fácil, 135 de dano em 10 h contra 165 no Normal. Sessão longe de verdade (30 min adiantados): 6 lutas, na bolsa 4 linhas, 2 carnes podres, 1 osso, 2 pólvoras e 30 de XP, peitoral com desgaste 12. Terras desconhecidas em 2 h: 45 lutas e 450 de XP (contra 20 lutas e 100 de XP na área conhecida).
+**Não testado:** o caminho natural até o perigo desconhecido (a base do mundo de teste fica no spawn, sempre carregado; testado pelo `debug combat ... unknown`).
+**Observação do teste:** a base da Alice no mundo de teste virou um `spawnpoint` em 23 120 23 (antes era o spawn do mundo), por causa de um teste.
+
+Decisões tomadas pelo Claude nesta etapa (**confirmar com o usuário**; valores para nivelar com o uso):
+- Uma luta = um monstro; o JNPC sempre vence se a vida não acabar. Lutas por hora = `encounters_per_hour` x soma das chances do perigo (planície à noite: ~11 por hora).
+- Fora da conta por enquanto: golpe crítico, escudo, poções, explosão do creeper (usa o dano de ataque comum), flechas (arma de longe na etapa 8) e o tamanho do grupo.
+- Noite = relógio do dia entre 13000 e 23000. JNPC sem tarefa (parado, "dormindo") não luta longe.
+- Drops que não cabem na bolsa se perdem (como itens no chão longe); a bolsa cheia por drops ainda não liga o "modo bolsa cheia" (`TODO(fase4)`).
+- A morte (fim `DEATH`) por enquanto só traz o JNPC de volta com 1 de vida; a morte de verdade é a etapa 5.
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)

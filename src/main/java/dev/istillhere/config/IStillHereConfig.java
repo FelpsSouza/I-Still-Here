@@ -212,6 +212,34 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.IntValue FAR_VANISH_DELAY;
 
+	/**
+	 * risk.encounters_per_hour: monstros enfrentados por hora (de servidor ligado) longe, numa área em
+	 * que a soma das chances do perigo (DangerScanner) fosse 100%. A área real usa a fração dela: na
+	 * planície à noite (~27%) o padrão 40 dá cerca de 11 lutas por hora. Ver FarCombat.
+	 */
+	public static final ModConfigSpec.DoubleValue RISK_ENCOUNTERS_PER_HOUR;
+
+	/**
+	 * risk.damage_variation: quanto o dano de cada luta varia em volta da média (0,25 = de 75% a 125%).
+	 */
+	public static final ModConfigSpec.DoubleValue RISK_DAMAGE_VARIATION;
+
+	/**
+	 * risk.unknown_danger_min e unknown_danger_max: "exploração em terras desconhecidas" (decisão do
+	 * usuário, 2026-12-06): quando a área não pôde ser olhada, a chance de perigo à noite é sorteada
+	 * entre estes dois valores na dificuldade Normal (Fácil x0,6, Difícil x1,3; de dia, 40% disso).
+	 */
+	public static final ModConfigSpec.DoubleValue RISK_UNKNOWN_DANGER_MIN;
+
+	/** Ver {@link #RISK_UNKNOWN_DANGER_MIN}. */
+	public static final ModConfigSpec.DoubleValue RISK_UNKNOWN_DANGER_MAX;
+
+	/**
+	 * risk.unknown_reward_multiplier: nas terras desconhecidas, quantas vezes a loot table de cada
+	 * monstro derrotado é sorteada e quantas vezes o XP dele conta (recompensa maior pelo risco maior).
+	 */
+	public static final ModConfigSpec.IntValue RISK_UNKNOWN_REWARD_MULTIPLIER;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -357,6 +385,24 @@ public final class IStillHereConfig {
 		FAR_VANISH_DELAY = register(builder
 				.comment("Segundos seguidos sem jogador real perto antes de o JNPC sair do mundo e virar só dados. Evita que ele saia e volte quando alguém passa na beira da distância de simulação.")
 				.defineInRange("vanish_delay", 5, 1, 600));
+		builder.pop();
+
+		builder.comment("Risco (Fase 4): lutas esperadas enquanto o JNPC está longe, morte e punição.").push("risk");
+		RISK_ENCOUNTERS_PER_HOUR = register(builder
+				.comment("Monstros enfrentados por hora longe numa área com 100% de perigo (soma das chances do /istillhere debug risk). A área real usa a fração dela. 0 = sem lutas longe.")
+				.defineInRange("encounters_per_hour", 40.0, 0.0, 1000.0));
+		RISK_DAMAGE_VARIATION = register(builder
+				.comment("Variação do dano de cada luta em volta da média (0.25 = de 75% a 125%).")
+				.defineInRange("damage_variation", 0.25, 0.0, 1.0));
+		RISK_UNKNOWN_DANGER_MIN = register(builder
+				.comment("Terras desconhecidas (área que não pôde ser olhada): menor chance de perigo à noite, na dificuldade Normal (Fácil x0.6, Difícil x1.3; de dia 40% disso).")
+				.defineInRange("unknown_danger_min", 0.30, 0.0, 1.0));
+		RISK_UNKNOWN_DANGER_MAX = register(builder
+				.comment("Terras desconhecidas: maior chance de perigo à noite, na dificuldade Normal.")
+				.defineInRange("unknown_danger_max", 0.50, 0.0, 1.0));
+		RISK_UNKNOWN_REWARD_MULTIPLIER = register(builder
+				.comment("Terras desconhecidas: quantas vezes os drops (loot table) e o XP de cada monstro derrotado contam.")
+				.defineInRange("unknown_reward_multiplier", 2, 1, 10));
 		builder.pop();
 
 		SPEC = builder.build();

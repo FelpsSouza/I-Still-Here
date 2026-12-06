@@ -1,0 +1,589 @@
+/*
+ * FarCombat.java: as lutas "esperadas" de um JNPC enquanto ele está longe (Fase 4, etapa 4).
+ *
+ * Longe, o JNPC é só dados: não há monstros de verdade em volta dele. Este arquivo faz as contas de
+ * como teriam sido as lutas, a partir do perigo da área (DangerProfile, etapa 3) e do equipamento do
+ * JNPC. O relógio da simulação (FarClock) chama este arquivo em três momentos:
+ *  1. no começo do cálculo, {@link #plan} prepara um "plano de luta" para cada monstro possível:
+ *     quantos golpes o JNPC precisa para derrotá-lo, quanto dano ele toma enquanto isso, quanto
+ *     cansaço (fome) isso custa, quanto a arma e a armadura se gastam e quanto XP ele dá;
+ *  2. durante o cálculo, {@link Plan#nextFight} sorteia QUANDO acontece a próxima luta e
+ *     {@link Plan#fight} sorteia CONTRA QUEM e quanto dano o JNPC tomou nela;
+ *  3. no fim, {@link #apply} aplica no jogador de verdade o que as lutas deixaram: desgaste da arma e
+ *     da armadura, drops (pela loot table real de cada monstro) e XP na bolsa de expedição.
+ *
+ * TUDO PELAS REGRAS DO JOGO (conferido nos fontes da 26.1.2): dano da arma pelos atributos do item
+ * (como o CombatEquipment escolhe a arma), encantamentos de dano (EnchantmentHelper.modifyDamage),
+ * armadura e dureza (CombatRules.getDamageAfterAbsorb), encantamentos de proteção
+ * (EnchantmentHelper.getDamageProtection), dano pela dificuldade (o "scaling" do tipo de dano, como
+ * em Player.hurtServer), desgaste da armadura (1 por peça a cada 4 de dano, mínimo 1, como em
+ * LivingEntity.doHurtEquipment) e cansaço de 0,1 por golpe dado e por golpe levado. Os números de
+ * cada monstro (vida, armadura, dano) vêm de uma cópia dele criada só para ler os atributos (nunca
+ * entra no mundo), então monstros de outros mods funcionam igual.
+ *
+ * SORTEIO REPETÍVEL: o sorteio usa uma semente fixa da sessão longe (farSince + UUID). Por isso a
+ * PREVISÃO do fim (feita na saída para longe) e o cálculo de verdade (ao voltar) sorteiam as mesmas
+ * lutas, nos mesmos momentos.
+ *
+ * TERRAS DESCONHECIDAS (decisão do usuário, 2026-12-06): se a área não pôde ser olhada (perigo
+ * desconhecido), o perigo é sorteado pela dificuldade do mundo entre risk.unknown_danger_min e max,
+ * com os monstros da tag i_still_here:jnpc_unknown_lands_mobs, e as recompensas (drops e XP) contam
+ * risk.unknown_reward_multiplier vezes.
+ *
+ * SIMPLIFICAÇÕES (anotadas para nivelar com o uso): o JNPC sempre vence a luta, a não ser que a vida
+ * acabe; golpes críticos, escudo, poções e ataques especiais (explosão do creeper, flechas) não entram;
+ * o golpe de cada monstro usa o atributo de dano de ataque dele, um golpe por segundo; a arma de longe
+ * entra na etapa 8.
+ */
+package dev.istillhere.jnpc;
+
+import dev.istillhere.IStillHere;
+import dev.istillhere.ai.BlockBreaker;
+import dev.istillhere.ai.CombatEquipment;
+import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.DangerProfile;
+import dev.istillhere.data.JnpcRecord;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Combate esperado do modo longe. Só métodos estáticos e as classes de dados abaixo.
+ */
+public final class FarCombat {
+
+	/**
+	 * Tag de monstros das "terras desconhecidas" ("data/i_still_here/tags/entity_type/
+	 * jnpc_unknown_lands_mobs.json"): os monstros usados quando o perigo da área é desconhecido, todos
+	 * com a mesma chance. Padrão: zumbi, esqueleto, aranha e creeper. O host pode mudar por datapack.
+	 */
+	public static final TagKey<EntityType<?>> UNKNOWN_LANDS_MOBS = TagKey.create(Registries.ENTITY_TYPE,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_unknown_lands_mobs"));
+
+	/** Ticks entre dois golpes de um monstro (a espera do ataque corpo a corpo comum é de 20 ticks). */
+	private static final int MOB_ATTACK_INTERVAL_TICKS = 20;
+
+	/** Cansaço de cada golpe dado (Player.attack: causeFoodExhaustion(0.1)). */
+	private static final float EXHAUSTION_PER_ATTACK = 0.1F;
+
+	/** Ticks em uma hora de servidor ligado (20 por segundo). */
+	private static final double TICKS_PER_HOUR = 20.0 * 60.0 * 60.0;
+
+	/** Duração de um dia do jogo, em ticks. */
+	private static final long DAY_LENGTH = 24000L;
+
+	/**
+	 * Início e fim da noite no relógio do dia (0 = nascer do sol). Entre 13000 e 23000 o céu já está
+	 * escuro o bastante para monstros nascerem a céu aberto; fora disso vale o perigo "de dia".
+	 */
+	private static final long NIGHT_START = 13000L;
+
+	/** Ver {@link #NIGHT_START}. */
+	private static final long NIGHT_END = 23000L;
+
+	/** Terras desconhecidas: o perigo de dia é esta fração do da noite (sobram cavernas e sombras). */
+	private static final double UNKNOWN_DAY_FACTOR = 0.4;
+
+	/** Terras desconhecidas: multiplicador do perigo na dificuldade Fácil. */
+	private static final double UNKNOWN_EASY_FACTOR = 0.6;
+
+	/** Terras desconhecidas: multiplicador do perigo na dificuldade Difícil. */
+	private static final double UNKNOWN_HARD_FACTOR = 1.3;
+
+	/** Armaduras: as quatro partes do corpo que levam desgaste ao tomar dano. */
+	private static final EquipmentSlot[] ARMOR_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+
+	/** Construtor privado: a classe só tem métodos estáticos. */
+	private FarCombat() {
+	}
+
+	/**
+	 * O plano de luta contra um tipo de monstro (valores médios de UMA luta).
+	 *
+	 * @param id         o ID do monstro (para o log e a loot table)
+	 * @param day        chance por tentativa de dia (do perfil de perigo)
+	 * @param night      chance por tentativa de noite
+	 * @param damage     dano médio que o JNPC toma na luta, já com dificuldade, armadura e proteção
+	 * @param exhaustion cansaço da luta (golpes dados e levados)
+	 * @param attacks    golpes que o JNPC dá (cada um gasta 1 de durabilidade da arma)
+	 * @param armorWear  desgaste de cada peça de armadura na luta
+	 * @param xp         XP que o monstro daria ao ser derrotado
+	 */
+	public record Foe(Identifier id, double day, double night, float damage, float exhaustion, int attacks, int armorWear, int xp) {
+	}
+
+	/**
+	 * O que as lutas deixaram, somado (fica dentro do FarClock.Result).
+	 *
+	 * @param fights     quantas lutas aconteceram
+	 * @param damage     dano total tomado
+	 * @param kills      monstros derrotados por ID, na ordem em que apareceram
+	 * @param weaponSlot o espaço do inventário da arma usada, ou -1 (mão vazia)
+	 * @param attacks    golpes dados ao todo (desgaste da arma)
+	 * @param armorWear  desgaste total de cada peça de armadura
+	 * @param xp         XP ganho (já multiplicado nas terras desconhecidas)
+	 * @param unknown    {@code true} se foram "terras desconhecidas"
+	 * @param killer     o monstro que teria matado o JNPC, ou {@code null} se ele sobreviveu
+	 */
+	public record Summary(int fights, float damage, Map<Identifier, Integer> kills, int weaponSlot, int attacks, int armorWear, int xp,
+			boolean unknown, @Nullable Identifier killer) {
+
+		/** Nada aconteceu (sem lutas). */
+		public static final Summary NONE = new Summary(0, 0.0F, Map.of(), CombatEquipment.NOT_FOUND, 0, 0, 0, false, null);
+
+		/** @return resumo de uma linha para o log */
+		public String describe() {
+			return this.fights + " fight(s)" + (this.unknown ? " in unknown lands" : "") + ", "
+					+ String.format(java.util.Locale.ROOT, "%.1f", this.damage) + " damage taken, kills " + this.kills
+					+ ", " + this.attacks + " weapon hit(s), armor wear " + this.armorWear + ", " + this.xp + " XP"
+					+ (this.killer != null ? ", would have been killed by " + this.killer : "");
+		}
+	}
+
+	/**
+	 * Somas mutáveis durante o cálculo (o FarClock as transforma num {@link Summary} no fim).
+	 */
+	public static final class Tally {
+		/** Lutas até agora. */
+		int fights;
+		/** Dano tomado até agora. */
+		float damage;
+		/** Derrotados por ID. */
+		final Map<Identifier, Integer> kills = new LinkedHashMap<>();
+		/** Golpes dados. */
+		int attacks;
+		/** Desgaste de cada peça de armadura. */
+		int armorWear;
+		/** XP ganho. */
+		int xp;
+		/** Quem teria matado o JNPC. */
+		@Nullable Identifier killer;
+
+		/**
+		 * Fecha as somas.
+		 *
+		 * @param plan o plano (arma e terras desconhecidas), ou {@code null} sem lutas
+		 * @return o resumo
+		 */
+		public Summary summary(@Nullable Plan plan) {
+			if (plan == null || this.fights == 0) {
+				return Summary.NONE;
+			}
+			return new Summary(this.fights, this.damage, Map.copyOf(this.kills), plan.weaponSlot, this.attacks, this.armorWear,
+					this.xp, plan.unknown, this.killer);
+		}
+	}
+
+	/**
+	 * O plano de luta de uma sessão longe: os monstros possíveis, a taxa de lutas e o sorteio.
+	 */
+	public static final class Plan {
+		/** Os monstros possíveis, com os números de uma luta. */
+		final List<Foe> foes;
+		/** Terras desconhecidas? */
+		final boolean unknown;
+		/** Espaço da arma usada (-1 = mão vazia). */
+		final int weaponSlot;
+		/** Sorteio com semente fixa da sessão. */
+		final RandomSource random;
+		/** Relógio do dia (0 a 23999...) no tick 0 do cálculo. */
+		final long clockAtStart;
+		/** O relógio do dia anda? (gamerule advance_time) */
+		final boolean advanceTime;
+		/** Lutas por tick de dia e de noite. */
+		final double rateDay;
+		/** Ver {@link #rateDay}. */
+		final double rateNight;
+		/** Variação do dano (risk.damage_variation). */
+		final double variation;
+
+		/**
+		 * @param foes         os monstros
+		 * @param unknown      terras desconhecidas
+		 * @param weaponSlot   a arma
+		 * @param seed         semente do sorteio
+		 * @param clockAtStart relógio do dia no começo
+		 * @param advanceTime  se o relógio anda
+		 */
+		Plan(List<Foe> foes, boolean unknown, int weaponSlot, long seed, long clockAtStart, boolean advanceTime) {
+			this.foes = foes;
+			this.unknown = unknown;
+			this.weaponSlot = weaponSlot;
+			this.random = RandomSource.create(seed);
+			this.clockAtStart = clockAtStart;
+			this.advanceTime = advanceTime;
+			double perTick = IStillHereConfig.RISK_ENCOUNTERS_PER_HOUR.get() / TICKS_PER_HOUR;
+			double day = 0.0;
+			double night = 0.0;
+			for (Foe foe : foes) {
+				day += foe.day;
+				night += foe.night;
+			}
+			this.rateDay = day * perTick;
+			this.rateNight = night * perTick;
+			this.variation = IStillHereConfig.RISK_DAMAGE_VARIATION.get();
+		}
+
+		/**
+		 * Diz se é noite num tick do cálculo.
+		 *
+		 * @param t tick do cálculo (0 = começo da sessão)
+		 * @return {@code true} de noite
+		 */
+		boolean isNight(long t) {
+			long clock = Math.floorMod(this.clockAtStart + (this.advanceTime ? t : 0L), DAY_LENGTH);
+			return clock >= NIGHT_START && clock < NIGHT_END;
+		}
+
+		/**
+		 * O próximo tick (depois de {@code t}) em que muda de dia para noite ou de noite para dia.
+		 *
+		 * @param t tick do cálculo
+		 * @return o tick da troca, ou {@link Long#MAX_VALUE} se o relógio está parado
+		 */
+		private long nextPhaseChange(long t) {
+			if (!this.advanceTime) {
+				return Long.MAX_VALUE;
+			}
+			long clock = Math.floorMod(this.clockAtStart + t, DAY_LENGTH);
+			long target = clock < NIGHT_START ? NIGHT_START : clock < NIGHT_END ? NIGHT_END : DAY_LENGTH + NIGHT_START;
+			return t + (target - clock);
+		}
+
+		/**
+		 * Sorteia o tick da próxima luta depois de {@code t}.
+		 *
+		 * <p>COMO: as lutas chegam "ao acaso, numa taxa média" (como clientes numa fila): o tempo até a
+		 * próxima segue a distribuição exponencial, {@code -ln(sorteio) / taxa}. A taxa muda entre dia e
+		 * noite; se o sorteio passa da troca, recomeça a partir da troca com a taxa nova (essa
+		 * distribuição "não tem memória", então recomeçar é correto).
+		 *
+		 * @param t tick atual do cálculo
+		 * @return o tick da próxima luta (sempre maior que {@code t}), ou {@link Long#MAX_VALUE} se nunca
+		 */
+		public long nextFight(long t) {
+			if (this.rateDay <= 0.0 && this.rateNight <= 0.0) {
+				return Long.MAX_VALUE;
+			}
+			long now = t;
+			// Limite de voltas só por segurança (um dia tem 2 trocas; 1000 voltas = 500 dias sem luta).
+			for (int i = 0; i < 1000; i++) {
+				double rate = this.isNight(now) ? this.rateNight : this.rateDay;
+				long change = this.nextPhaseChange(now);
+				if (rate > 0.0) {
+					double gap = -Math.log(1.0 - this.random.nextDouble()) / rate;
+					if (now + gap < change) {
+						return Math.max(t + 1L, now + (long) Math.ceil(gap));
+					}
+				}
+				if (change == Long.MAX_VALUE) {
+					return Long.MAX_VALUE;
+				}
+				now = change;
+			}
+			return Long.MAX_VALUE;
+		}
+
+		/**
+		 * Uma luta no tick {@code t}: sorteia o monstro (pela chance dele na hora do dia) e o dano
+		 * tomado (média do plano, variando {@code risk.damage_variation} para cima ou para baixo), e soma
+		 * tudo no {@code tally}. Quem chama tira a vida e soma o cansaço.
+		 *
+		 * @param t     tick do cálculo
+		 * @param tally as somas
+		 * @return o monstro sorteado e o dano desta luta
+		 */
+		public Fight fight(long t, Tally tally) {
+			boolean night = this.isNight(t);
+			double total = 0.0;
+			for (Foe foe : this.foes) {
+				total += night ? foe.night : foe.day;
+			}
+			double roll = this.random.nextDouble() * total;
+			Foe chosen = this.foes.getLast();
+			for (Foe foe : this.foes) {
+				roll -= night ? foe.night : foe.day;
+				if (roll < 0.0) {
+					chosen = foe;
+					break;
+				}
+			}
+			float damage = (float) (chosen.damage * (1.0 + (this.random.nextDouble() * 2.0 - 1.0) * this.variation));
+			tally.fights++;
+			tally.damage += damage;
+			tally.attacks += chosen.attacks;
+			tally.armorWear += chosen.armorWear;
+			tally.kills.merge(chosen.id, 1, Integer::sum);
+			tally.xp += chosen.xp * (this.unknown ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1);
+			return new Fight(chosen, damage);
+		}
+	}
+
+	/**
+	 * O resultado de uma luta.
+	 *
+	 * @param foe    o monstro
+	 * @param damage o dano tomado
+	 */
+	public record Fight(Foe foe, float damage) {
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Preparação
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Prepara o plano de luta de uma sessão longe.
+	 *
+	 * @param player       quem luta (o JNPC, ou o dono no login: mesmo inventário e mesma armadura)
+	 * @param record       a ficha (perfil de perigo e começo da sessão)
+	 * @param clockAtStart relógio do dia do Overworld no começo do cálculo
+	 * @return o plano, ou {@code null} se não há luta possível (Pacífico, taxa 0, nenhum monstro)
+	 */
+	public static @Nullable Plan plan(ServerPlayer player, JnpcRecord record, long clockAtStart) {
+		ServerLevel level = player.level();
+		if (level.getDifficulty() == Difficulty.PEACEFUL || IStillHereConfig.RISK_ENCOUNTERS_PER_HOUR.get() <= 0.0) {
+			return null;
+		}
+		long seed = record.farSince() ^ record.uuid().getMostSignificantBits();
+		DangerProfile profile = record.danger();
+		boolean unknown = !profile.isKnown();
+		if (unknown) {
+			profile = unknownLands(level, seed);
+		}
+		int weaponSlot = CombatEquipment.bestMeleeSlot(player);
+		ItemStack weapon = weaponSlot == CombatEquipment.NOT_FOUND ? ItemStack.EMPTY : player.getInventory().getItem(weaponSlot);
+		List<Foe> foes = new ArrayList<>();
+		for (DangerProfile.Entry entry : profile.entries()) {
+			Foe foe = foe(player, level, weapon, entry);
+			if (foe != null) {
+				foes.add(foe);
+			}
+		}
+		if (foes.isEmpty()) {
+			return null;
+		}
+		boolean advanceTime = level.getGameRules().get(GameRules.ADVANCE_TIME);
+		return new Plan(List.copyOf(foes), unknown, weaponSlot, seed, clockAtStart, advanceTime);
+	}
+
+	/**
+	 * Monta o perfil das "terras desconhecidas": os monstros da tag, com a mesma chance cada, e o
+	 * perigo total sorteado pela dificuldade (sorteio com a semente da sessão: repetível).
+	 *
+	 * @param level a dimensão (dificuldade)
+	 * @param seed  semente da sessão
+	 * @return o perfil sorteado
+	 */
+	private static DangerProfile unknownLands(ServerLevel level, long seed) {
+		RandomSource random = RandomSource.create(seed ^ 0x5DEECE66DL);
+		double min = IStillHereConfig.RISK_UNKNOWN_DANGER_MIN.get();
+		double max = Math.max(min, IStillHereConfig.RISK_UNKNOWN_DANGER_MAX.get());
+		double factor = switch (level.getDifficulty()) {
+			case EASY -> UNKNOWN_EASY_FACTOR;
+			case HARD -> UNKNOWN_HARD_FACTOR;
+			default -> 1.0;
+		};
+		double night = Math.min(1.0, (min + random.nextDouble() * (max - min)) * factor);
+		List<Identifier> mobs = new ArrayList<>();
+		for (Holder<EntityType<?>> holder : BuiltInRegistries.ENTITY_TYPE.getTagOrEmpty(UNKNOWN_LANDS_MOBS)) {
+			mobs.add(BuiltInRegistries.ENTITY_TYPE.getKey(holder.value()));
+		}
+		if (mobs.isEmpty()) {
+			return DangerProfile.UNKNOWN;
+		}
+		List<DangerProfile.Entry> entries = new ArrayList<>();
+		for (Identifier mob : mobs) {
+			float share = (float) (night / mobs.size());
+			entries.add(new DangerProfile.Entry(mob, (float) (share * UNKNOWN_DAY_FACTOR), share, 1.0F));
+		}
+		// spots = 1 só para o perfil contar como "conhecido" daqui para frente; não vai para a ficha.
+		return new DangerProfile(1, entries);
+	}
+
+	/**
+	 * Calcula os números de uma luta contra um monstro.
+	 *
+	 * @param player o JNPC (ou o dono)
+	 * @param level  a dimensão
+	 * @param weapon a arma (ou vazio = mão)
+	 * @param entry  o monstro no perfil de perigo
+	 * @return o plano da luta, ou {@code null} se o monstro não existe mais (mod removido), não é um ser
+	 *         vivo ou não pode ser derrotado com essa arma (o JNPC o evita)
+	 */
+	private static @Nullable Foe foe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry) {
+		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(entry.mob());
+		if (type.isEmpty() || (entry.day() <= 0.0F && entry.night() <= 0.0F)) {
+			return null;
+		}
+		LivingEntity mob = createMob(level, type.get(), player);
+		if (mob == null) {
+			return null;
+		}
+		// --- Golpes do JNPC: dano da arma (atributos do item sobre o valor base do jogador) e
+		// encantamentos de dano contra este monstro, depois a armadura do monstro.
+		ItemAttributeModifiers modifiers = weapon.getAttributeModifiers();
+		float baseDamage = (float) modifiers.compute(Attributes.ATTACK_DAMAGE, player.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), EquipmentSlot.MAINHAND);
+		double speed = modifiers.compute(Attributes.ATTACK_SPEED, player.getAttributeBaseValue(Attributes.ATTACK_SPEED), EquipmentSlot.MAINHAND);
+		DamageSource playerHit = level.damageSources().playerAttack(player);
+		float withEnchants = weapon.isEmpty() ? baseDamage : EnchantmentHelper.modifyDamage(level, weapon, mob, playerHit, baseDamage);
+		float perHit = CombatRules.getDamageAfterAbsorb(mob, withEnchants, playerHit, mob.getArmorValue(),
+				(float) mob.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+		if (perHit <= 0.0F) {
+			return null;
+		}
+		int attacks = Mth.ceil(mob.getMaxHealth() / perHit);
+		// Um golpe com força total a cada 20 / velocidade ticks (o "carregar" da arma).
+		int attackInterval = Math.max(1, Mth.ceil(20.0 / Math.max(0.1, speed)));
+		int fightTicks = attacks * attackInterval;
+
+		// --- Golpes do monstro: um a cada segundo durante a luta (o primeiro chega junto com o JNPC).
+		int mobHits = 1 + (fightTicks - 1) / MOB_ATTACK_INTERVAL_TICKS;
+		float mobDamage = mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE) ? (float) mob.getAttributeValue(Attributes.ATTACK_DAMAGE) : 0.0F;
+		DamageSource mobHit = level.damageSources().mobAttack(mob);
+		// Dificuldade: a mesma função que Player.hurtServer usa (Fácil diminui, Difícil aumenta).
+		float scaled = mobHit.type().scaling().getScalingFunction().scaleDamage(mobHit, player, mobDamage, level.getDifficulty());
+		float afterArmor = CombatRules.getDamageAfterAbsorb(player, scaled, mobHit, player.getArmorValue(),
+				(float) player.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+		float afterProtection = CombatRules.getDamageAfterMagicAbsorb(afterArmor, EnchantmentHelper.getDamageProtection(level, player, mobHit));
+		float damage = Math.max(0.0F, afterProtection) * mobHits;
+		int armorWear = scaled > 0.0F ? mobHits * (int) Math.max(1.0F, scaled / 4.0F) : 0;
+		float exhaustion = attacks * EXHAUSTION_PER_ATTACK + (scaled > 0.0F ? mobHits * mobHit.getFoodExhaustion() : 0.0F);
+		int xp = mob.getExperienceReward(level, player);
+		return new Foe(entry.mob(), entry.day(), entry.night(), damage, exhaustion, attacks, armorWear, xp);
+	}
+
+	/**
+	 * Cria uma cópia de um monstro só para ler os atributos e sortear os drops. Ela NUNCA é adicionada
+	 * ao mundo (o mesmo que o NaturalSpawner faz antes de decidir se cria o monstro). Erros de mods são
+	 * registrados no log e o monstro é pulado.
+	 *
+	 * @param level  a dimensão
+	 * @param type   o tipo
+	 * @param player o JNPC (a cópia é posta no lugar dele, para loot tables que olham o lugar)
+	 * @return a cópia, ou {@code null} se não é um ser vivo ou deu erro
+	 */
+	private static @Nullable LivingEntity createMob(ServerLevel level, EntityType<?> type, ServerPlayer player) {
+		try {
+			Entity entity = type.create(level, EntitySpawnReason.NATURAL);
+			if (entity instanceof LivingEntity living) {
+				living.setPos(player.position());
+				return living;
+			}
+		} catch (RuntimeException e) {
+			IStillHere.LOGGER.warn("Could not create {} to measure a far fight: {}", BuiltInRegistries.ENTITY_TYPE.getKey(type), e.toString());
+		}
+		return null;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Aplicação
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Aplica no jogador o que as lutas deixaram: desgaste da arma (nunca abaixo do limite
+	 * gather.min_tool_durability, porque ao vivo o JNPC para de usar a arma nesse ponto) e da
+	 * armadura (pode quebrar, como ao vivo), e drops e XP na bolsa de expedição.
+	 *
+	 * <p>Os drops são sorteados aqui, um sorteio da loot table real por monstro derrotado (vezes o
+	 * multiplicador das terras desconhecidas). O que não couber na bolsa se perde (como itens que
+	 * ficariam no chão longe). TODO(fase4): bolsa cheia por drops ainda não liga o "modo bolsa cheia".
+	 *
+	 * @param player  quem recebe (o JNPC que reaparece ou o dono no login)
+	 * @param summary o resumo das lutas
+	 */
+	public static void apply(ServerPlayer player, Summary summary) {
+		if (summary.fights() == 0) {
+			return;
+		}
+		ServerLevel level = player.level();
+		// Arma: só até o limite de durabilidade da config.
+		if (summary.weaponSlot() != CombatEquipment.NOT_FOUND && summary.attacks() > 0) {
+			ItemStack weapon = player.getInventory().getItem(summary.weaponSlot());
+			if (weapon.isDamageableItem() && BlockBreaker.hasDurabilityLeft(weapon)) {
+				int allowed = weapon.getMaxDamage() - weapon.getDamageValue() - IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
+				int wear = Math.min(summary.attacks(), Math.max(0, allowed));
+				// hurtAndBreak aplica o Inquebrável (cada ponto pode ser ignorado) e dispara os eventos do jogo.
+				weapon.hurtAndBreak(wear, level, player, item -> {
+				});
+			}
+		}
+		// Armadura: cada peça vestida perde o desgaste somado.
+		if (summary.armorWear() > 0) {
+			for (EquipmentSlot slot : ARMOR_SLOTS) {
+				ItemStack armor = player.getItemBySlot(slot);
+				if (armor.isDamageableItem()) {
+					armor.hurtAndBreak(summary.armorWear(), player, slot);
+				}
+			}
+		}
+		// Drops: a loot table real de cada monstro derrotado.
+		int rolls = summary.unknown() ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1;
+		int lost = 0;
+		for (Map.Entry<Identifier, Integer> kill : summary.kills().entrySet()) {
+			Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(kill.getKey());
+			if (type.isEmpty()) {
+				continue;
+			}
+			LivingEntity mob = createMob(level, type.get(), player);
+			Optional<ResourceKey<LootTable>> key = type.get().getDefaultLootTable();
+			if (mob == null || key.isEmpty()) {
+				continue;
+			}
+			LootTable table = level.getServer().reloadableRegistries().getLootTable(key.get());
+			DamageSource source = level.damageSources().playerAttack(player);
+			for (int i = 0; i < kill.getValue() * rolls; i++) {
+				// Os mesmos parâmetros de LivingEntity.dropFromLootTable, com o JNPC como quem derrotou
+				// (LAST_DAMAGE_PLAYER: drops "só se morto por jogador" valem, e a Pilhagem da arma conta).
+				LootParams params = new LootParams.Builder(level)
+						.withParameter(LootContextParams.THIS_ENTITY, mob)
+						.withParameter(LootContextParams.ORIGIN, player.position())
+						.withParameter(LootContextParams.DAMAGE_SOURCE, source)
+						.withParameter(LootContextParams.ATTACKING_ENTITY, player)
+						.withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player)
+						.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player)
+						.withLuck(player.getLuck())
+						.create(LootContextParamSets.ENTITY);
+				for (ItemStack drop : table.getRandomItems(params)) {
+					ExpeditionBag.insert(player, drop);
+					lost += drop.getCount(); // insert deixa na pilha só o que não coube
+				}
+			}
+		}
+		ExpeditionBag.addXp(player, summary.xp());
+		if (lost > 0) {
+			IStillHere.LOGGER.info("Far fights of {}: {} dropped item(s) did not fit in the bag and were lost", player.getPlainTextName(), lost);
+		}
+	}
+}
