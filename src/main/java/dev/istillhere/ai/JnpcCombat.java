@@ -456,9 +456,15 @@ public class JnpcCombat {
 			this.setShield(false);
 			// attack: o mesmo método que o jogo chama quando um jogador real clica num mob. Passa pelos
 			// eventos do NeoForge (AttackEntityEvent), então mods de proteção podem impedir o golpe.
+			float before = enemy.getHealth() + enemy.getAbsorptionAmount();
 			jnpc.attack(enemy);
 			jnpc.swing(InteractionHand.MAIN_HAND); // animação do braço para quem estiver vendo
-			this.ticksWithoutHit = 0;
+			// Só conta como acerto o golpe que tirou vida. ARMADILHA: um golpe sem efeito (alvo
+			// invulnerável, golpe cancelado por um mod de proteção) zerava o relógio e o JNPC batia para
+			// sempre; agora ele desiste depois de GIVE_UP_TICKS, como com um inimigo inalcançável.
+			if (!enemy.isAlive() || enemy.getHealth() + enemy.getAbsorptionAmount() < before) {
+				this.ticksWithoutHit = 0;
+			}
 		} else {
 			this.setShield(shieldAllowed);
 		}
