@@ -187,6 +187,11 @@ public final class IStillHereConfig {
 	 * TODO(fase4): baú longe ou noutra dimensão pela simulação da caminhada.
 	 */
 	public static final ModConfigSpec.IntValue GATHER_CHEST_MAX_DISTANCE;
+	/**
+	 * Quantos baús temporários (criados pelo JNPC ao lado do Baú de Expedição quando não consegue
+	 * guardar nele) um dono pode ter ao mesmo tempo. 0 = nunca cria.
+	 */
+	public static final ModConfigSpec.IntValue GATHER_MAX_TEMPORARY_CHESTS;
 
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
@@ -318,6 +323,9 @@ public final class IStillHereConfig {
 		GATHER_CHEST_MAX_DISTANCE = register(builder
 				.comment("Distância máxima (blocos, em linha reta) do JNPC até o Baú de Expedição para ir guardar a bolsa a pé. Mais longe ou noutra dimensão, o que coletou fica na bolsa.")
 				.defineInRange("chest_max_distance", 64, 4, 256));
+		GATHER_MAX_TEMPORARY_CHESTS = register(builder
+				.comment("Baú de Expedição cheio, quebrado ou recusado: o JNPC cria um baú temporário ao lado dele e guarda ali. Máximo de baús temporários por jogador (somem quando ficam vazios). 0 = nunca cria.")
+				.defineInRange("max_temporary_chests", 3, 0, 16));
 		builder.pop();
 
 		SPEC = builder.build();

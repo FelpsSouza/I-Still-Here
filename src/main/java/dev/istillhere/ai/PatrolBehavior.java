@@ -30,6 +30,7 @@
  */
 package dev.istillhere.ai;
 
+import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
@@ -264,7 +265,7 @@ public class PatrolBehavior implements JnpcBehavior {
 	 */
 	private FullBag checkFullBag(JnpcBrain brain) {
 		if (brain.hunger().isStarving()) {
-			return FullBag.OK;
+			return this.checkFullBagStarving(brain);
 		}
 		if (brain.isFullBagMode()) {
 			brain.tickFullBagMode();
@@ -281,6 +282,30 @@ public class PatrolBehavior implements JnpcBehavior {
 		}
 		// Linha de sucesso e de falha: a desta mesma patrulha (só usada se o depósito falhar).
 		brain.depositThen(this, brain.taskIndex(), brain.taskIndex());
+		return FullBag.HANDED_OFF;
+	}
+
+	/**
+	 * Bolsa cheia na patrulha do "sem comida" (decisão do usuário no fechamento da Fase 3): primeiro
+	 * esvazia a bolsa (Baú de Expedição ou baús temporários) e depois volta a buscar comida. O modo
+	 * bolsa cheia (15 min e saída) não começa: o relógio da fome já encerra o dia do JNPC. Se o
+	 * depósito falhar, não tenta de novo e só patrulha (sem espaço, não colhe nem caça).
+	 *
+	 * <p>ARMADILHA: o depósito precisa voltar ao StarvingBehavior (que embrulha esta patrulha), não a
+	 * esta patrulha sozinha; por isso o comportamento a retomar é o atual do cérebro.
+	 *
+	 * @param brain o cérebro
+	 * @return o que a patrulha faz neste tick
+	 */
+	private FullBag checkFullBagStarving(JnpcBrain brain) {
+		if (!ExpeditionBag.of(brain.jnpc()).isFull() || brain.starvingDepositFailed()
+				|| ToDoListBook.findExpeditionChest(brain.jnpc()).isEmpty()) {
+			return FullBag.OK;
+		}
+		this.harvest.stop(brain);
+		IStillHere.LOGGER.info("JNPC of {}: expedition bag is full while starving; storing it before looking for food",
+				brain.jnpc().getPlainTextName());
+		brain.depositThen(brain.behavior(), brain.taskIndex(), brain.taskIndex());
 		return FullBag.HANDED_OFF;
 	}
 

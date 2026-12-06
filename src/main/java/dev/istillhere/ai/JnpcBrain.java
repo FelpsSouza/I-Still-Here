@@ -100,6 +100,13 @@ public class JnpcBrain {
 	/** {@code true} depois do /istillhere debug depositfail: o próximo depósito falha de propósito (uma vez). */
 	private boolean forceDepositFailure;
 
+	/**
+	 * Com fome, um depósito da bolsa cheia já falhou (nem os baús temporários resolveram): a patrulha
+	 * do "sem comida" não tenta de novo (ver PatrolBehavior.checkFullBag). Só na memória: o "sem
+	 * comida" acaba com a saída do JNPC, e um reinício só faz ele tentar mais uma vez.
+	 */
+	private boolean starvingDepositFailed;
+
 	/** Valor do relógio da bolsa cheia que quer dizer "fora do modo" (igual a JnpcRecord.NOT_FULL_BAG). */
 	public static final double NOT_FULL_BAG = -1.0;
 
@@ -403,6 +410,18 @@ public class JnpcBrain {
 		this.home = null;
 		this.behavior = resumed;
 		IStillHere.LOGGER.info("JNPC of {} resumed \"{}\"", this.jnpc.getPlainTextName(), resumed.describe());
+	}
+
+	/** Com fome, um depósito falhou: a patrulha do "sem comida" não tenta de novo (DepositBehavior.fail). */
+	void markStarvingDepositFailed() {
+		this.starvingDepositFailed = true;
+	}
+
+	/**
+	 * @return {@code true} se, com fome, um depósito já falhou (não tentar de novo)
+	 */
+	boolean starvingDepositFailed() {
+		return this.starvingDepositFailed;
 	}
 
 	/** Comando de teste (/istillhere debug depositfail): o próximo depósito vai falhar de propósito (uma vez). */

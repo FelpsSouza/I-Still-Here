@@ -7,9 +7,15 @@
  * cada minerar/coletar (depois, a linha seguinte do livro) e quando a bolsa enche na patrulha (etapa
  * 6c: depois, a mesma patrulha continua). Quem pede é o JnpcBrain.depositThen.
  *
- * FALHAS: baú cheio, destruído, recusado (tranca, claim) ou fora de alcance → o JNPC passa para a
- * próxima tarefa, e o dono recebe um aviso no chat no próximo login (OwnerNotices). O que não coube
- * continua na bolsa e é entregue ao dono no login (BagDelivery).
+ * FALHAS NO BAÚ (cheio, destruído, recusado por tranca ou claim), com o JNPC já ao alcance dele:
+ * decisão do usuário no fechamento da Fase 3, o JNPC guarda o resto em BAÚS TEMPORÁRIOS ao lado do
+ * Baú de Expedição (primeiro nos que já existem, depois cria novos, até gather.max_temporary_chests;
+ * ver OverflowChests.placeTemporary) e segue como se o depósito tivesse dado certo. O dono recebe um
+ * aviso no próximo login dizendo onde estão.
+ *
+ * FALHAS SEM SOLUÇÃO (baú em outra dimensão, longe, sem caminho, ou sem lugar para o baú temporário)
+ * → o JNPC passa para a linha de falha do livro, e o dono recebe um aviso no chat no próximo login
+ * (OwnerNotices). O que não coube continua na bolsa e é entregue ao dono no login (BagDelivery).
  *
  * LIMITES DESTA FASE: só a pé, na mesma dimensão e a até gather.chest_max_distance blocos (64).
  * TODO(fase4): baú em outra dimensão ou longe (simulação da caminhada, chunk carregado à força).
@@ -19,10 +25,14 @@
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
+import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.bag.ExpeditionChest;
+import dev.istillhere.bag.OverflowChests;
 import dev.istillhere.bag.OwnerNotices;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcPlayer;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.world.phys.Vec3;
@@ -129,20 +139,92 @@ public class DepositBehavior implements JnpcBehavior {
 	 */
 	private void depositNow(JnpcBrain brain) {
 		if (brain.consumeForcedDepositFailure()) {
-			this.fail(brain, "depósito recusado (teste: /istillhere debug depositfail)");
+			// Teste: o Baú de Expedição "recusa"; o resto do caminho (baús temporários) é o de verdade.
+			this.storeInTemporaryChests(brain, "depósito recusado (teste: /istillhere debug depositfail)");
 			return;
 		}
-		ExpeditionChest.Result result = ExpeditionChest.deposit(brain.jnpc(), this.chest.pos());
-		if (result.problem() != null) {
-			this.fail(brain, result.problem());
+		ExpeditionChest.Result result = ExpeditionChest.deposit(brain.jnpc(), this.chest.pos(), false);
+		String problem = result.problem();
+		if (problem == null) {
+			IStillHere.LOGGER.info("JNPC of {} deposited {} item(s) in the expedition chest at {} ({} left in the bag)",
+					brain.jnpc().getPlainTextName(), result.deposited(), this.chest.pos().toShortString(), result.left());
+			if (result.left() > 0) {
+				problem = "o baú encheu";
+			}
+		}
+		if (problem != null) {
+			this.storeInTemporaryChests(brain, problem);
 			return;
 		}
-		IStillHere.LOGGER.info("JNPC of {} deposited {} item(s) in the expedition chest at {} ({} left in the bag)",
-				brain.jnpc().getPlainTextName(), result.deposited(), this.chest.pos().toShortString(), result.left());
-		if (result.left() > 0) {
-			this.fail(brain, "o baú encheu; " + result.left() + " itens ficaram na bolsa");
+		this.succeed(brain);
+	}
+
+	/**
+	 * O Baú de Expedição não aceitou tudo (o JNPC está ao alcance dele): guarda o resto nos baús
+	 * temporários ao lado (os que já existem primeiro, depois novos, até o limite da config). Se a
+	 * bolsa ficar sem itens, segue como sucesso; senão, é uma falha comum.
+	 *
+	 * @param brain   o cérebro
+	 * @param problem por que o Baú de Expedição não aceitou (para o aviso ao dono)
+	 */
+	private void storeInTemporaryChests(JnpcBrain brain, String problem) {
+		JnpcPlayer jnpc = brain.jnpc();
+		BlockPos origin = this.chest.pos();
+		List<BlockPos> used = new ArrayList<>();
+		// 1) os baús temporários que já existem (ao alcance do braço)
+		for (BlockPos pos : OverflowChests.temporaryChestsNear(jnpc.level(), jnpc.getUUID(), origin)) {
+			if (ExpeditionBag.of(jnpc).items().isEmpty()) {
+				break;
+			}
+			if (jnpc.isWithinBlockInteractionRange(pos, 0.0) && this.depositInTemporary(jnpc, pos)) {
+				used.add(pos);
+			}
+		}
+		// 2) baús novos, até o limite
+		int max = IStillHereConfig.GATHER_MAX_TEMPORARY_CHESTS.get();
+		while (!ExpeditionBag.of(jnpc).items().isEmpty()
+				&& OverflowChests.temporaryChestCount(jnpc.level().getServer(), jnpc.getUUID()) < max) {
+			BlockPos pos = OverflowChests.placeTemporary(jnpc, origin);
+			if (pos == null || !this.depositInTemporary(jnpc, pos)) {
+				break; // sem lugar (ou o baú novo não abriu: ele some sozinho, vazio)
+			}
+			used.add(pos);
+		}
+		if (!ExpeditionBag.of(jnpc).items().isEmpty()) {
+			int left = ExpeditionBag.of(jnpc).totalItems();
+			boolean atLimit = OverflowChests.temporaryChestCount(jnpc.level().getServer(), jnpc.getUUID()) >= max;
+			this.fail(brain, problem + "; " + left + " itens ficaram na bolsa ("
+					+ (atLimit ? "os " + max + " baús temporários estão cheios" : "sem lugar para um baú temporário") + ")");
 			return;
 		}
+		String places = used.stream().map(BlockPos::toShortString).distinct().reduce((a, b) -> a + "; " + b).orElse("?");
+		IStillHere.LOGGER.info("JNPC of {}: expedition chest at {} failed ({}); bag stored in temporary chest(s) at {}",
+				jnpc.getPlainTextName(), origin.toShortString(), problem, places);
+		OwnerNotices.add(jnpc, "Seu personagem não conseguiu guardar a bolsa no Baú de Expedição (" + origin.toShortString()
+				+ "): " + problem + ". Guardou num baú temporário ao lado (" + places + "); ele some quando ficar vazio.");
+		this.succeed(brain);
+	}
+
+	/**
+	 * Guarda o que der da bolsa num baú temporário.
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  o baú temporário
+	 * @return {@code true} se algum item entrou
+	 */
+	private boolean depositInTemporary(JnpcPlayer jnpc, BlockPos pos) {
+		ExpeditionChest.Result result = ExpeditionChest.deposit(jnpc, pos, true);
+		IStillHere.LOGGER.info("JNPC of {} deposited {} item(s) in the temporary chest at {} ({} left){}", jnpc.getPlainTextName(),
+				result.deposited(), pos.toShortString(), result.left(), result.problem() != null ? ": " + result.problem() : "");
+		return result.problem() == null && result.deposited() > 0;
+	}
+
+	/**
+	 * A bolsa ficou sem itens: volta ao que o JNPC fazia (ou à linha de sucesso).
+	 *
+	 * @param brain o cérebro
+	 */
+	private void succeed(JnpcBrain brain) {
 		// A bolsa foi guardada: se a patrulha estava no modo bolsa cheia, ele acaba (etapa 6c).
 		brain.endFullBagMode();
 		if (this.resumeWith != null) {
@@ -164,6 +246,9 @@ public class DepositBehavior implements JnpcBehavior {
 				this.chest.pos().toShortString(), reason);
 		OwnerNotices.add(jnpc, "Seu personagem não conseguiu guardar a bolsa no Baú de Expedição ("
 				+ this.chest.pos().toShortString() + "): " + reason + ".");
+		if (brain.hunger().isStarving()) {
+			brain.markStarvingDepositFailed(); // com fome, não tenta de novo (ver PatrolBehavior.checkFullBag)
+		}
 		brain.resumeAt(this.failIndex);
 	}
 

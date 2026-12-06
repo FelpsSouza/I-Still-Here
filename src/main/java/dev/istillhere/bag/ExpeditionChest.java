@@ -273,13 +273,20 @@ public final class ExpeditionChest {
 	 * chunk) são gravados juntos na gravação automática do servidor; num crash, os dois voltam ao
 	 * mesmo ponto.
 	 *
-	 * @param jnpc o JNPC
-	 * @param pos  o baú (na dimensão do JNPC)
+	 * <p>FACE (decisão do usuário no fechamento da Fase 3): os itens entram pela face do baú virada
+	 * para o JNPC, como num funil. Se o bloco não aceitar itens por essa face (alguns armazenamentos
+	 * de mods só aceitam por certos lados), tenta pelo bloco inteiro (face {@code null}).
+	 *
+	 * @param jnpc      o JNPC
+	 * @param pos       o baú (na dimensão do JNPC)
+	 * @param temporary {@code true} se é um baú temporário do JNPC (aí o "é um baú de sobra" não é
+	 *                  motivo de recusa)
 	 * @return o resultado
 	 */
-	public static Result deposit(JnpcPlayer jnpc, BlockPos pos) {
+	public static Result deposit(JnpcPlayer jnpc, BlockPos pos, boolean temporary) {
 		ServerLevel level = jnpc.level();
-		String problem = storageProblem(level, pos);
+		String problem = temporary ? (level.getBlockEntity(pos) == null ? "o baú temporário não existe mais" : null)
+				: storageProblem(level, pos);
 		if (problem != null) {
 			return new Result("o Baú de Expedição não existe mais (" + problem + ")", 0, 0);
 		}
@@ -303,7 +310,10 @@ public final class ExpeditionChest {
 			// Pega o inventário de novo, depois de abrir: é o "da hora" que vale.
 			ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, pos, face);
 			if (handler == null) {
-				return new Result("o baú não aceita itens por este lado", 0, 0);
+				handler = level.getCapability(Capabilities.Item.BLOCK, pos, null); // o bloco inteiro
+			}
+			if (handler == null) {
+				return new Result("o baú não aceita itens", 0, 0);
 			}
 			ExpeditionBag bag = ExpeditionBag.of(jnpc);
 			List<ItemStack> left = new ArrayList<>();
