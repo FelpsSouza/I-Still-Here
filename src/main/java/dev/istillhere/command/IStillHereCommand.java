@@ -11,6 +11,7 @@
  *   /istillhere debug bag <jogador>     -> mostra a bolsa de expedição, o Baú de Expedição e os avisos do JNPC
  *   /istillhere debug depositfail <jogador> -> o próximo depósito do JNPC no baú falha de propósito
  *   /istillhere debug fillbag <jogador> -> enche a bolsa do JNPC com pedregulho e 50 de XP (teste)
+ *   /istillhere debug pillarblocks <jogador> -> põe 32 de terra na bolsa do JNPC (blocos da torre, teste)
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
  *   /istillhere debug setchest <jogador> <x y z> -> grava o Baú de Expedição no livro (sem o clique)
@@ -83,6 +84,9 @@ public final class IStillHereCommand {
 	/** XP somado pelo /istillhere debug fillbag. */
 	private static final int DEBUG_FILL_XP = 50;
 
+	/** Quantos blocos de terra o /istillhere debug pillarblocks põe na bolsa. */
+	private static final int DEBUG_PILLAR_BLOCKS = 32;
+
 	/** Pilhas criadas pelo /istillhere debug overflow (27 = um baú simples cheio). */
 	private static final int DEBUG_OVERFLOW_STACKS = 27;
 
@@ -150,6 +154,9 @@ public final class IStillHereCommand {
 				.then(Commands.literal("fillbag")
 						.then(jnpcArgument()
 								.executes(IStillHereCommand::debugFillBag)))
+				.then(Commands.literal("pillarblocks")
+						.then(jnpcArgument()
+								.executes(IStillHereCommand::debugPillarBlocks)))
 				.then(Commands.literal("overflow")
 						.then(Commands.argument(PLAYER_ARGUMENT, EntityArgument.player())
 								.executes(IStillHereCommand::debugOverflow)))
@@ -384,6 +391,26 @@ public final class IStillHereCommand {
 	}
 
 	/**
+	 * Executa /istillhere debug pillarblocks &lt;jogador&gt;: põe DEBUG_PILLAR_BLOCKS de terra na bolsa
+	 * do JNPC, para testar a torre de blocos (etapa 9e) sem esperar ele juntar terra.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se achou o JNPC
+	 */
+	private static int debugPillarBlocks(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty()) {
+			return 0;
+		}
+		ItemStack dirt = new ItemStack(Items.DIRT, DEBUG_PILLAR_BLOCKS);
+		ExpeditionBag.insert(found.get(), dirt);
+		int added = DEBUG_PILLAR_BLOCKS - dirt.getCount();
+		source.sendSuccess(() -> Component.literal(added + " de terra na bolsa (blocos de torre)."), true);
+		return 1;
+	}
+
+	/**
 	 * Executa /istillhere debug overflow &lt;jogador&gt;: cria um baú de sobra perto de um jogador
 	 * real, com pilhas de pedregulho, para testar as regras do baú (só o dono abre primeiro, ninguém
 	 * quebra, some quando esvazia).
@@ -518,6 +545,7 @@ public final class IStillHereCommand {
 					? jnpc.blockPosition().toShortString() + " em " + jnpc.level().dimension().identifier()
 							+ ", " + (jnpc.brain() != null ? jnpc.brain().describe() : "parado")
 							+ ", bolsa " + ExpeditionBag.of(jnpc).items().size() + "/" + IStillHereConfig.GATHER_BAG_SLOTS.get()
+							+ (record.pendingReplants().isEmpty() ? "" : ", " + record.pendingReplants().size() + " replantio(s) 2x2 esperando mudas")
 					: record.isTraveling()
 							// Fora do mundo de propósito: reaparece na base quando a viagem acabar.
 							? "viajando para casa (chega em " + Math.max(0L, (record.arrivalAtMillis() - now) / 1000L) + " s)"

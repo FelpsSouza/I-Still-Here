@@ -3,21 +3,22 @@
  * o JNPC quebra as folhas soltas que alcança, para ganhar mudas, e replanta a árvore no lugar do
  * tronco. Depois volta à patrulha.
  *
- * REGRAS (decisões do usuário na Fase 3, etapa 6):
- *  - FOLHAS: só as naturais (persistent=false). Primeiro as "soltas": as que ficaram sem tronco por
- *    perto (distância 7, a mesma em que o jogo as faz cair sozinhas). Se elas não renderem mudas
- *    suficientes (ex.: árvore alta, em que os troncos do topo ficaram fora do alcance e seguram a
- *    copa), as outras folhas naturais em volta dos troncos cortados, só até ter as mudas (assim uma
- *    árvore vizinha perde o mínimo). Só as que o JNPC alcança do chão (até LEAF_MAX_HEIGHT acima da
- *    base). Quebradas com enxada ou com a mão, nunca com tesoura (BlockBreaker), para soltarem mudas.
- *  - TRONCOS ALTOS: os troncos acima do alcance do braço ficam (o JNPC não sobe em blocos, como no
- *    minerar/coletar).
+ * REGRAS (decisões do usuário na Fase 3, etapa 6, e no fechamento da Fase 3):
+ *  - FOLHAS: só as naturais (persistent=false) e "soltas": as que ficaram sem tronco por perto
+ *    (distância 7, a mesma em que o jogo as faz cair sozinhas). Folhas de árvores vizinhas em pé
+ *    nunca são quebradas para ganhar mudas. Primeiro as que o JNPC alcança do chão; depois, as mais
+ *    altas, de cima de UMA torre de blocos (PillarClimb, etapa 9e), até LEAF_MAX_HEIGHT + a altura
+ *    máxima da torre acima da base. Quebradas com enxada ou com a mão, nunca com tesoura (BlockBreaker).
+ *  - SEM MUDA: se as folhas soltas não derem nenhuma muda desta árvore, o replantio é pulado.
+ *  - TRONCOS ALTOS: já foram cortados antes, pelo GatherBehavior, de cima de uma torre de blocos.
  *  - QUAL MUDA: a que caiu das folhas DESTA árvore (o JNPC compara a bolsa antes e depois de cada
- *    folha). Assim um carvalho é replantado com muda de carvalho, sem lista de árvores no código; e
+ *    folha). Se caíram mudas de mais de uma espécie (folhas soltas de uma árvore vizinha já cortada
+ *    no meio da copa), vale a muda do TIPO DE FOLHA mais quebrado: o da copa desta árvore. Assim um carvalho é replantado com muda de carvalho, sem lista de árvores no código; e
  *    árvores de outros mods funcionam sozinhas. Sem muda desta árvore, não replanta (só avisa no log).
  *  - ONDE: no lugar do tronco de baixo. Árvore 2x2 (carvalho escuro, pinheiro e selva gigantes)
- *    precisa de 4 mudas: com 4, planta as 4. Com menos, planta 1 num dos cantos (pinheiro e selva
- *    crescem pequenos com 1 muda; o carvalho escuro não cresce com 1, mas a muda fica no lugar).
+ *    precisa de 4 mudas: com 4, planta as 4. Com menos, NÃO planta: reserva o replantio
+ *    (PendingReplant, gravado na ficha) e guarda as mudas na bolsa (o depósito não as leva). Quando a
+ *    bolsa tiver 4 mudas dessa espécie, a patrulha volta e planta (construtor com PendingReplant).
  *  - COMO UM JOGADOR: planta pelo clique normal (Planting.plantFromBag: claims e eventos valem).
  *
  * LIMITES: a fase das folhas dura no máximo LEAVES_MAX_TICKS (o JNPC não fica preso numa copa
@@ -26,13 +27,14 @@
  * Não é gravado na ficha: depois de um reinício, o JNPC simplesmente volta à patrulha.
  *
  * CONEXÕES: criado pelo GatherBehavior.finish no modo árvore; usa BlockBreaker, BlockReach,
- * JnpcNavigator, ExpeditionBag e Planting; no fim chama JnpcBrain.resumeBehavior(patrulha).
+ * JnpcNavigator, ExpeditionBag, Planting e PillarClimb; no fim chama JnpcBrain.resumeBehavior(patrulha).
  */
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.PendingReplant;
 import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -47,6 +49,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -64,10 +67,10 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	private static final int SETTLE_TICKS = 10;
 
 	/**
-	 * Até quantos blocos acima da base as folhas são procuradas. Os olhos do JNPC ficam a 1,62 bloco
-	 * do chão e o braço alcança 4,5 blocos: de pé logo embaixo, ele chega a uns 6 blocos de altura.
-	 * Quem decide de verdade é o teste de alcance (BlockReach.canHit); este número só evita examinar
-	 * a copa inteira de uma árvore alta.
+	 * Até quantos blocos acima da base as folhas são procuradas, SEM contar a torre (a altura máxima
+	 * da torre, gather.max_pillar_height, é somada). Os olhos do JNPC ficam a 1,62 bloco do chão e o
+	 * braço alcança 4,5 blocos: de pé logo embaixo, ele chega a uns 6 blocos de altura. Quem decide de
+	 * verdade é o teste de alcance (BlockReach.canHit); este número só limita a área examinada.
 	 */
 	private static final int LEAF_MAX_HEIGHT = 6;
 
@@ -84,7 +87,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	private static final int APPROACH_ACCURACY = 1;
 
 	/** Mudas que uma árvore 2x2 precisa (uma em cada quadrado do tronco). */
-	private static final int SQUARE_SAPLINGS = 4;
+	private static final int SQUARE_SAPLINGS = PendingReplant.SQUARE_SAPLINGS;
 
 	/** O que o comportamento está fazendo agora. */
 	private enum Phase {
@@ -96,6 +99,8 @@ public class TreeReplantBehavior implements JnpcBehavior {
 		WALKING_TO_LEAF,
 		/** Quebrando a folha escolhida. */
 		BREAKING_LEAF,
+		/** Usando a torre de blocos para as folhas altas (indo, subindo, quebrando ou descendo). */
+		PILLAR,
 		/** Andando até o lugar da muda e plantando. */
 		PLANTING
 	}
@@ -116,16 +121,25 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	private final List<BlockPos> leaves = new ArrayList<>();
 
 	/**
-	 * {@code false} na primeira rodada (só folhas soltas); {@code true} na segunda (qualquer folha
-	 * natural em volta dos troncos cortados, até ter as mudas).
+	 * O replantio reservado que este comportamento está fazendo (só no modo "voltar para plantar"),
+	 * ou {@code null} depois de cortar uma árvore.
 	 */
-	private boolean anyLeaves;
+	private final @Nullable PendingReplant pending;
 
 	/** Folhas que deram errado (inalcançáveis): não são tentadas de novo. */
 	private final Set<BlockPos> skippedLeaves = new HashSet<>();
 
 	/** Mudas que caíram das folhas desta árvore, na ordem em que apareceram. */
 	private final Set<Item> treeSaplings = new LinkedHashSet<>();
+
+	/** Quantas folhas de cada tipo (bloco) o JNPC quebrou nesta árvore. */
+	private final Map<Block, Integer> leafCounts = new HashMap<>();
+
+	/** De que tipo de folha caiu cada muda (a primeira vez que ela apareceu). */
+	private final Map<Item, Block> saplingSource = new HashMap<>();
+
+	/** O tipo da folha sendo quebrada agora. */
+	private @Nullable Block leafBlock;
 
 	/** Mudas na bolsa antes da folha atual (para saber qual caiu dela). */
 	private Map<Item, Integer> saplingsBefore = Map.of();
@@ -142,6 +156,15 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	/** Quantas folhas o JNPC quebrou (para o /istillhere list). */
 	private int leavesBroken;
 
+	/** Todas as folhas soltas achadas no começo (a torre procura entre elas). */
+	private final List<BlockPos> allLeaves = new ArrayList<>();
+
+	/** {@code true} depois que a torre de blocos foi tentada (uma só por árvore). */
+	private boolean pillarUsed;
+
+	/** Folhas que deram errado lá de cima da torre (não são tentadas de novo). */
+	private final Set<BlockPos> pillarBadLeaves = new HashSet<>();
+
 	/**
 	 * Cria o comportamento (só o GatherBehavior.finish cria, no modo árvore).
 	 *
@@ -152,6 +175,23 @@ public class TreeReplantBehavior implements JnpcBehavior {
 		this.cutLogs = new HashSet<>(cutLogs);
 		this.returnTo = returnTo;
 		this.bases = findBases(this.cutLogs);
+		this.pending = null;
+	}
+
+	/**
+	 * Cria o comportamento no modo "voltar para plantar" um replantio 2x2 reservado (a bolsa já tem as
+	 * 4 mudas). Começa direto no replantio, sem folhas. Chamado pela patrulha.
+	 *
+	 * @param pending  o replantio reservado
+	 * @param returnTo o comportamento a retomar no fim (a patrulha)
+	 */
+	TreeReplantBehavior(PendingReplant pending, JnpcBehavior returnTo) {
+		this.cutLogs = new HashSet<>(pending.spots());
+		this.returnTo = returnTo;
+		this.bases = findBases(this.cutLogs);
+		this.pending = pending;
+		this.treeSaplings.add(pending.sapling());
+		this.phase = Phase.PLANTING;
 	}
 
 	/**
@@ -213,6 +253,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			case CHOOSING_LEAF -> this.chooseLeaf(brain);
 			case WALKING_TO_LEAF -> this.walkToLeaf(brain);
 			case BREAKING_LEAF -> this.breakLeaf(brain);
+			case PILLAR -> this.tickPillar(brain);
 			case PLANTING -> this.tickPlanting(brain);
 		}
 	}
@@ -240,25 +281,14 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			maxZ = Math.max(maxZ, log.getZ());
 		}
 		for (BlockPos pos : BlockPos.betweenClosed(minX - LEAF_SPREAD, baseY, minZ - LEAF_SPREAD,
-				maxX + LEAF_SPREAD, baseY + LEAF_MAX_HEIGHT, maxZ + LEAF_SPREAD)) {
+				maxX + LEAF_SPREAD, baseY + LEAF_MAX_HEIGHT + PillarClimb.maxHeight(), maxZ + LEAF_SPREAD)) {
 			BlockState state = BlockReach.loadedState(level, pos);
-			if (state != null && this.isWantedLeaf(state)) {
+			if (state != null && isLooseLeaf(state)) {
 				this.leaves.add(pos.immutable()); // betweenClosed reaproveita o mesmo objeto
 			}
 		}
-		IStillHere.LOGGER.info("Tree replant: {} {} leaf block(s) found around the cut logs", this.leaves.size(),
-				this.anyLeaves ? "natural" : "loose");
-	}
-
-	/**
-	 * Diz se uma folha entra na rodada atual: na primeira, só as soltas; na segunda, qualquer folha
-	 * natural.
-	 *
-	 * @param state o bloco
-	 * @return {@code true} se entra
-	 */
-	private boolean isWantedLeaf(BlockState state) {
-		return this.anyLeaves ? GatherBehavior.isNaturalLeaves(state) : isLooseLeaf(state);
+		this.allLeaves.addAll(this.leaves);
+		IStillHere.LOGGER.info("Tree replant: {} loose leaf block(s) found around the cut logs", this.leaves.size());
 	}
 
 	/**
@@ -294,17 +324,11 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			}
 		}
 		if (next == null) {
-			// Acabaram as folhas da rodada. Faltam mudas? Segunda rodada: as outras folhas naturais.
-			if (!this.anyLeaves && !this.hasEnoughSaplings(jnpc)) {
-				this.anyLeaves = true;
-				this.findLeaves(jnpc.level());
+			// Acabaram as folhas que dá para alcançar do chão: uma torre para as mais altas, se ajudar.
+			if (!this.pillarUsed && this.tryStartPillar(brain)) {
 				return;
 			}
-			this.startPlanting(brain);
-			return;
-		}
-		if (this.anyLeaves && this.hasEnoughSaplings(jnpc)) {
-			this.startPlanting(brain); // segunda rodada: só até ter as mudas
+			this.startPlanting(brain); // acabaram as folhas soltas
 			return;
 		}
 		this.target = next;
@@ -331,7 +355,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	 */
 	private boolean isLeafValid(JnpcPlayer jnpc, BlockPos pos) {
 		BlockState state = BlockReach.loadedState(jnpc.level(), pos);
-		return state != null && !this.skippedLeaves.contains(pos) && this.isWantedLeaf(state)
+		return state != null && !this.skippedLeaves.contains(pos) && isLooseLeaf(state)
 				&& BlockReach.hasOpenFace(jnpc.level(), pos) && BlockBreaker.canBreak(jnpc, state);
 	}
 
@@ -369,6 +393,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	 */
 	private void startBreakingLeaf(JnpcBrain brain, BlockPos pos) {
 		this.saplingsBefore = countSaplings(brain.jnpc());
+		this.leafBlock = brain.jnpc().level().getBlockState(pos).getBlock();
 		this.target = pos;
 		this.phase = Phase.BREAKING_LEAF;
 		// start(pos) = folha NÃO pedida: só enxada ou mão, nunca tesoura (ver BlockBreaker.chooseTool).
@@ -387,20 +412,112 @@ public class TreeReplantBehavior implements JnpcBehavior {
 		}
 		BlockPos done = this.target;
 		this.target = null;
-		this.phase = Phase.CHOOSING_LEAF;
+		// De cima da torre, o resultado volta para tickPillar (que escolhe a próxima folha de lá).
+		boolean onPillar = brain.pillar().isActive() && brain.pillar().owner() == this;
+		this.phase = onPillar ? Phase.PILLAR : Phase.CHOOSING_LEAF;
+		if (onPillar && breaker.outcome() != BlockBreaker.Outcome.DONE) {
+			this.pillarBadLeaves.add(done);
+			return;
+		}
 		switch (breaker.outcome()) {
 			case DONE -> {
 				this.leavesBroken++;
+				if (this.leafBlock != null) {
+					this.leafCounts.merge(this.leafBlock, 1, Integer::sum);
+				}
 				// Os drops já estão na bolsa: o BlockDropsEvent roda durante a quebra, no mesmo tick.
 				Map<Item, Integer> after = countSaplings(brain.jnpc());
 				for (Map.Entry<Item, Integer> entry : after.entrySet()) {
 					if (entry.getValue() > this.saplingsBefore.getOrDefault(entry.getKey(), 0)) {
 						this.treeSaplings.add(entry.getKey());
+						if (this.leafBlock != null) {
+							this.saplingSource.putIfAbsent(entry.getKey(), this.leafBlock);
+						}
 					}
 				}
 			}
 			case CANCELLED -> this.leaves.add(done); // uma luta interrompeu: tenta de novo depois
 			default -> this.skippedLeaves.add(done);
+		}
+	}
+
+	/**
+	 * Tenta começar a torre de blocos (uma por árvore) para a folha solta mais baixa que o JNPC não
+	 * alcançou do chão e que uma torre alcançaria.
+	 *
+	 * @param brain o cérebro
+	 * @return {@code true} se a torre começou (a fase passa a ser PILLAR)
+	 */
+	private boolean tryStartPillar(JnpcBrain brain) {
+		this.pillarUsed = true;
+		JnpcPlayer jnpc = brain.jnpc();
+		if (this.ticks > LEAVES_MAX_TICKS || ExpeditionBag.of(jnpc).isFull() || PillarClimb.maxHeight() <= 0) {
+			return false;
+		}
+		List<BlockPos> high = new ArrayList<>();
+		for (BlockPos pos : this.skippedLeaves) {
+			BlockState state = BlockReach.loadedState(jnpc.level(), pos);
+			if (state != null && isLooseLeaf(state)) {
+				high.add(pos);
+			}
+		}
+		high.sort(Comparator.comparingInt(BlockPos::getY));
+		for (BlockPos leaf : high) {
+			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, leaf)) {
+				if (brain.pillar().begin(plan, this)) {
+					this.phase = Phase.PILLAR;
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Um tick com a torre: espera ela ficar pronta; no topo, quebra a folha solta mais perto que
+	 * alcança, ou sobe mais, ou desce. Depois de descer, volta à escolha normal (que passa ao
+	 * replantio, porque a torre só é usada uma vez).
+	 *
+	 * @param brain o cérebro
+	 */
+	private void tickPillar(JnpcBrain brain) {
+		PillarClimb pillar = brain.pillar();
+		switch (pillar.tick()) {
+			case WORKING -> {
+			}
+			case FAILED, DONE -> this.phase = Phase.CHOOSING_LEAF;
+			case READY -> {
+				JnpcPlayer jnpc = brain.jnpc();
+				if (this.ticks > LEAVES_MAX_TICKS || ExpeditionBag.of(jnpc).isFull()) {
+					pillar.descend();
+					return;
+				}
+				BlockPos best = null;
+				int higher = 0;
+				for (BlockPos pos : this.allLeaves) {
+					BlockState state = BlockReach.loadedState(jnpc.level(), pos);
+					if (state == null || !isLooseLeaf(state) || this.pillarBadLeaves.contains(pos) || !BlockBreaker.canBreak(jnpc, state)) {
+						continue;
+					}
+					if (BlockReach.canHit(jnpc, pos)) {
+						if (best == null || pos.distToCenterSqr(jnpc.getEyePosition()) < best.distToCenterSqr(jnpc.getEyePosition())) {
+							best = pos;
+						}
+					} else {
+						int height = pillar.heightToReach(pos);
+						if (height > 0 && (higher == 0 || height < higher)) {
+							higher = height;
+						}
+					}
+				}
+				if (best != null) {
+					this.startBreakingLeaf(brain, best);
+				} else if (higher > 0) {
+					pillar.raiseTo(higher);
+				} else {
+					pillar.descend();
+				}
+			}
 		}
 	}
 
@@ -431,9 +548,19 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	 */
 	private void startPlanting(JnpcBrain brain) {
 		brain.navigator().stop();
-		if (this.bases.isEmpty() || this.chooseSapling(brain.jnpc()) == null) {
-			IStillHere.LOGGER.info("JNPC of {} broke {} leaf block(s) but has no sapling from this tree to replant",
+		Item sapling = this.chooseSapling(brain.jnpc());
+		if (this.bases.isEmpty() || sapling == null) {
+			IStillHere.LOGGER.info("JNPC of {} broke {} leaf block(s) but has no sapling from this tree: replant skipped",
 					brain.jnpc().getPlainTextName(), this.leavesBroken);
+			this.finish(brain);
+			return;
+		}
+		if (this.isSquare() && !this.hasEnoughSaplings(brain.jnpc())) {
+			// 2x2 sem as 4 mudas: reserva o lugar e guarda as mudas até juntar 4 (decisão do usuário).
+			brain.addPendingReplant(new PendingReplant(List.copyOf(this.bases), sapling));
+			IStillHere.LOGGER.info("JNPC of {} has {} {} for a 2x2 tree at {}: replant reserved until it has {}",
+					brain.jnpc().getPlainTextName(), countSaplings(brain.jnpc()).getOrDefault(sapling, 0),
+					new ItemStack(sapling).getHoverName().getString(), this.bases.get(0).toShortString(), SQUARE_SAPLINGS);
 			this.finish(brain);
 			return;
 		}
@@ -443,14 +570,30 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Escolhe a muda: a primeira que caiu desta árvore e ainda está na bolsa.
+	 * As mudas desta árvore, da mais provável para a menos: primeiro a do tipo de folha mais quebrado
+	 * (a copa desta árvore), depois as outras na ordem em que caíram.
+	 *
+	 * @return as mudas em ordem de preferência
+	 */
+	private List<Item> saplingsByPreference() {
+		List<Item> ordered = new ArrayList<>(this.treeSaplings);
+		// sort é "estável": empate mantém a ordem em que caíram.
+		ordered.sort(Comparator.comparingInt((Item sapling) -> {
+			Block source = this.saplingSource.get(sapling);
+			return source != null ? this.leafCounts.getOrDefault(source, 0) : 0;
+		}).reversed());
+		return ordered;
+	}
+
+	/**
+	 * Escolhe a muda: a preferida (ver saplingsByPreference) que ainda está na bolsa.
 	 *
 	 * @param jnpc o JNPC
 	 * @return o item da muda, ou {@code null} se não há
 	 */
 	private @Nullable Item chooseSapling(JnpcPlayer jnpc) {
 		Map<Item, Integer> inBag = countSaplings(jnpc);
-		for (Item sapling : this.treeSaplings) {
+		for (Item sapling : this.saplingsByPreference()) {
 			if (inBag.getOrDefault(sapling, 0) > 0) {
 				return sapling;
 			}
@@ -466,14 +609,10 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	 * @return {@code true} se tem
 	 */
 	private boolean hasEnoughSaplings(JnpcPlayer jnpc) {
+		// Só a muda escolhida conta: uma 2x2 de carvalho escuro não vira 2x2 de outra espécie.
+		Item sapling = this.chooseSapling(jnpc);
 		int needed = this.isSquare() ? SQUARE_SAPLINGS : 1;
-		Map<Item, Integer> inBag = countSaplings(jnpc);
-		for (Item sapling : this.treeSaplings) {
-			if (inBag.getOrDefault(sapling, 0) >= needed) {
-				return true;
-			}
-		}
-		return false;
+		return sapling != null && countSaplings(jnpc).getOrDefault(sapling, 0) >= needed;
 	}
 
 	/**
@@ -495,10 +634,14 @@ public class TreeReplantBehavior implements JnpcBehavior {
 		}
 		brain.navigator().stop();
 		Item sapling = this.chooseSapling(jnpc);
-		if (sapling != null) {
-			int have = countSaplings(jnpc).getOrDefault(sapling, 0);
-			// 2x2 com 4 mudas: as 4. Senão: 1, no primeiro canto (ou no único tronco).
-			List<BlockPos> spots = this.isSquare() && have >= SQUARE_SAPLINGS ? this.bases : List.of(first);
+		if (this.pending != null) {
+			// Feito ou não (o lugar pode ter sido ocupado), a reserva acaba: não tenta para sempre.
+			brain.removePendingReplant(this.pending);
+		}
+		int have = sapling != null ? countSaplings(jnpc).getOrDefault(sapling, 0) : 0;
+		if (sapling != null && (!this.isSquare() || have >= SQUARE_SAPLINGS)) {
+			// 2x2: as 4 mudas. Árvore comum: 1, no lugar do tronco.
+			List<BlockPos> spots = this.isSquare() ? this.bases : List.of(first);
 			int planted = 0;
 			for (BlockPos spot : spots) {
 				if (Planting.plantFromBag(jnpc, spot, stack -> stack.is(sapling)) == Planting.Result.PLANTED) {
@@ -541,7 +684,10 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	 */
 	@Override
 	public String describe() {
-		String doing = this.phase == Phase.PLANTING ? "replantando a árvore" : "quebrando folhas para ganhar mudas";
+		String doing = this.pending != null ? "voltando para replantar uma árvore 2x2"
+				: this.phase == Phase.PLANTING ? "replantando a árvore"
+				: this.phase == Phase.PILLAR ? "quebrando folhas para ganhar mudas, numa torre de blocos"
+				: "quebrando folhas para ganhar mudas";
 		return doing + " (" + this.leavesBroken + " folhas)";
 	}
 }

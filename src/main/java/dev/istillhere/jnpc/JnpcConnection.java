@@ -157,6 +157,13 @@ public class JnpcConnection extends Connection {
 				: Component.translatable("multiplayer.disconnect.generic");
 
 		if (this.listener != null) {
+			// ORDEM IMPORTA: a torre de blocos (se houver) é desfeita ANTES de onDisconnect, que grava o
+			// .dat: assim os blocos já voltaram para a bolsa e a posição gravada é o pé da torre, não o
+			// ar onde ela estava (ver PillarClimb).
+			if (this.listener instanceof ServerGamePacketListenerImpl gameListener
+					&& gameListener.player instanceof JnpcPlayer jnpc && jnpc.brain() != null) {
+				jnpc.brain().pillar().abort("saindo do mundo");
+			}
 			this.listener.onDisconnect(new DisconnectionDetails(reason));
 			if (this.listener instanceof ServerGamePacketListenerImpl gameListener
 					&& gameListener.player instanceof JnpcPlayer jnpc) {

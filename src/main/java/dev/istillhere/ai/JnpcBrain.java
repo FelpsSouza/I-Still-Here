@@ -44,11 +44,15 @@ import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.bag.OwnerNotices;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.PendingReplant;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -56,6 +60,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -75,6 +81,9 @@ public class JnpcBrain {
 
 	/** Comportamento em execução, ou {@code null} se o JNPC está parado. */
 	private @Nullable JnpcBehavior behavior;
+
+	/** A torre de blocos (etapa 9e), usada por um comportamento por vez. Ver PillarClimb. */
+	private final PillarClimb pillar;
 
 	/** O combate: roda antes do comportamento e o pausa enquanto há um inimigo. */
 	private final JnpcCombat combat;
@@ -106,6 +115,12 @@ public class JnpcBrain {
 	 * comida" acaba com a saída do JNPC, e um reinício só faz ele tentar mais uma vez.
 	 */
 	private boolean starvingDepositFailed;
+
+	/**
+	 * Replantios de árvores 2x2 esperando juntar 4 mudas (fechamento da Fase 3; ver PendingReplant).
+	 * Também gravados na ficha, a cada mudança.
+	 */
+	private final List<PendingReplant> pendingReplants = new ArrayList<>();
 
 	/** Valor do relógio da bolsa cheia que quer dizer "fora do modo" (igual a JnpcRecord.NOT_FULL_BAG). */
 	public static final double NOT_FULL_BAG = -1.0;
@@ -143,6 +158,7 @@ public class JnpcBrain {
 		this.jnpc = jnpc;
 		this.tasks = List.copyOf(tasks);
 		this.combat = new JnpcCombat(this);
+		this.pillar = new PillarClimb(this);
 		this.potions = new PotionSupport(this);
 		this.raiders = new RaiderAvoidance(this);
 		this.hunger = new JnpcHunger(jnpc);
@@ -156,6 +172,15 @@ public class JnpcBrain {
 	 */
 	public BlockBreaker breaker() {
 		return this.breaker;
+	}
+
+	/**
+	 * A torre de blocos do JNPC (para alcançar troncos, folhas e blocos altos).
+	 *
+	 * @return a torre
+	 */
+	public PillarClimb pillar() {
+		return this.pillar;
 	}
 
 	/**
@@ -365,7 +390,8 @@ public class JnpcBrain {
 	 */
 	public void depositThen(@Nullable JnpcBehavior resumeWith, int afterDeposit, int ifFailed) {
 		ExpeditionBag bag = ExpeditionBag.of(this.jnpc);
-		if (bag.items().isEmpty()) {
+		if (!this.hasUnreservedItems()) {
+			// Nada para guardar (a bolsa vazia, ou só com as mudas reservadas para um replantio 2x2).
 			if (resumeWith != null) {
 				this.resumeBehavior(resumeWith);
 			} else {
@@ -410,6 +436,98 @@ public class JnpcBrain {
 		this.home = null;
 		this.behavior = resumed;
 		IStillHere.LOGGER.info("JNPC of {} resumed \"{}\"", this.jnpc.getPlainTextName(), resumed.describe());
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Replantios 2x2 reservados (fechamento da Fase 3)
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Devolve os replantios reservados gravados na ficha (chamado pelo JnpcManager ao criar o JNPC).
+	 *
+	 * @param pending a lista da ficha
+	 */
+	public void restorePendingReplants(List<PendingReplant> pending) {
+		this.pendingReplants.clear();
+		this.pendingReplants.addAll(pending);
+	}
+
+	/**
+	 * Reserva um replantio 2x2 (o TreeReplantBehavior não tinha 4 mudas). Passando de
+	 * PendingReplant.MAX_PENDING, o mais antigo é esquecido.
+	 *
+	 * @param pending o replantio
+	 */
+	void addPendingReplant(PendingReplant pending) {
+		this.pendingReplants.add(pending);
+		while (this.pendingReplants.size() > PendingReplant.MAX_PENDING) {
+			PendingReplant dropped = this.pendingReplants.removeFirst();
+			IStillHere.LOGGER.info("JNPC of {} forgot the oldest pending 2x2 replant at {}", this.jnpc.getPlainTextName(),
+					dropped.spots().getFirst().toShortString());
+		}
+		JnpcManager.savePendingReplants(this.jnpc, this.pendingReplants);
+	}
+
+	/**
+	 * Tira um replantio da lista (plantado, ou o lugar não serve mais).
+	 *
+	 * @param pending o replantio
+	 */
+	void removePendingReplant(PendingReplant pending) {
+		if (this.pendingReplants.remove(pending)) {
+			JnpcManager.savePendingReplants(this.jnpc, this.pendingReplants);
+		}
+	}
+
+	/**
+	 * O primeiro replantio reservado que já pode ser feito: a bolsa tem as 4 mudas dele.
+	 *
+	 * @return o replantio, ou {@code null} se nenhum está pronto
+	 */
+	@Nullable PendingReplant readyPendingReplant() {
+		for (PendingReplant pending : this.pendingReplants) {
+			int have = ExpeditionBag.of(this.jnpc).items().stream().filter(stack -> stack.is(pending.sapling()))
+					.mapToInt(ItemStack::getCount).sum();
+			if (have >= PendingReplant.SQUARE_SAPLINGS) {
+				return pending;
+			}
+		}
+		return null;
+	}
+
+	/** @return quantos replantios estão reservados (para o /istillhere list) */
+	public int pendingReplantCount() {
+		return this.pendingReplants.size();
+	}
+
+	/**
+	 * Mudas que o depósito deixa na bolsa: até 4 por replantio reservado, por espécie.
+	 *
+	 * @return item da muda → quantas guardar
+	 */
+	public Map<Item, Integer> reservedSaplings() {
+		Map<Item, Integer> keep = new HashMap<>();
+		for (PendingReplant pending : this.pendingReplants) {
+			keep.merge(pending.sapling(), PendingReplant.SQUARE_SAPLINGS, Integer::sum);
+		}
+		return keep;
+	}
+
+	/**
+	 * Diz se a bolsa tem algo para guardar além das mudas reservadas.
+	 *
+	 * @return {@code true} se há itens que o depósito levaria
+	 */
+	public boolean hasUnreservedItems() {
+		Map<Item, Integer> keep = new HashMap<>(this.reservedSaplings());
+		for (ItemStack stack : ExpeditionBag.of(this.jnpc).items()) {
+			int held = Math.min(stack.getCount(), keep.getOrDefault(stack.getItem(), 0));
+			keep.merge(stack.getItem(), -held, Integer::sum);
+			if (stack.getCount() > held) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Com fome, um depósito falhou: a patrulha do "sem comida" não tenta de novo (DepositBehavior.fail). */
@@ -612,10 +730,17 @@ public class JnpcBrain {
 		// Ordem: fuga de pillagers e saída de vila (vêm antes de tudo); poções (um arremesso ocupa o
 		// tick inteiro); combate (com um inimigo, ele controla o JNPC); por fim a tarefa. O primeiro
 		// que "assume" o tick encerra a lista ("||" do Java para no primeiro verdadeiro).
+		// Torre de blocos de um comportamento que não é mais o atual (troca de tarefa, fome, viagem):
+		// desfeita na hora (ver PillarClimb). Vem antes de tudo, para o JNPC não ficar lá em cima.
+		if (this.pillar.isActive() && this.pillar.owner() != this.behavior) {
+			this.pillar.abort("a tarefa mudou");
+		}
 		boolean handled = this.raiders.tick() || this.potions.tick() || this.combat.tick();
 		if (handled) {
-			// Luta, poção ou fuga: solta o bloco (o progresso da quebra se perde, como num jogador).
+			// Luta, poção ou fuga: solta o bloco (o progresso da quebra se perde, como num jogador) e
+			// desfaz a torre (lutar em cima dela faria o JNPC cair).
 			this.stopBreaking();
+			this.pillar.abort("luta, poção ou fuga");
 		} else if (this.debugBreaking) {
 			this.tickDebugBreak();
 		} else if (this.behavior != null) {
@@ -645,6 +770,7 @@ public class JnpcBrain {
 	 */
 	public void onSelfChangedDimension() {
 		this.stopBreaking();
+		this.pillar.abort("trocou de dimensão");
 		this.navigator().stop();
 		this.home = null;
 		if (this.behavior != null) {

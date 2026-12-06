@@ -143,7 +143,7 @@ public class DepositBehavior implements JnpcBehavior {
 			this.storeInTemporaryChests(brain, "depósito recusado (teste: /istillhere debug depositfail)");
 			return;
 		}
-		ExpeditionChest.Result result = ExpeditionChest.deposit(brain.jnpc(), this.chest.pos(), false);
+		ExpeditionChest.Result result = ExpeditionChest.deposit(brain.jnpc(), this.chest.pos(), false, brain.reservedSaplings());
 		String problem = result.problem();
 		if (problem == null) {
 			IStillHere.LOGGER.info("JNPC of {} deposited {} item(s) in the expedition chest at {} ({} left in the bag)",
@@ -173,24 +173,24 @@ public class DepositBehavior implements JnpcBehavior {
 		List<BlockPos> used = new ArrayList<>();
 		// 1) os baús temporários que já existem (ao alcance do braço)
 		for (BlockPos pos : OverflowChests.temporaryChestsNear(jnpc.level(), jnpc.getUUID(), origin)) {
-			if (ExpeditionBag.of(jnpc).items().isEmpty()) {
+			if (!brain.hasUnreservedItems()) {
 				break;
 			}
-			if (jnpc.isWithinBlockInteractionRange(pos, 0.0) && this.depositInTemporary(jnpc, pos)) {
+			if (jnpc.isWithinBlockInteractionRange(pos, 0.0) && this.depositInTemporary(brain, pos)) {
 				used.add(pos);
 			}
 		}
 		// 2) baús novos, até o limite
 		int max = IStillHereConfig.GATHER_MAX_TEMPORARY_CHESTS.get();
-		while (!ExpeditionBag.of(jnpc).items().isEmpty()
+		while (brain.hasUnreservedItems()
 				&& OverflowChests.temporaryChestCount(jnpc.level().getServer(), jnpc.getUUID()) < max) {
 			BlockPos pos = OverflowChests.placeTemporary(jnpc, origin);
-			if (pos == null || !this.depositInTemporary(jnpc, pos)) {
+			if (pos == null || !this.depositInTemporary(brain, pos)) {
 				break; // sem lugar (ou o baú novo não abriu: ele some sozinho, vazio)
 			}
 			used.add(pos);
 		}
-		if (!ExpeditionBag.of(jnpc).items().isEmpty()) {
+		if (brain.hasUnreservedItems()) {
 			int left = ExpeditionBag.of(jnpc).totalItems();
 			boolean atLimit = OverflowChests.temporaryChestCount(jnpc.level().getServer(), jnpc.getUUID()) >= max;
 			this.fail(brain, problem + "; " + left + " itens ficaram na bolsa ("
@@ -208,12 +208,13 @@ public class DepositBehavior implements JnpcBehavior {
 	/**
 	 * Guarda o que der da bolsa num baú temporário.
 	 *
-	 * @param jnpc o JNPC
-	 * @param pos  o baú temporário
+	 * @param brain o cérebro
+	 * @param pos   o baú temporário
 	 * @return {@code true} se algum item entrou
 	 */
-	private boolean depositInTemporary(JnpcPlayer jnpc, BlockPos pos) {
-		ExpeditionChest.Result result = ExpeditionChest.deposit(jnpc, pos, true);
+	private boolean depositInTemporary(JnpcBrain brain, BlockPos pos) {
+		JnpcPlayer jnpc = brain.jnpc();
+		ExpeditionChest.Result result = ExpeditionChest.deposit(jnpc, pos, true, brain.reservedSaplings());
 		IStillHere.LOGGER.info("JNPC of {} deposited {} item(s) in the temporary chest at {} ({} left){}", jnpc.getPlainTextName(),
 				result.deposited(), pos.toShortString(), result.left(), result.problem() != null ? ": " + result.problem() : "");
 		return result.problem() == null && result.deposited() > 0;

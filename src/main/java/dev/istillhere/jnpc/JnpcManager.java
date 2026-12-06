@@ -25,6 +25,7 @@ import dev.istillhere.ai.RaiderAvoidance;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.data.JnpcRecord;
+import dev.istillhere.data.PendingReplant;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.task.JnpcTask;
 import java.util.Iterator;
@@ -34,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketListener;
@@ -439,7 +441,12 @@ public final class JnpcManager {
 			brain.hunger().restoreStarving(record.starvingTicks());
 			// O relógio da bolsa cheia também volta antes: a patrulha olha esse modo no primeiro tick.
 			brain.restoreFullBagTicks(record.fullBagTicks());
+			// Replantios 2x2 reservados: voltam antes do primeiro depósito, que não pode levar as mudas.
+			brain.restorePendingReplants(record.pendingReplants());
 			jnpc.setBrain(brain);
+			// Torre de blocos que sobrou de um crash (etapa 9e): desfeita agora, com o JNPC já no mundo
+			// (os blocos voltam para a bolsa e o JNPC desce para a base da torre).
+			brain.pillar().undoAfterCrash(record.pillarBlocks());
 			if (!tasks.isEmpty()) {
 				brain.resumeAt(record.taskIndex());
 			}
@@ -534,6 +541,34 @@ public final class JnpcManager {
 		}
 		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
 		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withFullBagTicks(ticks)));
+	}
+
+	/**
+	 * Grava na ficha os replantios 2x2 reservados (chamado pelo JnpcBrain quando a lista muda). Só
+	 * muda a memória; o arquivo é gravado na próxima gravação automática.
+	 *
+	 * @param jnpc    o JNPC
+	 * @param pending a lista atual
+	 */
+	public static void savePendingReplants(JnpcPlayer jnpc, List<PendingReplant> pending) {
+		if (jnpc.isTravelingHome()) {
+			return; // a ficha já foi gravada com a viagem
+		}
+		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
+		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withPendingReplants(pending)));
+	}
+
+	/**
+	 * Grava na ficha os blocos da torre que o JNPC está usando (chamado pelo PillarClimb a cada bloco
+	 * posto ou tirado). Serve só para um crash: ao renascer, o JNPC desfaz a torre que ficou no mundo.
+	 * Numa saída normal a torre já foi desfeita antes (JnpcConnection.handleDisconnection).
+	 *
+	 * @param jnpc   o JNPC
+	 * @param blocks os blocos da torre (vazia = sem torre)
+	 */
+	public static void savePillarBlocks(JnpcPlayer jnpc, List<GlobalPos> blocks) {
+		JnpcSavedData data = JnpcSavedData.get(jnpc.level().getServer());
+		data.get(jnpc.getUUID()).ifPresent(record -> data.put(record.withPillarBlocks(blocks)));
 	}
 
 	/**

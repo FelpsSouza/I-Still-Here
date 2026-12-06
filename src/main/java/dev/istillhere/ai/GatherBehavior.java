@@ -51,12 +51,19 @@
  * não faz busca no cubo (só segue os troncos ligados, inclusive na diagonal) e, ao acabar, passa
  * para o TreeReplantBehavior (folhas para mudas e replantio), que depois volta à patrulha.
  *
+ * TORRE DE BLOCOS (fechamento da Fase 3, etapa 9e; ver PillarClimb): um bloco-alvo que o JNPC
+ * não alcança do chão (tronco alto, minério num paredão) fica guardado em highTargets. Quando não
+ * há mais nada ao alcance do chão, o JNPC constrói uma torre embaixo de si com blocos da bolsa, sobe,
+ * quebra tudo o que alcança lá de cima (inclusive folhas naturais na frente de um tronco, até o
+ * limite gather.access_blocks por torre), sobe mais se um bloco revelado estiver ao alcance da mesma
+ * coluna, e desce desmontando a torre. Até MAX_PILLARS torres por tarefa (ou por árvore).
+ *
  * FOLHAS: só folhas naturais. Quebradas para abrir caminho, vão com enxada ou com a mão (nunca
  * tesoura, ver BlockBreaker); só quando a tarefa pede folhas (ex.: "coletar #minecraft:leaves") a
  * tesoura vale e elas caem como bloco.
  *
  * CONEXÕES: criado pelo JnpcBrain (tarefa JnpcTask.Gather) ou pela PatrolBehavior (árvore); usa
- * BlockBreaker, JnpcNavigator, HomePoint e ExpeditionBag; ao acabar ou com a bolsa cheia chama
+ * BlockBreaker, JnpcNavigator, HomePoint, ExpeditionBag e PillarClimb; ao acabar ou com a bolsa cheia chama
  * JnpcBrain.depositThen (no modo árvore, TreeReplantBehavior).
  */
 package dev.istillhere.ai;
@@ -70,6 +77,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -165,6 +173,12 @@ public class GatherBehavior implements JnpcBehavior {
 	/** Ver VISIBLE_DEPTH_ABOVE_HEAD: na altura dos pés (ou um abaixo), só o primeiro bloco. */
 	private static final int VISIBLE_DEPTH_LOW = 1;
 
+	/**
+	 * Máximo de torres de blocos por tarefa (ou por árvore, no modo árvore). Evita que um JNPC passe a
+	 * tarefa inteira construindo torres para blocos que não consegue quebrar.
+	 */
+	private static final int MAX_PILLARS = 8;
+
 	/** O que o JNPC está fazendo agora. */
 	private enum Phase {
 		/** Escolhendo o próximo bloco (ou buscando, se a lista estiver vazia). */
@@ -172,7 +186,9 @@ public class GatherBehavior implements JnpcBehavior {
 		/** Andando até o bloco escolhido. */
 		WALKING,
 		/** Quebrando o bloco escolhido. */
-		BREAKING
+		BREAKING,
+		/** Usando a torre de blocos (indo, subindo, quebrando lá de cima ou descendo). */
+		PILLAR
 	}
 
 	/** A tarefa do livro (alvo, tag e raio). */
@@ -243,6 +259,30 @@ public class GatherBehavior implements JnpcBehavior {
 
 	/** O bloco escolhido agora, ou {@code null}. */
 	private @Nullable BlockPos target;
+
+	/**
+	 * Blocos-alvo que o JNPC não alcançou do chão, mas que uma torre de blocos alcançaria (já estão
+	 * em "skipped"; a torre os tenta de novo). Ordem de chegada.
+	 */
+	private final Set<BlockPos> highTargets = new LinkedHashSet<>();
+
+	/** Blocos que já tiveram uma torre (não ganham outra). */
+	private final Set<BlockPos> pillarTried = new HashSet<>();
+
+	/** O bloco alto que motivou a torre atual, ou {@code null}. */
+	private @Nullable BlockPos pillarGoal;
+
+	/** Quantas torres já foram construídas nesta tarefa. */
+	private int pillarsBuilt;
+
+	/** Folhas que o JNPC ainda pode quebrar lá de cima da torre atual (gather.access_blocks). */
+	private int pillarLeafBudget;
+
+	/** Folhas que deram errado lá de cima da torre (não são tentadas de novo). */
+	private final Set<BlockPos> badPillarLeaves = new HashSet<>();
+
+	/** {@code true} se o bloco sendo quebrado é uma folha no caminho, quebrada de cima da torre. */
+	private boolean targetIsPillarLeaf;
 
 	/** {@code true} se o bloco escolhido é um bloco de acesso (não um bloco-alvo). */
 	private boolean targetIsAccess;
@@ -348,6 +388,7 @@ public class GatherBehavior implements JnpcBehavior {
 			case BREAKING -> this.tickBreaking(brain);
 			case WALKING -> this.tickWalking(brain);
 			case CHOOSING -> this.tickChoosing(brain);
+			case PILLAR -> this.tickPillar(brain);
 		}
 	}
 
@@ -368,7 +409,18 @@ public class GatherBehavior implements JnpcBehavior {
 		BlockPos done = this.target;
 		boolean wasAccess = this.targetIsAccess;
 		this.target = null;
-		this.phase = Phase.CHOOSING;
+		// Quebrando de cima da torre: o resultado volta para tickPillar, que decide o próximo bloco.
+		boolean onPillar = this.isOnOwnPillar(brain);
+		this.phase = onPillar ? Phase.PILLAR : Phase.CHOOSING;
+		if (this.targetIsPillarLeaf) {
+			this.targetIsPillarLeaf = false;
+			if (breaker.outcome() == BlockBreaker.Outcome.DONE) {
+				this.accessCount++;
+			} else {
+				this.badPillarLeaves.add(done);
+			}
+			return;
+		}
 		switch (breaker.outcome()) {
 			case DONE -> {
 				if (wasAccess) {
@@ -381,20 +433,13 @@ public class GatherBehavior implements JnpcBehavior {
 					this.addExposedNeighbors(brain, done);
 					this.addHiddenVeinNeighbors(brain, done);
 				}
+				if (onPillar) {
+					return; // bolsa cheia em cima da torre: tickPillar desce primeiro (ver handleFullBag)
+				}
 				// Bolsa cheia depois deste bloco: esvazia no Baú de Expedição e volta a ESTE mesmo
 				// comportamento (continua de onde parou, sem esquecer os blocos já recusados); se não
 				// der para guardar, segue para a próxima linha.
-				if (ExpeditionBag.of(brain.jnpc()).isFull() && this.treeReturn != null) {
-					// Modo árvore: para de cortar, replanta e volta à patrulha, que leva a bolsa ao baú
-					// (PatrolBehavior.checkFullBag, etapa 6c).
-					this.finish(brain, "a bolsa encheu");
-					return;
-				}
-				if (ExpeditionBag.of(brain.jnpc()).isFull()) {
-					IStillHere.LOGGER.info("JNPC of {}: expedition bag is full during \"{}\" ({} block(s))",
-							brain.jnpc().getPlainTextName(), this.task.describe(), this.brokenCount);
-					brain.depositThen(this, brain.taskIndex(), brain.taskIndex() + 1);
-				}
+				this.handleFullBag(brain);
 			}
 			// Uma luta ou fuga interrompeu: o bloco é tentado de novo (o de acesso continua na fila).
 			case CANCELLED -> {
@@ -407,8 +452,9 @@ public class GatherBehavior implements JnpcBehavior {
 					this.abandonAccess(brain, done, "bloco de acesso " + done.toShortString() + " não quebrou: " + breaker.problem());
 					return;
 				}
-				// Falhou. Se foi por falta de ferramenta e não sobrou nenhuma para a tag, a tarefa acaba.
-				if (!hasToolForTag(brain.jnpc(), this.task)) {
+				// Falhou. Se foi por falta de ferramenta e não sobrou nenhuma para a tag, a tarefa acaba
+				// (em cima da torre, só depois de descer: a escolha seguinte no chão tropeça nisso de novo).
+				if (!onPillar && !hasToolForTag(brain.jnpc(), this.task)) {
 					this.finish(brain, "acabaram as ferramentas utilizáveis");
 					return;
 				}
@@ -466,7 +512,7 @@ public class GatherBehavior implements JnpcBehavior {
 			if (this.targetIsAccess) {
 				this.abandonAccess(brain, pos, "bloco de acesso " + pos.toShortString() + ": " + reason);
 			} else {
-				this.skip(brain, pos, reason);
+				this.skipUnreachable(brain, pos, reason);
 			}
 			this.target = null;
 			this.phase = Phase.CHOOSING;
@@ -494,6 +540,11 @@ public class GatherBehavior implements JnpcBehavior {
 		}
 		BlockPos next = this.takeNearest(brain, this.candidates);
 		if (next == null) {
+			// Nada mais ao alcance do chão: antes de encerrar (ou buscar de novo), uma torre de blocos
+			// para os blocos altos que ficaram para trás.
+			if (this.tryStartPillar(brain)) {
+				return;
+			}
 			if (this.treeReturn != null) {
 				this.finish(brain, "árvore cortada"); // modo árvore: sem busca no cubo
 				return;
@@ -534,8 +585,10 @@ public class GatherBehavior implements JnpcBehavior {
 		if (problem != null) {
 			if (access) {
 				this.abandonAccess(brain, pos, "bloco de acesso " + pos.toShortString() + ": " + problem);
-			} else {
+			} else if (standNear == null) {
 				this.skip(brain, pos, problem);
+			} else {
+				this.skipUnreachable(brain, pos, problem);
 			}
 			return;
 		}
@@ -559,6 +612,236 @@ public class GatherBehavior implements JnpcBehavior {
 		this.skipped.add(pos);
 		IStillHere.LOGGER.info("JNPC of {} skipped block at {} during \"{}\": {} (JNPC at {})", brain.jnpc().getPlainTextName(),
 				pos.toShortString(), this.task.describe(), reason, brain.jnpc().blockPosition().toShortString());
+	}
+
+	/**
+	 * Como {@link #skip}, para um bloco que o JNPC não alcançou do chão (sem caminho, caminho que
+	 * acabou antes, demora). Se uma torre de blocos o alcançaria, ele também vai para highTargets.
+	 *
+	 * @param brain  o cérebro
+	 * @param pos    o bloco
+	 * @param reason o motivo, em português
+	 */
+	private void skipUnreachable(JnpcBrain brain, BlockPos pos, String reason) {
+		this.skip(brain, pos, reason);
+		if (!brain.pillar().isActive() && !this.pillarTried.contains(pos) && !PillarClimb.plansFor(brain.jnpc(), pos).isEmpty()) {
+			this.highTargets.add(pos.immutable());
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Torre de blocos (etapa 9e)
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Diz se o JNPC está usando a torre de blocos para esta tarefa.
+	 *
+	 * @param brain o cérebro
+	 * @return {@code true} se a torre está ativa e é desta tarefa
+	 */
+	private boolean isOnOwnPillar(JnpcBrain brain) {
+		return brain.pillar().isActive() && brain.pillar().owner() == this;
+	}
+
+	/**
+	 * Tenta começar uma torre para o bloco alto mais perto (de highTargets). Cada bloco ganha no
+	 * máximo uma torre; os planos são tentados em ordem (ver PillarClimb.plansFor).
+	 *
+	 * @param brain o cérebro
+	 * @return {@code true} se uma torre começou (a fase passa a ser PILLAR)
+	 */
+	private boolean tryStartPillar(JnpcBrain brain) {
+		JnpcPlayer jnpc = brain.jnpc();
+		while (!this.highTargets.isEmpty() && this.pillarsBuilt < MAX_PILLARS) {
+			BlockPos goal = null;
+			for (BlockPos pos : this.highTargets) {
+				if (goal == null || pos.distSqr(jnpc.blockPosition()) < goal.distSqr(jnpc.blockPosition())) {
+					goal = pos;
+				}
+			}
+			this.highTargets.remove(goal);
+			this.pillarTried.add(goal);
+			if (!this.isTargetBlock(brain, goal, true)) {
+				continue; // já saiu (mod de árvore, outro jogador) ou mudou
+			}
+			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, goal)) {
+				if (this.isInsideArea(plan.column()) && brain.pillar().begin(plan, this)) {
+					this.pillarGoal = goal;
+					this.pillarsBuilt++;
+					this.pillarLeafBudget = accessLimit();
+					this.phase = Phase.PILLAR;
+					return true;
+				}
+			}
+			IStillHere.LOGGER.info("JNPC of {} found no usable pillar for block at {} during \"{}\" {}", jnpc.getPlainTextName(),
+					goal.toShortString(), this.task.describe(), brain.pillar().problem());
+		}
+		return false;
+	}
+
+	/**
+	 * Um tick com a torre: espera ela ficar pronta, quebra lá de cima o que alcança e, no fim, volta
+	 * à escolha normal (ou trata a bolsa cheia).
+	 *
+	 * @param brain o cérebro
+	 */
+	private void tickPillar(JnpcBrain brain) {
+		switch (brain.pillar().tick()) {
+			case WORKING -> {
+			}
+			case READY -> this.workFromPillar(brain);
+			case FAILED -> {
+				IStillHere.LOGGER.info("JNPC of {} gave up the pillar for block at {}: {}", brain.jnpc().getPlainTextName(),
+						this.pillarGoal != null ? this.pillarGoal.toShortString() : "?", brain.pillar().problem());
+				this.pillarGoal = null;
+				this.phase = Phase.CHOOSING;
+			}
+			case DONE -> {
+				this.pillarGoal = null;
+				this.phase = Phase.CHOOSING;
+				this.handleFullBag(brain);
+			}
+		}
+	}
+
+	/**
+	 * No topo da torre, nesta ordem: bolsa cheia → desce; o bloco-alvo mais perto que o JNPC alcança e
+	 * vê → quebra; folhas naturais tapando um alvo → quebra a primeira; um alvo que a MESMA coluna
+	 * alcança subindo mais → sobe; nada disso → desce.
+	 *
+	 * @param brain o cérebro
+	 */
+	private void workFromPillar(JnpcBrain brain) {
+		JnpcPlayer jnpc = brain.jnpc();
+		PillarClimb pillar = brain.pillar();
+		if (ExpeditionBag.of(jnpc).isFull()) {
+			pillar.descend();
+			return;
+		}
+		List<BlockPos> goals = this.pillarGoals(brain);
+		BlockPos best = null;
+		for (BlockPos pos : goals) {
+			if (BlockReach.canHit(jnpc, pos) && (best == null || pos.distSqr(jnpc.blockPosition()) < best.distSqr(jnpc.blockPosition()))) {
+				best = pos;
+			}
+		}
+		if (best != null) {
+			this.candidates.remove(best);
+			this.highTargets.remove(best);
+			this.skipped.remove(best); // estava "para trás" só por falta de alcance
+			this.startBreaking(brain, best, false);
+			return;
+		}
+		BlockPos leaf = this.leafToClearFromPillar(brain, goals);
+		if (leaf != null) {
+			this.pillarLeafBudget--;
+			this.target = leaf;
+			this.targetIsAccess = false;
+			this.targetIsPillarLeaf = true;
+			this.phase = Phase.BREAKING;
+			brain.breaker().start(leaf);
+			return;
+		}
+		int higher = 0;
+		for (BlockPos pos : goals) {
+			int height = pillar.heightToReach(pos);
+			if (height > 0 && (higher == 0 || height < higher)) {
+				higher = height;
+			}
+		}
+		if (higher > 0) {
+			pillar.raiseTo(higher);
+			return;
+		}
+		pillar.descend();
+	}
+
+	/**
+	 * Os blocos que valem como alvo lá de cima da torre: o que motivou a torre, os outros blocos altos
+	 * e a lista comum (troncos revelados). Os "para trás" por falta de alcance valem de novo aqui.
+	 *
+	 * @param brain o cérebro
+	 * @return os alvos ainda válidos
+	 */
+	private List<BlockPos> pillarGoals(JnpcBrain brain) {
+		List<BlockPos> goals = new ArrayList<>();
+		if (this.pillarGoal != null && this.isTargetBlock(brain, this.pillarGoal, true)) {
+			goals.add(this.pillarGoal);
+		}
+		for (BlockPos pos : this.highTargets) {
+			if (!goals.contains(pos) && this.isTargetBlock(brain, pos, true)) {
+				goals.add(pos);
+			}
+		}
+		for (BlockPos pos : this.candidates) {
+			if (!goals.contains(pos) && this.isValid(brain, pos)) {
+				goals.add(pos);
+			}
+		}
+		return goals;
+	}
+
+	/**
+	 * Lá de cima da torre: um tronco ao alcance do braço, mas tapado por folhas naturais? Devolve a
+	 * primeira folha da linha de visão com menos folhas (igual a tryClearView, mas uma por vez e sem
+	 * andar), se ainda houver orçamento de folhas para esta torre.
+	 *
+	 * @param brain o cérebro
+	 * @param goals os alvos
+	 * @return a folha a quebrar, ou {@code null}
+	 */
+	private @Nullable BlockPos leafToClearFromPillar(JnpcBrain brain, List<BlockPos> goals) {
+		if (this.pillarLeafBudget <= 0) {
+			return null;
+		}
+		JnpcPlayer jnpc = brain.jnpc();
+		ServerLevel level = jnpc.level();
+		Vec3 eyes = jnpc.getEyePosition();
+		List<BlockPos> best = null;
+		for (BlockPos goal : goals) {
+			if (!jnpc.isWithinBlockInteractionRange(goal, 0.0) || !this.loadedIs(brain, goal, BlockTags.LOGS)) {
+				continue;
+			}
+			for (Direction direction : Direction.values()) {
+				BlockPos neighborPos = goal.relative(direction);
+				BlockState neighbor = BlockReach.loadedState(level, neighborPos);
+				if (neighbor == null || !BlockReach.isOpen(level, neighborPos, neighbor)) {
+					continue;
+				}
+				for (Vec3 aim : BlockReach.faceAims(goal, direction)) {
+					List<BlockPos> leaves = leavesOnLine(level, eyes, aim, goal);
+					if (leaves != null && !leaves.isEmpty() && (best == null || leaves.size() < best.size())) {
+						best = leaves;
+					}
+				}
+			}
+		}
+		if (best == null) {
+			return null;
+		}
+		BlockPos first = best.getFirst();
+		boolean ok = !this.badPillarLeaves.contains(first) && BlockReach.canHit(jnpc, first) && this.isSafeAccess(brain, first);
+		return ok ? first : null;
+	}
+
+	/**
+	 * Bolsa cheia depois de um bloco (ou ao descer da torre): no modo árvore, para de cortar e passa
+	 * ao replantio (a patrulha leva a bolsa ao baú depois, PatrolBehavior.checkFullBag); senão, esvazia
+	 * no Baú de Expedição e volta a ESTE mesmo comportamento (sem baú, segue para a próxima linha).
+	 *
+	 * @param brain o cérebro
+	 */
+	private void handleFullBag(JnpcBrain brain) {
+		if (!ExpeditionBag.of(brain.jnpc()).isFull()) {
+			return;
+		}
+		if (this.treeReturn != null) {
+			this.finish(brain, "a bolsa encheu");
+			return;
+		}
+		IStillHere.LOGGER.info("JNPC of {}: expedition bag is full during \"{}\" ({} block(s))",
+				brain.jnpc().getPlainTextName(), this.task.describe(), this.brokenCount);
+		brain.depositThen(this, brain.taskIndex(), brain.taskIndex() + 1);
 	}
 
 	/**
@@ -940,7 +1223,7 @@ public class GatherBehavior implements JnpcBehavior {
 					goal.toShortString(), reason);
 			return;
 		}
-		this.skip(brain, goal, reason);
+		this.skipUnreachable(brain, goal, reason);
 	}
 
 	/**
@@ -1194,9 +1477,22 @@ public class GatherBehavior implements JnpcBehavior {
 	 * @return {@code true} se é alvo
 	 */
 	private boolean isTargetBlock(JnpcBrain brain, BlockPos pos) {
+		return this.isTargetBlock(brain, pos, false);
+	}
+
+	/**
+	 * Igual a {@link #isTargetBlock(JnpcBrain, BlockPos)}, podendo valer também para um bloco anotado
+	 * como "deu errado" (usado pela torre, que tenta de novo os blocos altos).
+	 *
+	 * @param brain         o cérebro
+	 * @param pos           o bloco
+	 * @param ignoreSkipped {@code true} para não olhar a lista "deu errado"
+	 * @return {@code true} se é alvo
+	 */
+	private boolean isTargetBlock(JnpcBrain brain, BlockPos pos, boolean ignoreSkipped) {
 		ServerLevel level = brain.jnpc().level();
 		BlockState state = BlockReach.loadedState(level, pos);
-		if (state == null || !state.is(this.task.tag()) || this.skipped.contains(pos)) {
+		if (state == null || !state.is(this.task.tag()) || (!ignoreSkipped && this.skipped.contains(pos))) {
 			return false;
 		}
 		for (Direction direction : Direction.values()) {
@@ -1367,11 +1663,12 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	@Override
 	public String describe() {
+		String pillar = this.phase == Phase.PILLAR || this.targetIsPillarLeaf ? ", numa torre de blocos" : "";
 		if (this.treeReturn != null) {
-			return "cortando uma árvore na patrulha (" + this.brokenCount + " troncos, " + this.accessCount + " folhas no caminho)";
+			return "cortando uma árvore na patrulha (" + this.brokenCount + " troncos, " + this.accessCount + " folhas no caminho" + pillar + ")";
 		}
 		String doing = this.task.isMining() ? "minerando" : "coletando";
 		return doing + " " + this.task.target() + " (raio " + this.task.radius() + ", " + this.brokenCount + " blocos, "
-				+ this.accessCount + " de acesso)";
+				+ this.accessCount + " de acesso" + pillar + ")";
 	}
 }

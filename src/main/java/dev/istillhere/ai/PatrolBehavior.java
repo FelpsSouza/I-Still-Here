@@ -34,6 +34,7 @@ import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.PendingReplant;
 import dev.istillhere.task.HuntTarget;
 import dev.istillhere.task.JnpcTask;
 import net.minecraft.core.BlockPos;
@@ -183,6 +184,13 @@ public class PatrolBehavior implements JnpcBehavior {
 		// recomeça depois (o JNPC não fica parado à toa ao terminar uma planta).
 		if (fullBag == FullBag.OK && this.harvest.tick(brain, radius)) {
 			this.pauseTicks = 0;
+			return;
+		}
+		// Um replantio 2x2 reservado que já tem as 4 mudas na bolsa: volta e planta (a ordem do
+		// usuário: colher, depois replantar). Não com fome: trocar de comportamento tiraria do "sem comida".
+		PendingReplant ready = fullBag == FullBag.OK && !starving ? brain.readyPendingReplant() : null;
+		if (ready != null) {
+			brain.resumeBehavior(new TreeReplantBehavior(ready, this));
 			return;
 		}
 		// Sem planta pronta: uma árvore natural na área? Corta (GatherBehavior no modo árvore), quebra

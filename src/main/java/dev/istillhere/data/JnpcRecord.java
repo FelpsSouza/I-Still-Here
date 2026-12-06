@@ -13,7 +13,9 @@ package dev.istillhere.data;
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.List;
 import java.util.UUID;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,9 +38,14 @@ import net.minecraft.world.entity.player.ChatVisiblity;
  * @param fullBagTicks relógio da "bolsa cheia sem baú" (Fase 3, etapa 6c): ticks patrulhando com a
  *                     bolsa cheia sem conseguir guardá-la, ou -1 fora desse modo. Gravado pelo mesmo
  *                     motivo do starvingTicks
+ * @param pendingReplants replantios de árvores 2x2 esperando juntar 4 mudas (fechamento da Fase 3);
+ *                        ver PendingReplant
+ * @param pillarBlocks blocos da torre que o JNPC está usando agora (etapa 9e; ver PillarClimb), para
+ *                     desfazê-la ao renascer depois de um crash. Vazia quase sempre
  */
 public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidArm mainHand, long createdAtMillis,
-		int taskIndex, long arrivalAtMillis, double starvingTicks, double fullBagTicks) {
+		int taskIndex, long arrivalAtMillis, double starvingTicks, double fullBagTicks, List<PendingReplant> pendingReplants,
+		List<GlobalPos> pillarBlocks) {
 
 	/** Valor de {@link #starvingTicks} que quer dizer "ainda há comida" (igual a JnpcHunger.NOT_STARVING). */
 	public static final double NOT_STARVING = -1.0;
@@ -72,7 +79,12 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 			// Campo novo da Fase 3: fichas antigas não o têm e começam "com comida".
 			Codec.DOUBLE.optionalFieldOf("starving_ticks", NOT_STARVING).forGetter(JnpcRecord::starvingTicks),
 			// Campo novo da etapa 6c: fichas antigas não o têm e começam fora do modo bolsa cheia.
-			Codec.DOUBLE.optionalFieldOf("full_bag_ticks", NOT_FULL_BAG).forGetter(JnpcRecord::fullBagTicks)
+			Codec.DOUBLE.optionalFieldOf("full_bag_ticks", NOT_FULL_BAG).forGetter(JnpcRecord::fullBagTicks),
+			// Campo novo do fechamento da Fase 3. "lenient": se a lista não puder ser lida (muda de um
+			// mod removido), vale a lista vazia em vez de a ficha inteira falhar.
+			PendingReplant.CODEC.listOf().lenientOptionalFieldOf("pending_replants", List.of()).forGetter(JnpcRecord::pendingReplants),
+			// Campo novo da etapa 9e (torre de blocos). GlobalPos = posição + dimensão.
+			GlobalPos.CODEC.listOf().lenientOptionalFieldOf("pillar_blocks", List.of()).forGetter(JnpcRecord::pillarBlocks)
 	).apply(instance, JnpcRecord::new));
 
 	/**
@@ -84,7 +96,8 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public static JnpcRecord fromPlayer(ServerPlayer player) {
 		ClientInformation info = player.clientInformation();
-		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING, NOT_FULL_BAG);
+		return new JnpcRecord(player.getGameProfile(), info.modelCustomisation(), info.mainHand(), System.currentTimeMillis(), 0, 0L, NOT_STARVING, NOT_FULL_BAG,
+				List.of(), List.of());
 	}
 
 	/**
@@ -95,7 +108,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withTaskIndex(int index) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, index, this.arrivalAtMillis, this.starvingTicks,
-				this.fullBagTicks);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks);
 	}
 
 	/**
@@ -106,7 +119,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withArrivalAt(long arrivalAt) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, arrivalAt, this.starvingTicks,
-				this.fullBagTicks);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks);
 	}
 
 	/**
@@ -117,7 +130,7 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withStarvingTicks(double ticks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis, ticks,
-				this.fullBagTicks);
+				this.fullBagTicks, this.pendingReplants, this.pillarBlocks);
 	}
 
 	/**
@@ -128,7 +141,29 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 	 */
 	public JnpcRecord withFullBagTicks(double ticks) {
 		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
-				this.starvingTicks, ticks);
+				this.starvingTicks, ticks, this.pendingReplants, this.pillarBlocks);
+	}
+
+	/**
+	 * Cópia da ficha com outra lista de replantios reservados.
+	 *
+	 * @param pending a lista nova
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withPendingReplants(List<PendingReplant> pending) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
+				this.starvingTicks, this.fullBagTicks, List.copyOf(pending), this.pillarBlocks);
+	}
+
+	/**
+	 * Cópia da ficha com outra lista de blocos da torre.
+	 *
+	 * @param blocks a lista nova (vazia quando a torre foi desmontada)
+	 * @return a ficha nova
+	 */
+	public JnpcRecord withPillarBlocks(List<GlobalPos> blocks) {
+		return new JnpcRecord(this.profile, this.modelCustomisation, this.mainHand, this.createdAtMillis, this.taskIndex, this.arrivalAtMillis,
+				this.starvingTicks, this.fullBagTicks, this.pendingReplants, List.copyOf(blocks));
 	}
 
 	/**

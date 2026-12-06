@@ -193,6 +193,12 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.IntValue GATHER_MAX_TEMPORARY_CHESTS;
 
+	/**
+	 * gather.max_pillar_height: altura máxima (blocos) da torre que o JNPC constrói embaixo de si para
+	 * alcançar troncos, folhas e blocos altos (etapa 9e; ver PillarClimb). 0 = nunca constrói.
+	 */
+	public static final ModConfigSpec.IntValue GATHER_MAX_PILLAR_HEIGHT;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -326,6 +332,9 @@ public final class IStillHereConfig {
 		GATHER_MAX_TEMPORARY_CHESTS = register(builder
 				.comment("Baú de Expedição cheio, quebrado ou recusado: o JNPC cria um baú temporário ao lado dele e guarda ali. Máximo de baús temporários por jogador (somem quando ficam vazios). 0 = nunca cria.")
 				.defineInRange("max_temporary_chests", 3, 0, 16));
+		GATHER_MAX_PILLAR_HEIGHT = register(builder
+				.comment("Altura máxima (blocos) da torre que o JNPC constrói embaixo de si para alcançar troncos, folhas e blocos altos (patrulha e coletar). Os blocos saem da bolsa de expedição (tag de item i_still_here:jnpc_pillar_blocks) e voltam para ela quando a torre é desmontada. 0 = nunca constrói.")
+				.defineInRange("max_pillar_height", 8, 0, 32));
 		builder.pop();
 
 		SPEC = builder.build();

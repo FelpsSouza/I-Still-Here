@@ -42,7 +42,9 @@ import dev.istillhere.IStillHere;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -58,6 +60,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -279,11 +282,17 @@ public final class ExpeditionChest {
 	 *
 	 * @param jnpc      o JNPC
 	 * @param pos       o baú (na dimensão do JNPC)
+	 * <p>MUDAS RESERVADAS: as mudas guardadas para um replantio 2x2 (JnpcBrain.reservedSaplings)
+	 * ficam na bolsa e não contam como "sobrou" no resultado.
+	 *
+	 * @param jnpc      o JNPC
+	 * @param pos       o baú (na dimensão do JNPC)
 	 * @param temporary {@code true} se é um baú temporário do JNPC (aí o "é um baú de sobra" não é
 	 *                  motivo de recusa)
+	 * @param keep      itens que ficam na bolsa: item → quantos (as mudas reservadas)
 	 * @return o resultado
 	 */
-	public static Result deposit(JnpcPlayer jnpc, BlockPos pos, boolean temporary) {
+	public static Result deposit(JnpcPlayer jnpc, BlockPos pos, boolean temporary, Map<Item, Integer> keep) {
 		ServerLevel level = jnpc.level();
 		String problem = temporary ? (level.getBlockEntity(pos) == null ? "o baú temporário não existe mais" : null)
 				: storageProblem(level, pos);
@@ -318,9 +327,22 @@ public final class ExpeditionChest {
 			ExpeditionBag bag = ExpeditionBag.of(jnpc);
 			List<ItemStack> left = new ArrayList<>();
 			int deposited = 0;
+			int kept = 0;
+			Map<Item, Integer> toKeep = new HashMap<>(keep);
 			// try-with-resources: a transação é fechada sozinha no fim; sem commit(), tudo é desfeito.
 			try (Transaction transaction = Transaction.openRoot()) {
-				for (ItemStack stack : bag.items()) {
+				for (ItemStack original : bag.items()) {
+					// Parte reservada desta pilha: fica na bolsa sem tentar o baú.
+					int hold = Math.min(original.getCount(), toKeep.getOrDefault(original.getItem(), 0));
+					if (hold > 0) {
+						toKeep.merge(original.getItem(), -hold, Integer::sum);
+						left.add(original.copyWithCount(hold));
+						kept += hold;
+						if (hold == original.getCount()) {
+							continue;
+						}
+					}
+					ItemStack stack = original.copyWithCount(original.getCount() - hold);
 					// ItemResource: "qual item" (tipo + componentes, como encantamentos), sem a quantidade.
 					// insertStacking completa primeiro as pilhas iguais que já estão no baú.
 					int inserted = ResourceHandlerUtil.insertStacking(handler, ItemResource.of(stack), stack.getCount(), transaction);
@@ -332,7 +354,7 @@ public final class ExpeditionChest {
 				transaction.commit();
 			}
 			ExpeditionBag.set(jnpc, new ExpeditionBag(left, bag.xp()));
-			int leftCount = left.stream().mapToInt(ItemStack::getCount).sum();
+			int leftCount = left.stream().mapToInt(ItemStack::getCount).sum() - kept;
 			return new Result(null, deposited, leftCount);
 		} finally {
 			jnpc.closeContainer();

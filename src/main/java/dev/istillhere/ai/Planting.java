@@ -13,7 +13,11 @@
  * sobrar volta DEPOIS, dentro de um finally. Se algo der errado no meio, a mão é restaurada mesmo
  * assim e nada some.
  *
- * CONEXÕES: usa ExpeditionBag (takeOne, insert); chamado por HarvestWork e TreeReplantBehavior.
+ * O MESMO CLIQUE PÕE BLOCOS: a torre de blocos (PillarClimb) usa placeFromBag para pôr um bloco da
+ * bolsa embaixo dos pés do JNPC.
+ *
+ * CONEXÕES: usa ExpeditionBag (takeOne, insert); chamado por HarvestWork, TreeReplantBehavior e
+ * PillarClimb.
  */
 package dev.istillhere.ai;
 
@@ -24,6 +28,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -59,6 +64,37 @@ public final class Planting {
 		if (!jnpc.level().getBlockState(pos).isAir()) {
 			return Result.REFUSED; // algo ocupou o lugar: nem tira o item da bolsa
 		}
+		return clickFromBag(jnpc, pos, which);
+	}
+
+	/**
+	 * Põe em {@code pos} um BLOCO da bolsa, clicando na face de cima do bloco de baixo (como em
+	 * plantFromBag). Diferente de plantar, aceita um lugar com algo que o bloco substitui (grama alta,
+	 * neve fina): o próprio jogo troca a planta pelo bloco, como faria para um jogador.
+	 *
+	 * @param jnpc  o JNPC
+	 * @param pos   onde o bloco vai ficar
+	 * @param which quais itens da bolsa servem
+	 * @return o resultado (PLANTED = o bloco foi posto)
+	 */
+	public static Result placeFromBag(JnpcPlayer jnpc, BlockPos pos, Predicate<ItemStack> which) {
+		BlockState state = jnpc.level().getBlockState(pos);
+		if (!state.isAir() && !state.canBeReplaced()) {
+			return Result.REFUSED;
+		}
+		return clickFromBag(jnpc, pos, which);
+	}
+
+	/**
+	 * O clique em si (comum a plantar e pôr bloco): tira o item da bolsa, põe na mão, clica na face de
+	 * cima de {@code pos.below()} e devolve o que sobrou.
+	 *
+	 * @param jnpc  o JNPC
+	 * @param pos   onde a planta ou o bloco vai ficar
+	 * @param which quais itens da bolsa servem
+	 * @return o resultado
+	 */
+	private static Result clickFromBag(JnpcPlayer jnpc, BlockPos pos, Predicate<ItemStack> which) {
 		ItemStack seed = ExpeditionBag.takeOne(jnpc, which);
 		if (seed.isEmpty()) {
 			return Result.NO_ITEM;

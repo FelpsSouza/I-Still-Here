@@ -108,11 +108,20 @@ public class JnpcPlayer extends ServerPlayer {
 	}
 
 	/**
-	 * Liga o cérebro ao JNPC. Chamado pelo JnpcManager, uma vez, logo depois de o JNPC entrar no mundo.
+	 * Liga o cérebro ao JNPC. Chamado pelo JnpcManager, uma vez, logo depois de o JNPC entrar no mundo,
+	 * e pelo comando de teste /istillhere debug restart (que troca o cérebro).
+	 *
+	 * <p>ARMADILHA: ao TROCAR de cérebro, o antigo pode ter uma torre de blocos em uso. Ela é desfeita
+	 * aqui; senão os blocos ficariam no mundo e ninguém mais cuidaria deles (cada cérebro tem a sua
+	 * torre, ver PillarClimb).
 	 *
 	 * @param brain o cérebro com as tarefas do livro
 	 */
 	public void setBrain(JnpcBrain brain) {
+		JnpcBrain old = this.brain;
+		if (old != null && old != brain) {
+			old.pillar().abort("cérebro trocado");
+		}
 		this.brain = brain;
 	}
 
