@@ -18,7 +18,7 @@ Decisões técnicas
 O loader, a versão do Minecraft e a forma de implementar o JNPC precisam ser fixados antes de programar, porque as APIs mudam entre versões.
 
 | Item | Decisão atual | Observações |
-| Loader | NeoForge | O modpack alvo, All The Mods, roda em NeoForge. As Fases 1 a 3 foram feitas antes em Fabric (tag v0.3.0-mc1.21.11) e estão sendo refeitas |
+| Loader | NeoForge | O modpack alvo, All The Mods, roda em NeoForge. As Fases 1 a 3 foram feitas antes em Fabric (tag v0.3.0-mc1.21.11) e foram refeitas em NeoForge |
 | Versão do Minecraft | 26.1.2 | A versão do All The Mods; fixar também no contexto do Claude Code |
 | Modpack alvo | All The Mods (NeoForge 26.1.2) | Compatibilidade com os mods do pack é objetivo (testes na Fase 5) |
 | Implementação do JNPC | Jogador falso (como no Carpet) | Decidido pelo autor; compatibilidade nativa com lápides, claims e gamerules |
@@ -61,11 +61,25 @@ Perto de um jogador o JNPC é uma entidade real com IA; longe, ele é só dados 
 
 | Campo | Valor | Notas |
 | Modo perto | Entidade real, age como um mob com simulação real da tarefa | Quando há jogador no alcance |
-| Modo longe | Dados salvos; cálculo por tempo decorrido ao carregar o chunk | Evita carregar chunks só para o JNPC |
+| Modo longe | Dados salvos; cálculo por tempo decorrido quando um jogador real chega perto, quando o dono entra ou na hora prevista do fim | Evita carregar chunks só para o JNPC (decidido na Fase 4: ele sai do mundo sem efeito visível) |
 | Posição ao materializar | Onde ele estaria pela simulação | Nunca puxado para perto do jogador |
 | Distância de ativação | Alcance de simulação do servidor | Distância em que o servidor simula entidades |
-| Alterações no mundo (blocos minerados) | A definir | Fila aplicada ao carregar o chunk, ou área de trabalho definida |
+| Alterações no mundo (blocos minerados) | Nenhuma: minerar/coletar e caçar longe são por valor esperado | Decidido na Fase 4; ver "Simulação longe" |
 | Teto de tempo simulado | Baseado no alimento no inventário do jogador | Também limitado pela comida |
+
+Simulação longe (decidida na Fase 4)
+
+| Caso | Comportamento | Notas |
+| Quando vira dados | Nenhum jogador real (não JNPC, não espectador) na distância de simulação do servidor, por 5 s seguidos | far vanish_delay |
+| O que é olhado na saída | O perigo da área (ver "Risco e combate") e o que a tarefa pode render: blocos-alvo à mostra de minerar/coletar e animais caçáveis (com as regras dos animais protegidos e a população mínima) | Uma vez só; longe, os chunks estão descarregados |
+| Relógio | O tempo do servidor ligado (o tempo com o servidor desligado não conta), calculado por eventos: fome com o custo da atividade, comida na ordem de sempre, vida, "sem comida" e bolsa cheia | Mesmas regras de quando o JNPC está no mundo |
+| Fim previsto | Na saída, o mod prevê quando a sessão acabaria (fome, bolsa cheia, morte); nessa hora o JNPC volta ao mundo por um instante só para sair pelo caminho normal | O sorteio usa uma semente fixa da sessão: a previsão e a conta de verdade dão o mesmo resultado |
+| Minerar e coletar longe | Valor esperado: cada bloco anotado vira um sorteio da loot table real (com a ferramenta que ele usaria: Fortuna e Toque Suave valem), o XP e 1 de desgaste; nenhum bloco é quebrado no mundo | Freio anti-farm: cada bloco custa 3 vezes o tempo normal (far work_time_multiplier), porque os blocos reais continuam lá. A sobra da lista se perde (o tempo longe conta só para a linha atual) |
+| Caça longe | Valor esperado: a cada intervalo da caça vezes 3 (far hunt_interval_multiplier), um animal da lista vira um sorteio da loot table dele, o XP e o desgaste da arma; nenhum animal morre | Só com espada |
+| Patrulha longe | A colheita e as árvores são feitas de verdade quando o JNPC volta ao mundo, em ritmo acelerado (no máximo 4 blocos por tick, far blocks_per_tick), sem ele andar até elas; o tempo de cada uma vem do tempo de quebra mais a caminhada | Na entrada do dono, nada disso acontece: as plantas e as árvores ficam para ele |
+| Dono entrando com o JNPC longe | O dono aparece onde o JNPC saiu do mundo, com o tempo longe aplicado nele (fome, lutas, rendimento, morte) | Sem cobrança dupla: a sessão aplicada fica marcada no arquivo do jogador |
+| Viagem para casa | É o começo da sessão longe: gasta a fome de andar; os primeiros 3 min são seguros (far travel_safe_minutes) e o resto tem lutas esperadas | Na mesma dimensão, o JNPC está num ponto da linha reta da partida até a base; um jogador real perto desse ponto o faz aparecer no chão seguro mais perto e terminar a pé. Entre dimensões, só aparece na base |
+| Chegada sem ninguém perto | Continua como dados na base, na mesma sessão | |
 
 Livro To Do List
 
@@ -239,7 +253,7 @@ Configuração pelo usuário
 
 | Caso | Comportamento | Notas |
 | Valores ajustáveis | Todos os números das regras acima: alcances (16 e 24 blocos), vida do JNPC (30%) e do alvo (40%), cooldown das poções, custo de fome, população mínima, tempo de fuga | Ficam no arquivo de config do mod (NeoForge: config/i_still_here-server.toml, comentado; uma cópia em world/serverconfig/ vale só para aquele mundo). Cada chave entra na fase da regra que ela ajusta |
-| Comando | /istillhere <área> <chave> [valor], com a área indicando a função ajustada (follow, potions, patrol, raids, hunger). Sem valor, mostra o atual; com valor, altera e grava no arquivo | Decidido; nomes em inglês, como list e clear (palavras reservadas) |
+| Comando | /istillhere <área> <chave> [valor], com a área indicando a função ajustada (follow, potions, patrol, raids, hunger, gather, far, risk). Sem valor, mostra o atual; com valor, altera e grava no arquivo | Decidido; nomes em inglês, como list e clear (palavras reservadas) |
 | Quem ajusta | Só operadores | Decidido; ajuste por jogador, pelo livro, fica para depois |
 
 Chaves sugeridas (nomes e padrões iniciais; o Claude Code pode ajustar)
@@ -251,6 +265,8 @@ Chaves sugeridas (nomes e padrões iniciais; o Claude Code pode ajustar)
 | raids | flee_distance 24 blocos, avoid_time 5 min | |
 | hunger | work_cost 1 ponto a cada 1,5 min (minerar, coletar, colher, caçar, lutar), walk_cost 1 ponto a cada 4 min (andar), hunt_wait_cost 1 ponto a cada 8 min (esperando o intervalo da caça) | Nomes reais da Fase 3 em NeoForge |
 | gather | default_radius 16, max_radius 32, min_tool_durability 10, bag_slots 27, access_blocks 2, chest_max_distance 64, overflow_chest_radius 5, max_temporary_chests 3, max_pillar_height 8 | Área criada na Fase 3 |
+| far | vanish_delay 5 s, work_time_multiplier 3, walk_seconds_per_block 3 s, hunt_interval_multiplier 3, blocks_per_tick 4, travel_safe_minutes 3 | Área criada na Fase 4 (simulação longe) |
+| risk | encounters_per_hour 40, damage_variation 25%, unknown_danger_min 30%, unknown_danger_max 50%, unknown_reward_multiplier 2, death_bag_loss_min 60%, death_bag_loss_max 80%, death_wear_min 75%, death_wear_max 90%, death_keep_xp_factor 50%, grave_mods (gravestone, tombstone, yigd) | Área criada na Fase 4 (risco, morte e punição) |
 
 Campos de cada tarefa
 
@@ -284,26 +300,27 @@ Risco e combate
 O risco da expedição é calculado a partir da armadura e do DPS do jogador, e a punição por falha é parcial, nunca a perda total do inventário.
 
 | Campo | Valor | Notas |
-| Entradas do cálculo | Armadura (incluindo dureza e encantamentos) + DPS do jogador | Mais o perigo da área e do horário |
-| Modo perto | Combate real, com a IA da entidade |  |
-| Modo longe | Valor esperado: dano recebido, tempo para matar cada mob, encontros por hora | Sem simular golpe a golpe |
-| Mobs prováveis | Pelo bioma, profundidade e horário | Tabela: A definir |
-| Aleatoriedade | Sorteio com base nos valores esperados | Variação entre expedições |
-| Resultados | Vida restante, durabilidade gasta, drops |  |
-| Punição | Perda parcial dos itens da bolsa de expedição | Percentual: 60% a 80%; com a gamerule keepInventory ativa, 30% a 80%; com mod de lápide, 100% e gera lápide. Prioridade: mod de lápide > keepInventory > valor padrão; o mod de lápide sobrepõe o keepInventory se ambos estiverem ativos |
-| Inventário original | Protegido; sofre apenas desgaste |  |
+| Entradas do cálculo | Armadura (incluindo dureza e encantamentos de proteção) + a melhor arma do jogador (dano, velocidade e encantamentos; espada ou arco/besta) | Mais o perigo da área e do horário, e a dificuldade do mundo |
+| Modo perto | Combate real, com a IA da entidade | Com arco ou besta e munição, atira com o alvo a mais de 5 blocos e ninguém na linha de tiro; perto, espada (decidido na Fase 4) |
+| Modo longe | Valor esperado: dano recebido, tempo para matar cada mob, encontros por hora (40 numa área de perigo 100%; a área real usa a fração dela) | Sem simular golpe a golpe. Em cada luta vale a arma que toma menos dano (arco enquanto houver flechas); as flechas gastas saem do inventário |
+| Mobs prováveis | Pelas regras de spawn do próprio jogo: listas do bioma e das estruturas, luz, de dia e de noite; funciona com mobs de outros mods | Decidido na Fase 4. Tag jnpc_risk_ignored tira da conta chefes e o Warden |
+| Terras desconhecidas | Área que não pôde ser olhada: perigo sorteado pela dificuldade entre 30% e 50% à noite, com zumbi, esqueleto, aranha e creeper; drops e XP contam em dobro | Decidido na Fase 4 |
+| Aleatoriedade | Sorteio com base nos valores esperados (dano de cada luta de 75% a 125% da média) | Variação entre expedições |
+| Resultados | Vida restante, fome, durabilidade gasta, drops (loot table real) e XP na bolsa |  |
+| Falha | Só a morte do JNPC; não há "sorteio ruim" sem morte | Decidido na Fase 4 |
+| Inventário original | Protegido; sofre apenas desgaste (e as regras da morte) |  |
 
 Morte e drops
 
-Quando o JNPC morre, os itens caem normalmente, seguindo as regras de qualquer mod de lápide ou gamerule ativo.
+Revisto na Fase 4: o JNPC não morre "pelo jogo" (nada cai no chão e não há tela de morte); o mod aplica a punição por conta própria.
 
 | Campo | Valor | Notas |
-| Drops | Caem normalmente no local |  |
-| Mods de lápide | Seguir a regra do mod instalado | Compatibilidade nativa se o JNPC for jogador falso |
-| Gamerules | Respeitar (ex.: keepInventory) |  |
-| Efeito no jogador real | Perda parcial de XP e durabilidade severa nos itens. | O jogador é eliminado ao entrar no servidor, seguindo as regras de morte padrão do jogo |
-| Retorno ao logar após a morte | Primeiro calcula os gastos do JNPC; ao entrar, o jogador é eliminado. Tela de morte com a mensagem "Morto durante a expedição por [entidade que matou o jogador]" | Respawn padrão do jogo |
-| Abate ao logar | A eliminação do jogador não solta de novo os itens que o JNPC já perdeu | Evita cobrança dupla de itens, XP e durabilidade |
+| Quando morre | Ao vivo, o golpe que o mataria; longe, quando a vida acaba nas lutas esperadas | O golpe letal é anulado e vira a morte |
+| Sem keepInventory e sem mod de lápide | Perde de 60% a 80% da bolsa de expedição (itens e XP); os itens equipados (armadura e mãos) perdem de 75% a 90% da durabilidade que ainda resta | Configurável (risk death_bag_loss e death_wear) |
+| Com keepInventory ou mod de lápide | Nenhum item se perde; todo item com durabilidade do inventário perde de 75% a 90% da durabilidade que resta; o XP da bolsa chega ao dono pela metade | O XP que o dono já tinha fica intacto. Mods de lápide pela lista risk grave_mods |
+| Desgaste | Nunca quebra um item (sobra pelo menos 1) | |
+| Efeito no jogador real | Sem tela de morte: no próximo login ele aparece na base, com vida e fome cheias, e lê um aviso de que o JNPC morreu na exploração | No futuro, um registro no Diário de Expedição |
+| Cobrança dupla | Nenhuma: a punição é aplicada uma vez e gravada junto com o inventário | |
 
 Baús
 
@@ -318,8 +335,10 @@ O JNPC guarda o que coleta num Baú de Expedição escolhido pelo jogador e pode
 
 | Caso | Comportamento |
 | Baú destruído | Usar a regra do baú duplo |
-| Chunk do baú descarregado | Forçar chunk loading para renderizar o baú |
-| Baú em outra dimensão | Simular a caminhada do jogador até o baú, caso haja acesso a portais; se não houver acesso ao baú em outra dimensão, é gerado um baú capaz de armazenar os itens da expedição ao lado do jogador quando o jogador real fizer login. |
+| Chunk do baú descarregado | O chunk do baú é carregado só no instante do depósito (decidido na Fase 4) |
+| Baú longe, na mesma dimensão (Fase 4) | Longe dos jogadores: a ida e volta (pela velocidade da viagem) sai do tempo de trabalho, a bolsa é guardada e o trabalho continua. Ao vivo, baú a mais de 64 blocos: viagem de depósito (anda um pouco na direção dele, guarda e some pelo tempo de ida e volta, voltando ao mesmo lugar) |
+| Permissão longe (Fase 4) | O mesmo evento de clique com o botão direito que os mods de claim escutam, sem abrir a tela; vale também no login do dono |
+| Baú em outra dimensão | O JNPC não conhece portais: não vai; a bolsa fica para o login (baú de sobra se não couber) |
 | Permissão de acesso | Só baús que o jogador já poderia abrir normalmente; checado na seleção e a cada depósito, com aviso no chat se for recusado |
 
 Regras da bolsa e do Baú de Expedição decididas na Fase 3
@@ -435,8 +454,8 @@ O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só d
 | 1. MVP | JNPC aparece no logout e some no login | Skin, inventário e equipamento copiados; estado salvo em NBT | Concluída em Fabric 1.21.11 (2026-12-04) e em NeoForge 26.1.2 (2026-12-05) |
 | 2. Livro | Configurar tarefas pelo To Do List | Entrega do livro, leitura do texto, patrulhar (com modo pacífico ou ativo) e seguir (com defesa do alvo e apoio com poções), fuga de pillagers | Concluída em Fabric 1.21.11 (2026-12-04) e em NeoForge 26.1.2 (2026-12-05) |
 | 3. Coleta | JNPC trabalha de verdade | Minerar e coletar por tag, Baú de Expedição, consumo de fome, colheita, replantio e caça na patrulha ativa (com animais protegidos e prioridade com fome) | Concluída em Fabric 1.21.11 (2026-12-04) e em NeoForge 26.1.2 (2026-12-06), com a tarefa caçar, baús temporários e torre de blocos |
-| 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, risco, combate esperado, morte, defesa e invasores por valor esperado | Próxima fase |
-| 5. Equilíbrio | Anti-farm e compatibilidade | Rendimento decrescente, desgaste, lista de bloqueio, testes com outros mods, configuração completa por área (/istillhere <área> <chave>), mochilas de outros mods (adiado) | Não iniciada |
+| 4. Longe | Simulação preguiçosa | Cálculo por tempo decorrido, perigo da área, combate esperado, morte e punição, rendimento por valor esperado, viagem e baú longe, arco e besta | Concluída em NeoForge 26.1.2 (2026-12-06) |
+| 5. Equilíbrio | Anti-farm e compatibilidade | Rendimento decrescente, desgaste, lista de bloqueio, testes com outros mods, configuração completa por área (/istillhere <área> <chave>), mochilas de outros mods (adiado) | Próxima fase |
 | 6. Eventos | Vida ao mundo | Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição | Não iniciada |
 | 7. Cliente | GUIs e materiais personalizados | Tela do To Do List, itens e blocos com visual próprio | Não iniciada |
 
@@ -448,6 +467,8 @@ Estas decisões ainda precisam de resposta antes ou durante o desenvolvimento.
 - [x] Jogador falso ou entidade customizada
 - [x] Efeito no jogador real quando o JNPC morre
 - [x] Comportamento com baú destruído, em chunk descarregado ou em outra dimensão
+- [x] Blocos minerados durante a simulação longe: valor esperado, nada é quebrado (Fase 4)
+- [x] Tabela de mobs prováveis: regras de spawn do próprio jogo (Fase 4)
 - [ ] Vários JNPCs ao mesmo tempo: limite e impacto no servidor
 - [ ] JNPCs contam para o sono (playersSleepingPercentage) e para o /list do vanilla (proposto: Fase 5)
 - [x] Teto de horas offline e percentuais do anti-farm
@@ -473,3 +494,5 @@ Mudanças já pedidas pelo autor, sem fase marcada.
 | Atualização | Notas |
 | Blocos de fungo e de verruga do Nether | Hoje "coletar" os ignora, porque o jogo não diz se foram gerados ou colocados. Criar uma forma de reconhecer os naturais (por exemplo, ligados a um caule do Nether natural) |
 | Replantio das plantas extras | Cacau, frutas doces e brilhantes, flor-tocha e jarro são colhidos sem replantio |
+| Comportamento com o Warden | Hoje o Warden está na tag jnpc_risk_ignored e não conta no perigo. Criar um comportamento próprio perto dele (silêncio, fuga, evitar a Cidade Ancestral) | Pedido na Fase 4 |
+| Tarefa "expedição" | Mandar o JNPC explorar lugares longe da base atrás de recursos mais raros, com risco maior, aproveitando a simulação longe. A definir: como escolher o destino, o que conta como raro, ida e volta e punição | Pedido na Fase 4 |
