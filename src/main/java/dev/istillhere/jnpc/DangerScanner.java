@@ -101,15 +101,18 @@ public final class DangerScanner {
 	 */
 	private static final int SPOTS = 32;
 
-	/** Raio (em blocos) olhado em volta do próprio JNPC quando ele não tem tarefa com área (ou só "seguir"). */
-	private static final int AROUND_RADIUS = 16;
+	/**
+	 * Raio (em blocos) olhado em volta do próprio JNPC quando ele não tem tarefa com área (ou só "seguir").
+	 * Era 16; o usuário pediu o dobro (2026-12-06) para ver como o JNPC se comporta.
+	 */
+	private static final int AROUND_RADIUS = 32;
 
 	/**
 	 * Patrulha e caça andam na superfície perto da altura da base: o lugar é procurado de
 	 * {@code PATROL_HEIGHT} blocos acima da base (ou do topo do terreno, o que for mais baixo) até
 	 * {@code PATROL_HEIGHT} abaixo. Assim uma base subterrânea olha o subsolo, e não o céu acima dela.
 	 */
-	private static final int PATROL_HEIGHT = 8;
+	private static final int PATROL_HEIGHT = 16; // era 8; dobrado a pedido do usuário (2026-12-06)
 
 	/**
 	 * "Escurecimento do céu" (skyDarken) usado no cálculo da luz. O jogo calcula 15 menos a luz do céu

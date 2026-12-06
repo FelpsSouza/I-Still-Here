@@ -17,6 +17,7 @@ Fase de design novo (não existe na versão Fabric). Perguntas respondidas pelo 
 5. **Mobs prováveis:** listas de spawn do bioma do próprio jogo (e as listas das estruturas quando o JNPC está dentro de uma), ajustadas por luz, hora e profundidade; funciona com mobs de outros mods. Uma tag de datapack (ex.: `i_still_here:jnpc_risk_ignored`, padrão: wither, ender dragon, warden, guardião ancião) tira da conta os mobs que o host achar exagerados.
 6. **Falha da expedição = só a morte do JNPC** (sem "sorteio ruim" sem morte).
 7. **Itens na morte (resolve a contradição do `DESIGN.md`):** perde só a parte da bolsa da punição (60% a 80%; 30% a 80% com keepInventory; 100% com mod de lápide, e a parte perdida vai para a lápide). O inventário original fica com o dono, só com o desgaste do item 8.
+**Revisão do usuário em 2026-12-06 (substitui os itens 7 e 8 abaixo; detalhar na etapa 5):** morte do JNPC = perde 60% a 80% da bolsa. Com keepInventory ligado ou mod de lápide, os itens não se perdem, mas o dano na durabilidade dos itens fica entre 75% e 90% e o ganho de XP fica 50% menor (se já estiver reduzido, reduz mais 50%). O dono **não vê tela de morte**: entra normalmente, como num logout e login comuns, só com uma mensagem de que o JNPC morreu na exploração (no futuro, um registro no Diário de Expedição).
 8. **Efeito no dono:** perde 50% do XP e os itens equipados perdem 25% da durabilidade máxima, sem quebrar (configurável). No login ele é eliminado sem soltar nada de novo, com a tela "Morto durante a expedição por ...".
 9. **Morte ao vivo:** o golpe letal deixa de ser anulado (fim da viagem para casa por golpe letal): vira morte de verdade, com as mesmas regras dos itens 7 e 8.
 10. **Baú de Expedição longe ou em outra dimensão:** no modo longe, o depósito leva o tempo da caminhada e acontece no chunk do baú carregado só naquele instante; permissão checada pelo clique normal do jogador falso; sem portal conhecido, a bolsa fica para o login (baú de sobra).
@@ -41,6 +42,7 @@ Antes de cada etapa, conferir nos fontes da 26.1.2 as classes usadas (listas de 
 
 ### Atualizações futuras pedidas durante a Fase 4 (levar à seção "Atualizações futuras" do `DESIGN.md` no fechamento)
 
+- **Comportamento específico com o Warden (pedido do usuário em 2026-12-06):** hoje o Warden está na tag `jnpc_risk_ignored` e não conta no perigo. Atualização futura: um comportamento próprio do JNPC perto do Warden (ex.: silêncio, fuga, evitar a Cidade Ancestral).
 - **Tarefa "expedição" (pedido do usuário em 2026-12-06):** mandar o JNPC explorar lugares longe da base atrás de recursos mais raros, com risco maior. Hoje todas as tarefas acontecem em volta da base (patrulha até `patrol.max_radius`, minerar/coletar até `gather.max_radius`; mais longe que `patrol.home_walk_distance` ele viaja de volta). Ela aproveitaria a simulação longe e o risco da Fase 4. A definir: como o jogador escolhe o destino (direção, distância, coordenada, estrutura), o que conta como "raro", o tempo de ida e volta e a punição.
 
 ### Etapa 1 concluída (fronteira perto/longe)
@@ -71,11 +73,11 @@ Decisões tomadas pelo Claude nesta etapa (**confirmadas pelo usuário em 2026-1
 Testado com servidor + clientes Alice e Bob: planície (patrulha 8) dia 0% / noite ~25%, igual com a hora atual de dia ou de noite; área toda iluminada 0%; mineração com sala escura fechada dia 15,5% / noite 35%; Pacífico 0%; pântano com bogged e slime; fortaleza do Nether com blaze e esqueleto wither (dia = noite); perfil gravado no desligamento e lido depois do reinício; JNPC voltou com Bob perto e, com Bob longe, saiu com o perigo no log e na ficha.
 **Não testado:** a viagem para casa (usa a mesma conta; com a base descarregada o perfil sai "desconhecido").
 
-Decisões tomadas pelo Claude nesta etapa (**confirmar com o usuário**):
-- Patrulha e caça olham lugares perto da superfície (até 8 blocos acima/abaixo da base); minerar/coletar olha o cubo inteiro; sem tarefa (ou só seguir), um cubo de raio 16 em volta do JNPC.
+Decisões tomadas pelo Claude nesta etapa (**confirmadas pelo usuário em 2026-12-06**, com um ajuste):
+- Patrulha e caça olham lugares perto da superfície (até 16 blocos acima/abaixo da base); minerar/coletar olha o cubo inteiro; sem tarefa (ou só seguir), um cubo de raio 32 em volta do JNPC. **Ajuste do usuário:** os valores sugeridos (8 e 16) foram dobrados para analisar o comportamento.
 - Tag nova `i_still_here:jnpc_risk_own_rules` (slime, blaze, ghast, cubo de magma, piglin, piglin zumbi, hoglin): monstros conferidos com as próprias regras de criação, sem a fórmula de luz (para eles a hora atual entra na conta). Os outros usam as regras de spawner de desafio (ignoram luz) + a fórmula de luz.
 - Monstros da tag `jnpc_risk_ignored` (wither, dragão, warden, guardião ancião) ocupam espaço no sorteio da lista, mas não contam como perigo.
-- Só chunks carregados contam; sem nenhum lugar carregado o perigo fica "desconhecido" (a etapa 4 decide o que fazer). Tempestade não entra.
+- Só chunks carregados contam; sem nenhum lugar carregado o perigo fica "desconhecido". Tempestade não entra. **Decisão do usuário para a etapa 4:** perigo desconhecido = "exploração em terras desconhecidas": perigo maior e recompensas maiores, com valores sorteados pela dificuldade do mundo, a nivelar com o uso.
 - Ao voltar ao mundo, o perfil é apagado da ficha (a próxima saída calcula outro).
 
 ---
