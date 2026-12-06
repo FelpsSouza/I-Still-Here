@@ -24,7 +24,12 @@
  * PREVÊ quando a sessão acabaria (fome ou bolsa cheia); nessa hora o JNPC é trazido de volta por um
  * instante, mesmo sem ninguém perto, só para sair pelo caminho normal (frase no chat e saída de vez).
  * O dono que entra com o JNPC longe recebe o mesmo cálculo (onPlayerLoggedIn).
- * TODO(fase4): etapas 3 em diante, posição e resultado das tarefas calculados.
+ * Perigo, lutas e rendimento da tarefa longe: ver FarClock, FarCombat e FarWork (etapas 3 a 6).
+ *
+ * VIAGEM PARA CASA (etapa 7b): durante a viagem, o JNPC "está" num ponto da linha reta da partida até
+ * a base, que anda na velocidade da viagem (travelPoint). Um jogador real a até
+ * patrol.nearby_player_distance blocos desse ponto faz o JNPC reaparecer ali, no chão seguro mais
+ * perto, e terminar o caminho a pé (ReturnHomeBehavior). Entre dimensões, ele só aparece na base.
  *
  * CONEXÕES: chamada pelo JnpcManager.onServerTick (a cada 1 s); usa JnpcManager.spawn para trazer o
  * JNPC de volta e a conexão falsa (JnpcConnection) para tirá-lo do mundo. Config: área "far".
@@ -37,16 +42,22 @@ import dev.istillhere.data.DangerProfile;
 import dev.istillhere.data.WorkProfile;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.JnpcSavedData;
+import dev.istillhere.data.TravelInfo;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 /**
@@ -128,6 +139,201 @@ public final class FarSimulation {
 				comeBack(server, data, record, "to leave at the end of its far session");
 			}
 		}
+
+		// 3. Viagens para casa (etapa 7b): um jogador real perto do ponto onde o JNPC estaria no caminho
+		// faz ele reaparecer ali e terminar a viagem a pé.
+		long nowMillis = System.currentTimeMillis();
+		double nearby = IStillHereConfig.PATROL_NEARBY_PLAYER_DISTANCE.get();
+		for (JnpcRecord record : List.copyOf(data.all())) {
+			if (!record.isTraveling()) {
+				continue;
+			}
+			ServerLevel level = server.getLevel(record.farPos().map(GlobalPos::dimension).orElse(null));
+			Vec3 point = level == null ? null : travelPoint(record, nowMillis);
+			// Primeiro um teste barato, só na horizontal; o teste de verdade (em 3D, do chão achado) fica
+			// no meetOnTheWay.
+			if (point != null && hasRealPlayerWithin(level, point, nearby, true)) {
+				meetOnTheWay(server, data, record, level, point, nearby);
+			}
+		}
+	}
+
+	/**
+	 * Onde o JNPC estaria agora no caminho da viagem para casa (etapa 7b): numa linha reta da partida
+	 * até a base, andando na velocidade da viagem. Como a duração foi calculada com essa mesma
+	 * velocidade, a fração do tempo passado é a fração do caminho feito.
+	 *
+	 * @param record    a ficha de uma viagem em curso
+	 * @param nowMillis agora (relógio do computador, o mesmo da hora da chegada)
+	 * @return o ponto (a altura também vai em linha reta, só como palpite para achar o chão), ou
+	 *         {@code null} se a viagem é entre dimensões (aí ele só aparece na base) ou a ficha é antiga
+	 *         (sem o lugar da partida)
+	 */
+	static @Nullable Vec3 travelPoint(JnpcRecord record, long nowMillis) {
+		TravelInfo travel = record.travel();
+		GlobalPos home = record.farPos().orElse(null);
+		GlobalPos from = travel.from().orElse(null);
+		if (home == null || from == null || travel.departedAtMillis() <= 0L || !from.dimension().equals(home.dimension())) {
+			return null;
+		}
+		long total = travel.arrivalAtMillis() - travel.departedAtMillis();
+		double done = total <= 0L ? 1.0 : Math.clamp((nowMillis - travel.departedAtMillis()) / (double) total, 0.0, 1.0);
+		Vec3 start = Vec3.atBottomCenterOf(from.pos());
+		Vec3 end = Vec3.atBottomCenterOf(home.pos());
+		// lerp = "interpolação linear": o ponto a uma fração do caminho entre start e end.
+		return start.lerp(end, done);
+	}
+
+	/**
+	 * Diz se há um jogador real (não JNPC, não espectador) a até {@code distance} blocos de um ponto.
+	 *
+	 * <p>POR QUE ESTA RÉGUA E NÃO A DA SIMULAÇÃO: a viagem começa quando nenhum jogador real está a até
+	 * patrol.nearby_player_distance blocos (ReturnHomeBehavior, com JnpcBrain.nearestRealPlayer, em 3D).
+	 * Se a volta usasse outra régua (a maior, da simulação, ou só a horizontal), o JNPC reapareceria e
+	 * sumiria de novo a cada segundo, num vaivém (visto no teste: jogador 40 blocos acima, num morro).
+	 *
+	 * @param level          a dimensão
+	 * @param point          o ponto
+	 * @param distance       a distância em blocos
+	 * @param horizontalOnly {@code true} = ignora a altura (pré-teste, quando a altura é só um palpite)
+	 * @return {@code true} se há alguém perto
+	 */
+	private static boolean hasRealPlayerWithin(ServerLevel level, Vec3 point, double distance, boolean horizontalOnly) {
+		for (ServerPlayer player : level.players()) {
+			if (player instanceof JnpcPlayer || player.isSpectator()) {
+				continue;
+			}
+			double dx = player.getX() - point.x;
+			double dy = horizontalOnly ? 0.0 : player.getY() - point.y;
+			double dz = player.getZ() - point.z;
+			if (dx * dx + dy * dy + dz * dz <= distance * distance) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Folga (blocos) entre a distância que faz o JNPC reaparecer no caminho e a que o faz sumir de novo
+	 * (patrol.nearby_player_distance). Sem folga, um jogador parado bem no limite poderia fazer o JNPC
+	 * aparecer e sumir em sequência.
+	 */
+	private static final double MEET_MARGIN = 4.0;
+
+	/**
+	 * Faz o JNPC reaparecer no meio da viagem para casa (etapa 7b) e terminar o caminho a pé, visível.
+	 *
+	 * <p>ORDEM IMPORTA: acha o chão ANTES de mexer na ficha (sem chão seguro, a viagem segue como
+	 * estava); depois a ficha volta a "no mundo" e o spawn aplica a sessão (a fome do caminho feito até
+	 * aqui, pelo FarClock) e põe o JNPC no chão achado, em vez da base que o .dat diz.
+	 *
+	 * @param server o servidor
+	 * @param data   a lista de fichas
+	 * @param record a ficha da viagem
+	 * @param level  a dimensão da viagem
+	 * @param point  onde ele estaria agora no caminho
+	 * @param nearby patrol.nearby_player_distance (a régua do "tem alguém perto")
+	 */
+	private static void meetOnTheWay(MinecraftServer server, JnpcSavedData data, JnpcRecord record, ServerLevel level, Vec3 point,
+			double nearby) {
+		if (server.getPlayerList().getPlayer(record.uuid()) != null || JnpcManager.isLoggingIn(server, record.uuid())) {
+			return;
+		}
+		BlockPos ground = safeGround(level, BlockPos.containing(point));
+		if (ground == null) {
+			return; // nenhum chão seguro em volta: continua viajando (tenta de novo no próximo segundo)
+		}
+		// O teste de verdade: em 3D, do chão achado, com a folga (o jogador pode estar num morro ou numa
+		// caverna, longe na altura).
+		if (!hasRealPlayerWithin(level, Vec3.atBottomCenterOf(ground), nearby - MEET_MARGIN, false)) {
+			return;
+		}
+		JnpcRecord back = record.withoutFar();
+		data.put(back);
+		if (JnpcManager.spawn(server, back, record, Vec3.atBottomCenterOf(ground))) {
+			if (server.getPlayerList().getPlayer(record.uuid()) instanceof JnpcPlayer jnpc && jnpc.brain() != null) {
+				// Termina a viagem a pé: anda para a base e não some por prazo enquanto houver alguém perto.
+				jnpc.brain().goHomeOnFoot(record.taskIndex());
+			}
+			IStillHere.LOGGER.info("JNPC of {} was met on its way home: it reappears at {} and walks the rest",
+					record.name(), ground.toShortString());
+		} else {
+			data.remove(record.uuid());
+		}
+		JnpcManager.saveNow(server);
+	}
+
+	/** Até quantos blocos (na horizontal) do ponto da viagem procurar chão seguro. */
+	private static final int SAFE_GROUND_RADIUS = 8;
+
+	/** Numa dimensão com teto (Nether), até quantos blocos acima e abaixo da altura-palpite procurar. */
+	private static final int SAFE_GROUND_VERTICAL = 24;
+
+	/**
+	 * Procura o chão seguro mais perto de um ponto, em anéis cada vez maiores (só em chunks já
+	 * carregados: um jogador real está perto, então os chunks em volta estão).
+	 *
+	 * <p>Sem teto (mundo normal): o chão de cada coluna é o do heightmap (o bloco mais alto onde se pode
+	 * ficar de pé, ignorando folhas). Com teto (Nether): o heightmap daria o teto de bedrock, então a
+	 * busca sobe e desce em volta da altura-palpite.
+	 *
+	 * @param level  a dimensão
+	 * @param center o ponto (a altura é só um palpite)
+	 * @return os pés do JNPC no chão achado, ou {@code null}
+	 */
+	private static @Nullable BlockPos safeGround(ServerLevel level, BlockPos center) {
+		boolean ceiling = level.dimensionType().hasCeiling();
+		for (int r = 0; r <= SAFE_GROUND_RADIUS; r++) {
+			for (int dx = -r; dx <= r; dx++) {
+				for (int dz = -r; dz <= r; dz++) {
+					if (Math.max(Math.abs(dx), Math.abs(dz)) != r) {
+						continue; // só a borda do anel (o miolo já foi visto)
+					}
+					int x = center.getX() + dx;
+					int z = center.getZ() + dz;
+					if (level.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) {
+						continue; // chunk não carregado: não carrega aqui
+					}
+					if (!ceiling) {
+						BlockPos feet = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+						if (isSafeFeet(level, feet)) {
+							return feet;
+						}
+						continue;
+					}
+					for (int dy = 0; dy <= SAFE_GROUND_VERTICAL; dy++) {
+						BlockPos down = new BlockPos(x, center.getY() - dy, z);
+						if (isSafeFeet(level, down)) {
+							return down;
+						}
+						BlockPos up = new BlockPos(x, center.getY() + dy, z);
+						if (dy > 0 && isSafeFeet(level, up)) {
+							return up;
+						}
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Diz se dá para ficar de pé com os pés neste bloco: chão firme embaixo, pés e cabeça sem colisão e
+	 * sem líquido. Limitação: não olha blocos que machucam por cima (ex.: bloco de magma).
+	 *
+	 * @param level a dimensão
+	 * @param feet  o bloco dos pés
+	 * @return {@code true} se é seguro
+	 */
+	private static boolean isSafeFeet(ServerLevel level, BlockPos feet) {
+		BlockPos below = feet.below();
+		BlockPos head = feet.above();
+		if (!level.isInsideBuildHeight(below.getY()) || !level.isInsideBuildHeight(head.getY())) {
+			return false;
+		}
+		return level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)
+				&& level.getBlockState(feet).getCollisionShape(level, feet).isEmpty() && level.getFluidState(feet).isEmpty()
+				&& level.getBlockState(head).getCollisionShape(level, head).isEmpty() && level.getFluidState(head).isEmpty();
 	}
 
 	/**

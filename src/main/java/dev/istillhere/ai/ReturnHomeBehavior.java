@@ -9,6 +9,10 @@
  *
  * "Sumir e viajar" é pedido ao cérebro (travelHome), que passa o pedido ao JnpcManager.
  *
+ * A PÉ (Fase 4, etapa 7b): quando um jogador encontra o JNPC no meio da viagem (FarSimulation), ele
+ * reaparece no caminho e anda até a base visível, sem o prazo do vanish_timeout. Se ninguém mais estiver
+ * perto, volta a viajar dali.
+ *
  * CONEXÕES: criado pelo JnpcBrain.goHome; usa o JnpcNavigator.
  */
 package dev.istillhere.ai;
@@ -44,13 +48,27 @@ public class ReturnHomeBehavior implements JnpcBehavior {
 	/** Tentativas seguidas sem achar caminho até a base. */
 	private int pathFailures;
 
+	/** Terminando a viagem a pé (etapa 7b): sem o prazo do vanish_timeout. */
+	private final boolean onFoot;
+
 	/**
 	 * Cria a volta para casa.
 	 *
 	 * @param resumeIndex linha do livro a retomar ao chegar
 	 */
 	public ReturnHomeBehavior(int resumeIndex) {
+		this(resumeIndex, false);
+	}
+
+	/**
+	 * Cria a volta para casa, escolhendo se ela termina a pé (etapa 7b).
+	 *
+	 * @param resumeIndex linha do livro a retomar ao chegar
+	 * @param onFoot      {@code true} = não some pelo prazo enquanto houver um jogador perto
+	 */
+	public ReturnHomeBehavior(int resumeIndex, boolean onFoot) {
 		this.resumeIndex = resumeIndex;
+		this.onFoot = onFoot;
 	}
 
 	@Override
@@ -97,7 +115,8 @@ public class ReturnHomeBehavior implements JnpcBehavior {
 	 */
 	private void walkAwayAndVanish(JnpcBrain brain, HomePoint home) {
 		ServerPlayer nearest = brain.nearestRealPlayer();
-		if (nearest == null || this.ticks > IStillHereConfig.PATROL_VANISH_TIMEOUT.get() * 20) {
+		// A pé (etapa 7b) não há prazo: quem o encontrou o vê andar até a base.
+		if (nearest == null || (!this.onFoot && this.ticks > IStillHereConfig.PATROL_VANISH_TIMEOUT.get() * 20)) {
 			brain.travelHome(this.resumeIndex);
 			return;
 		}

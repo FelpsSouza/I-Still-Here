@@ -166,6 +166,17 @@ Decisões tomadas pelo Claude na etapa 6c (**confirmar com o usuário**):
 
 **Não testado:** reinício do servidor no meio da viagem; o dono entrando no meio da viagem (mesmo caminho do login com o JNPC longe).
 
+**Etapa 7b concluída (JNPC encontrável no meio da viagem).** A `FarSimulation` (parte 3 do tick, a cada 1 s) calcula onde o JNPC estaria: numa linha reta da partida até a base, na fração do tempo de viagem já passado (`travelPoint`; a altura também vai em linha reta, só como palpite). Só vale para viagens na mesma dimensão; entre dimensões ele continua aparecendo só na base. Se um jogador real está perto desse ponto, o mod procura o chão seguro mais perto (anéis de até 8 blocos, só em chunks carregados): pelo heightmap no mundo normal, subindo e descendo 24 blocos a partir da altura-palpite numa dimensão com teto. Achado o chão, o JNPC nasce ali (`JnpcManager.spawn` com posição escolhida), já com a fome do caminho feito (sessão da viagem no `FarClock`), e termina o caminho a pé (`JnpcBrain.goHomeOnFoot`: `ReturnHomeBehavior` sem o prazo do `vanish_timeout`). Quando não há mais ninguém perto, ele volta a viajar dali.
+- **"Perto" usa a mesma régua do sumiço:** `patrol.nearby_player_distance` em 3D, medida do chão achado, menos uma folga de 4 blocos. Não é a régua da simulação.
+- **Achado no teste:** com só a distância horizontal, um jogador 40 blocos acima, num morro, fazia o JNPC aparecer e sumir a cada segundo. Corrigido com a régua 3D.
+
+Testado com servidor + clientes Alice e Bob:
+- O JNPC foi mandado de x=1000 para a base, com o Bob perto de x=470. Ele reapareceu em x=492 (chão no heightmap), andou visível até x=426 e, a mais de 48 blocos do Bob, voltou a viajar dali (397 blocos, 92 s).
+- Na chegada sem ninguém perto, ficou "longe, só dados" na base, com a sessão contando desde a partida ("há 1 min").
+- Com o Bob na base, voltou ao mundo com "8 s of work" (100 s longe menos 92 s de viagem).
+
+**Não testado:** Nether (busca com teto); nenhum chão seguro em volta (a viagem segue).
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)

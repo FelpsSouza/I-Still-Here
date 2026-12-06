@@ -350,6 +350,18 @@ public class JnpcBrain {
 	}
 
 	/**
+	 * Como {@link #goHome}, mas terminando a viagem a pé (Fase 4, etapa 7b): o JNPC foi encontrado por
+	 * um jogador no meio da viagem para casa e anda até a base, visível. Ele não some pelo prazo
+	 * patrol.vanish_timeout; só volta a "viajar" quando não houver mais ninguém perto.
+	 *
+	 * @param resumeIndex linha do livro a retomar ao chegar
+	 */
+	public void goHomeOnFoot(int resumeIndex) {
+		this.goHome(resumeIndex);
+		this.behavior = new ReturnHomeBehavior(resumeIndex, true);
+	}
+
+	/**
 	 * Abandona a tarefa atual: volta para casa e, ao chegar, segue para a PRÓXIMA linha do livro.
 	 * A tarefa abandonada só volta quando o dono relogar (o índice só anda para a frente).
 	 */

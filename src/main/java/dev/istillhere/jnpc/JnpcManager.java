@@ -458,6 +458,21 @@ public final class JnpcManager {
 	 * @return {@code true} se o JNPC foi criado
 	 */
 	static boolean spawn(MinecraftServer server, JnpcRecord record, @Nullable JnpcRecord farRecord) {
+		return spawn(server, record, farRecord, null);
+	}
+
+	/**
+	 * Igual a {@link #spawn(MinecraftServer, JnpcRecord, JnpcRecord)}, pondo o JNPC num lugar escolhido
+	 * (na mesma dimensão do .dat) em vez da posição gravada. Usado quando um jogador encontra o JNPC no
+	 * meio da viagem para casa (etapa 7b): o .dat diz "na base", mas ele aparece no caminho.
+	 *
+	 * @param server    servidor
+	 * @param record    ficha do JNPC (já "no mundo")
+	 * @param farRecord a ficha da sessão longe que está acabando, ou {@code null}
+	 * @param at        onde pôr o JNPC, ou {@code null} para a posição do .dat
+	 * @return {@code true} se o JNPC foi criado
+	 */
+	static boolean spawn(MinecraftServer server, JnpcRecord record, @Nullable JnpcRecord farRecord, @Nullable Vec3 at) {
 		PlayerList playerList = server.getPlayerList();
 		NameAndId nameAndId = new NameAndId(record.profile());
 
@@ -487,7 +502,7 @@ public final class JnpcManager {
 				IStillHere.LOGGER.warn("Not creating JNPC for {}: saved position or dimension is missing", record.name());
 				return false;
 			}
-			Vec3 position = savedPosition.position().get();
+			Vec3 position = at != null ? at : savedPosition.position().get();
 			Vec2 rotation = savedPosition.rotation().orElse(Vec2.ZERO);
 
 			// Garante o chunk carregado antes de colocar o JNPC (ele não pode "cair" num chunk vazio).
