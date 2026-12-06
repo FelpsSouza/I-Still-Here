@@ -46,8 +46,18 @@
  * preciso golpear várias vezes): o JNPC sempre confere o bloco de novo antes de quebrar e antes de
  * contar como quebrado, então troncos que sumiram sozinhos só saem da lista.
  *
- * CONEXÕES: criado pelo JnpcBrain (tarefa JnpcTask.Gather); usa BlockBreaker, JnpcNavigator,
- * HomePoint e ExpeditionBag; ao acabar ou com a bolsa cheia chama JnpcBrain.depositThen.
+ * MODO "ÁRVORE DA PATRULHA" (Fase 3, etapa 6b; forPatrolTree): a patrulha usa este mesmo
+ * comportamento para cortar UMA árvore natural achada pela HarvestWork. Começa pelo tronco da base,
+ * não faz busca no cubo (só segue os troncos ligados, inclusive na diagonal) e, ao acabar, passa
+ * para o TreeReplantBehavior (folhas para mudas e replantio), que depois volta à patrulha.
+ *
+ * FOLHAS: só folhas naturais. Quebradas para abrir caminho, vão com enxada ou com a mão (nunca
+ * tesoura, ver BlockBreaker); só quando a tarefa pede folhas (ex.: "coletar #minecraft:leaves") a
+ * tesoura vale e elas caem como bloco.
+ *
+ * CONEXÕES: criado pelo JnpcBrain (tarefa JnpcTask.Gather) ou pela PatrolBehavior (árvore); usa
+ * BlockBreaker, JnpcNavigator, HomePoint e ExpeditionBag; ao acabar ou com a bolsa cheia chama
+ * JnpcBrain.depositThen (no modo árvore, TreeReplantBehavior).
  */
 package dev.istillhere.ai;
 
@@ -214,6 +224,23 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private final Set<BlockPos> openedAccess = new HashSet<>();
 
+	/**
+	 * Blocos escondidos de veio que precisariam de blocos de acesso demais. Não voltam à lista do veio
+	 * (só como alvo comum, se ficarem à mostra), para o JNPC não planejar o mesmo caminho a cada bloco.
+	 */
+	private final Set<BlockPos> tooDeep = new HashSet<>();
+
+	// --- Modo "árvore da patrulha" (etapa 6b, ver forPatrolTree) ---
+
+	/**
+	 * No modo árvore: o comportamento a retomar no fim (a patrulha). {@code null} no minerar/coletar
+	 * do livro.
+	 */
+	private @Nullable JnpcBehavior treeReturn;
+
+	/** No modo árvore: os troncos cortados (para achar a base e as folhas no replantio). */
+	private final Set<BlockPos> cutLogs = new HashSet<>();
+
 	/** O bloco escolhido agora, ou {@code null}. */
 	private @Nullable BlockPos target;
 
@@ -280,6 +307,31 @@ public class GatherBehavior implements JnpcBehavior {
 	}
 
 	/**
+	 * Começa o corte de UMA árvore natural durante a patrulha (modo árvore). A lista começa só com o
+	 * tronco da base; os outros troncos entram conforme ficam à mostra. Não começa com a bolsa cheia.
+	 *
+	 * @param brain    o cérebro
+	 * @param base     o tronco de baixo da árvore (achado pela HarvestWork)
+	 * @param radius   o raio da patrulha (o cubo em volta da base que o JNPC não deixa)
+	 * @param returnTo o comportamento a retomar no fim (a patrulha)
+	 * @return o comportamento, ou {@code null} se não pode começar
+	 */
+	static @Nullable GatherBehavior forPatrolTree(JnpcBrain brain, BlockPos base, int radius, JnpcBehavior returnTo) {
+		// Uma "tarefa" interna, só para reaproveitar as regras: tag dos troncos, raio da patrulha.
+		JnpcTask.Gather task = new JnpcTask.Gather("coletar", "árvore", BlockTags.LOGS, radius);
+		GatherBehavior gather = tryStart(brain, task);
+		if (gather == null) {
+			return null;
+		}
+		gather.treeReturn = returnTo;
+		gather.setArea(brain, radius);
+		gather.candidates.add(base.immutable());
+		IStillHere.LOGGER.info("JNPC of {} is cutting a natural tree at {} during patrol", brain.jnpc().getPlainTextName(),
+				base.toShortString());
+		return gather;
+	}
+
+	/**
 	 * Um tick da tarefa (chamado pelo cérebro a cada tick): confere a distância da base e roda a fase
 	 * atual (escolhendo, andando ou quebrando).
 	 *
@@ -323,12 +375,20 @@ public class GatherBehavior implements JnpcBehavior {
 					this.onAccessBlockBroken(done);
 				} else {
 					this.brokenCount++;
+					if (this.treeReturn != null) {
+						this.cutLogs.add(done);
+					}
 					this.addExposedNeighbors(brain, done);
 					this.addHiddenVeinNeighbors(brain, done);
 				}
 				// Bolsa cheia depois deste bloco: esvazia no Baú de Expedição e volta a ESTE mesmo
 				// comportamento (continua de onde parou, sem esquecer os blocos já recusados); se não
 				// der para guardar, segue para a próxima linha.
+				if (ExpeditionBag.of(brain.jnpc()).isFull() && this.treeReturn != null) {
+					// TODO(fase3): etapa 6c (bolsa cheia na patrulha: levar ao baú e continuar).
+					this.finish(brain, "a bolsa encheu");
+					return;
+				}
 				if (ExpeditionBag.of(brain.jnpc()).isFull()) {
 					IStillHere.LOGGER.info("JNPC of {}: expedition bag is full during \"{}\" ({} block(s))",
 							brain.jnpc().getPlainTextName(), this.task.describe(), this.brokenCount);
@@ -433,6 +493,10 @@ public class GatherBehavior implements JnpcBehavior {
 		}
 		BlockPos next = this.takeNearest(brain, this.candidates);
 		if (next == null) {
+			if (this.treeReturn != null) {
+				this.finish(brain, "árvore cortada"); // modo árvore: sem busca no cubo
+				return;
+			}
 			if (this.lastScanEmpty) {
 				this.finish(brain, "não há mais nada ao alcance");
 				return;
@@ -509,17 +573,24 @@ public class GatherBehavior implements JnpcBehavior {
 		this.phase = Phase.BREAKING;
 		// Se start() já falhar (ou o bloco quebrar na hora), tickBreaking trata no próximo tick,
 		// porque o BlockBreaker não fica "ocupado".
-		brain.breaker().start(pos);
+		// Bloco-alvo pedido pela tarefa: folhas pedidas podem ir com tesoura; bloco de acesso, nunca.
+		brain.breaker().start(pos, !access);
 	}
 
 	/**
 	 * Encerra a tarefa: leva a bolsa ao Baú de Expedição (se houver) e passa para a próxima linha do
-	 * livro.
+	 * livro. No modo árvore, passa para o replantio (TreeReplantBehavior), que depois volta à patrulha.
 	 *
 	 * @param brain  o cérebro
 	 * @param reason o motivo, para o log
 	 */
 	private void finish(JnpcBrain brain, String reason) {
+		if (this.treeReturn != null) {
+			IStillHere.LOGGER.info("JNPC of {} stopped cutting the tree after {} log(s) and {} access block(s): {}",
+					brain.jnpc().getPlainTextName(), this.brokenCount, this.accessCount, reason);
+			brain.resumeBehavior(new TreeReplantBehavior(this.cutLogs, this.treeReturn));
+			return;
+		}
 		IStillHere.LOGGER.info("JNPC of {} finished \"{}\" after {} block(s) and {} access block(s): {}",
 				brain.jnpc().getPlainTextName(), this.task.describe(), this.brokenCount, this.accessCount, reason);
 		brain.depositThen(null, brain.taskIndex() + 1, brain.taskIndex() + 1);
@@ -551,7 +622,7 @@ public class GatherBehavior implements JnpcBehavior {
 			return;
 		}
 		for (BlockPos near : BlockPos.betweenClosed(broken.offset(-1, -1, -1), broken.offset(1, 1, 1))) {
-			if (near.equals(broken) || !this.isInsideArea(near) || this.hiddenVein.contains(near)) {
+			if (near.equals(broken) || !this.isInsideArea(near) || this.hiddenVein.contains(near) || this.tooDeep.contains(near)) {
 				continue;
 			}
 			// Só os escondidos: os que já estão à mostra entraram pela addExposedNeighbors ou pela busca.
@@ -582,7 +653,12 @@ public class GatherBehavior implements JnpcBehavior {
 			}
 			List<BlockPos> path = this.planAccess(brain, hidden);
 			if (path == null) {
-				this.skip(brain, hidden, "escondido demais (precisaria de mais de " + accessLimit() + " blocos de acesso seguros)");
+				// Não vai para "skipped" (que seria para sempre): ele só sai da lista do veio. Se ficar à
+				// mostra depois (ex.: o miolo de um tronco 2x2 quando os troncos de fora saem), volta como
+				// alvo comum pela addExposedNeighbors ou pela próxima busca.
+				this.tooDeep.add(hidden);
+				IStillHere.LOGGER.info("JNPC of {} left hidden block at {} for now: too deep (more than {} safe access block(s))",
+						brain.jnpc().getPlainTextName(), hidden.toShortString(), accessLimit());
 				continue;
 			}
 			this.accessQueue.addAll(path);
@@ -967,15 +1043,14 @@ public class GatherBehavior implements JnpcBehavior {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Começa uma busca nova no cubo em volta da base. Esquece a lista antiga e o teste de árvores (o
-	 * mundo pode ter mudado), mas mantém os blocos que deram errado e os do veio escondido.
+	 * Fixa o cubo da tarefa: o raio em volta da base, em todas as direções.
 	 *
-	 * @param brain o cérebro
+	 * @param brain  o cérebro
+	 * @param radius o raio
 	 */
-	private void startScan(JnpcBrain brain) {
+	private void setArea(JnpcBrain brain, int radius) {
 		BlockPos center = brain.home().blockPos();
 		ServerLevel level = brain.jnpc().level();
-		int radius = this.task.radius();
 		this.minX = center.getX() - radius;
 		this.maxX = center.getX() + radius;
 		this.minZ = center.getZ() - radius;
@@ -983,6 +1058,16 @@ public class GatherBehavior implements JnpcBehavior {
 		// A altura fica dentro do mundo (getMinY/getMaxY: fundo e teto de construção da dimensão).
 		this.minY = Math.max(level.getMinY(), center.getY() - radius);
 		this.maxY = Math.min(level.getMaxY(), center.getY() + radius);
+	}
+
+	/**
+	 * Começa uma busca nova no cubo em volta da base. Esquece a lista antiga e o teste de árvores (o
+	 * mundo pode ter mudado), mas mantém os blocos que deram errado e os do veio escondido.
+	 *
+	 * @param brain o cérebro
+	 */
+	private void startScan(JnpcBrain brain) {
+		this.setArea(brain, this.task.radius());
 		this.cursorX = this.minX;
 		this.cursorY = this.minY;
 		this.cursorZ = this.minZ;
@@ -1063,6 +1148,17 @@ public class GatherBehavior implements JnpcBehavior {
 	 * @param broken o bloco que acabou de sair
 	 */
 	private void addExposedNeighbors(JnpcBrain brain, BlockPos broken) {
+		if (this.treeReturn != null) {
+			// Modo árvore: sem busca no cubo, então os galhos tortos (acácia, carvalho escuro), ligados
+			// só pela diagonal, também entram aqui.
+			for (BlockPos near : BlockPos.betweenClosed(broken.offset(-1, -1, -1), broken.offset(1, 1, 1))) {
+				BlockPos neighbor = near.immutable(); // betweenClosed reaproveita o mesmo objeto
+				if (!this.candidates.contains(neighbor) && this.isInsideArea(neighbor) && this.isValid(brain, neighbor)) {
+					this.candidates.add(neighbor);
+				}
+			}
+			return;
+		}
 		for (Direction direction : Direction.values()) {
 			BlockPos neighbor = broken.relative(direction);
 			if (!this.candidates.contains(neighbor) && this.isInsideArea(neighbor) && this.isValid(brain, neighbor)) {
@@ -1115,7 +1211,13 @@ public class GatherBehavior implements JnpcBehavior {
 		if (above != null && above.getBlock() instanceof Fallable && !above.is(this.task.tag())) {
 			return false; // segurança: areia ou cascalho cairiam no JNPC (a não ser que sejam o próprio alvo)
 		}
-		if (!BlockBreaker.canBreak(brain.jnpc(), state)) {
+		// Folhas pedidas pela tarefa: só as naturais (decisão do usuário na Fase 3).
+		// TODO(fase3): blocos de fungo do Nether não têm "persistent"; decidir com o usuário como
+		// separar os naturais dos colocados.
+		if (state.is(BlockTags.LEAVES) && !isNaturalLeaves(state)) {
+			return false;
+		}
+		if (!BlockBreaker.canBreak(brain.jnpc(), state, true)) {
 			return false;
 		}
 		return !state.is(BlockTags.LOGS) || this.isNaturalLog(level, pos);
@@ -1142,19 +1244,43 @@ public class GatherBehavior implements JnpcBehavior {
 		if (this.builtLogs.contains(start)) {
 			return false;
 		}
-		// Busca em largura (BFS): visita os troncos a partir do primeiro, vizinho por vizinho.
 		Set<BlockPos> visited = new HashSet<>();
+		boolean natural = exploreTree(level, start, visited);
+		(natural ? this.naturalLogs : this.builtLogs).addAll(visited);
+		return natural;
+	}
+
+	/**
+	 * Diz se um tronco faz parte de uma árvore natural, sem guardar nada (usado pela colheita da
+	 * patrulha para achar árvores). Ver isNaturalLog.
+	 *
+	 * @param level  o mundo
+	 * @param logPos o tronco
+	 * @return {@code true} se é de árvore natural
+	 */
+	static boolean isNaturalTree(ServerLevel level, BlockPos logPos) {
+		return exploreTree(level, logPos.immutable(), new HashSet<>());
+	}
+
+	/**
+	 * Busca em largura (BFS: visita os troncos a partir do primeiro, vizinho por vizinho, inclusive
+	 * na diagonal) até achar uma folha natural encostada num deles.
+	 *
+	 * @param level   o mundo
+	 * @param start   o primeiro tronco (posição fixa, não mutável)
+	 * @param visited recebe os troncos visitados
+	 * @return {@code true} se achou folha natural antes de passar de MAX_TREE_LOGS troncos
+	 */
+	private static boolean exploreTree(ServerLevel level, BlockPos start, Set<BlockPos> visited) {
 		ArrayDeque<BlockPos> queue = new ArrayDeque<>();
 		visited.add(start);
 		queue.add(start);
-		boolean natural = false;
-		while (!queue.isEmpty() && !natural && visited.size() <= MAX_TREE_LOGS) {
+		while (!queue.isEmpty() && visited.size() <= MAX_TREE_LOGS) {
 			BlockPos log = queue.poll();
 			for (Direction direction : Direction.values()) {
 				BlockState beside = BlockReach.loadedState(level, log.relative(direction));
 				if (beside != null && isNaturalLeaves(beside)) {
-					natural = true;
-					break;
+					return true;
 				}
 			}
 			// Troncos vizinhos, inclusive nas diagonais (galhos de acácia e carvalho escuro são tortos).
@@ -1170,8 +1296,7 @@ public class GatherBehavior implements JnpcBehavior {
 			}
 		}
 		// Grande demais sem achar folha natural: tratado como construção (ver MAX_TREE_LOGS).
-		(natural ? this.naturalLogs : this.builtLogs).addAll(visited);
-		return natural;
+		return false;
 	}
 
 	/**
@@ -1180,7 +1305,7 @@ public class GatherBehavior implements JnpcBehavior {
 	 * @param state um bloco
 	 * @return {@code true} se é folha natural (não colocada por jogador)
 	 */
-	private static boolean isNaturalLeaves(BlockState state) {
+	static boolean isNaturalLeaves(BlockState state) {
 		return state.is(BlockTags.LEAVES) && state.hasProperty(LeavesBlock.PERSISTENT) && !state.getValue(LeavesBlock.PERSISTENT);
 	}
 
@@ -1236,6 +1361,9 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	@Override
 	public String describe() {
+		if (this.treeReturn != null) {
+			return "cortando uma árvore na patrulha (" + this.brokenCount + " troncos, " + this.accessCount + " folhas no caminho)";
+		}
 		String doing = this.task.isMining() ? "minerando" : "coletando";
 		return doing + " " + this.task.target() + " (raio " + this.task.radius() + ", " + this.brokenCount + " blocos, "
 				+ this.accessCount + " de acesso)";

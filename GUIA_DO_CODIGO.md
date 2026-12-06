@@ -90,6 +90,8 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `bag/ExpeditionChest.java` | **Baú de Expedição** (Fase 3): escolha com Shift + botão direito segurando o livro e o depósito da bolsa pelo JNPC (abre o baú como um jogador e passa os itens numa transação). |
 | `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia (ou passa para a próxima linha, se falhar). |
 | `ai/HarvestWork.java` | **Colheita e replantio** (Fase 3, etapa 6) dentro da patrulha: acha plantas maduras num cubo em volta da base, anda até elas, quebra e replanta com a semente da bolsa. Também impede o JNPC de pisotear a terra arada. |
+| `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão) para ganhar mudas e replanta com a muda que caiu **desta** árvore no lugar do tronco (4 mudas numa árvore 2x2). Depois volta à patrulha. |
+| `ai/Planting.java` | Planta um item da bolsa (semente, muda) com o clique normal do jogador; usado pela colheita e pelo replantio de árvores. |
 | `ai/BlockReach.java` | Contas de "alcançar um bloco" usadas por minerar/coletar e pela colheita: face aberta, pontos de mira, onde ficar de pé para quebrar. |
 | `bag/DropClaims.java` | "Reserva" por 5 s as posições acima de uma cana/bambu/cacto cortado: os pedaços de cima caem sozinhos (sem "quem quebrou" no evento) e, com a reserva, vão para a bolsa do JNPC. |
 | `bag/OwnerNotices.java` | Avisos que o JNPC deixa para o dono ler no próximo login (no máximo 10), guardados num attachment do `.dat`. |
@@ -240,7 +242,12 @@ PatrolBehavior.tick (patrulha pacífica, ativa e a patrulha "sem comida")
        anda até ficar ao alcance → BlockBreaker quebra (caminho normal do jogador: claims e logs)
        drops → bolsa (BlockDropsEvent; a coluna de cana/bambu/cacto pela reserva do DropClaims)
        plantação → replant: pega a semente da bolsa, põe na mão, "clica" no solo (useItemOn), devolve a mão
-  └─ sem planta pronta: patrulha normal
+  └─ sem planta pronta: árvore natural na área? (HarvestWork.takeTree; não na patrulha "sem comida")
+       GatherBehavior.forPatrolTree: corta UMA árvore, começando pelo tronco de baixo e seguindo os troncos ligados
+       TreeReplantBehavior: folhas soltas ao alcance (enxada ou mão, nunca tesoura) → mudas na bolsa
+         (sem mudas suficientes: outras folhas naturais em volta, só até ter as mudas)
+         → planta a muda desta árvore no lugar do tronco (Planting) → volta à patrulha
+  └─ nada: patrulha normal
 ```
 
 ### Seguir e portais
@@ -295,6 +302,8 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Blocos recusados como Baú de Expedição | datapack: `data/i_still_here/tags/block/jnpc_chest_refused.json` |
 | Distância máxima até o Baú de Expedição | config `gather.chest_max_distance` (padrão 64) |
 | Plantas que a patrulha colhe | datapack: tags `jnpc_crops`, `jnpc_tall_plants`, `jnpc_stem_fruits` (e `jnpc_food_plants` para a prioridade com fome) |
+| Ferramenta das folhas não pedidas (hoje: enxada sem Toque Suave, senão a mão) | `BlockBreaker.isFoliageTool` |
+| Altura e largura das folhas procuradas para mudas | `TreeReplantBehavior.LEAF_MAX_HEIGHT` e `LEAF_SPREAD` |
 | Frequência e tamanho da busca de plantas | constantes no topo de `HarvestWork` (`SCAN_INTERVAL_TICKS`, `SCAN_BLOCKS_PER_TICK`...) |
 | Quantos avisos guardar para o dono | `OwnerNotices.MAX_NOTICES` (10, decidido no `DESIGN.md`) |
 | Ingredientes do livro To Do List | `data/i_still_here/recipe/to_do_list.json` e a tag `item/animal_meat.json` |

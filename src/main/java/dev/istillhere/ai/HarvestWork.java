@@ -27,6 +27,12 @@
  * ONDE PROCURA: no cubo do raio da patrulha em volta da base (também para cima e para baixo, como o
  * minerar), aos poucos (SCAN_BLOCKS_PER_TICK por tick), e de novo a cada SCAN_INTERVAL_TICKS.
  *
+ * ÁRVORES (etapa 6b): a mesma busca anota os troncos de baixo de árvores naturais (tronco em pé sobre
+ * terra, tag minecraft:dirt, ligado a folhas naturais). Quando não há planta para colher, a
+ * patrulha pega uma árvore com takeTree e corta (GatherBehavior.forPatrolTree), depois quebra as
+ * folhas para mudas e replanta (TreeReplantBehavior). Com fome ("sem comida"), árvores ficam de fora:
+ * a prioridade é a comida.
+ *
  * BOLSA CHEIA: por enquanto, a colheita simplesmente para (o JNPC só patrulha).
  * TODO(fase3): etapa 6c, levar ao Baú de Expedição e a patrulha de 15 min sem baú.
  *
@@ -48,16 +54,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.AttachedStemBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -118,7 +122,10 @@ public class HarvestWork {
 	/** Plantas achadas na última busca (conferidas de novo antes do uso). */
 	private final List<BlockPos> candidates = new ArrayList<>();
 
-	/** Plantas que deram errado, com o tempo do jogo em que podem ser tentadas de novo. */
+	/** Troncos de baixo de árvores naturais achados na última busca (ver takeTree). */
+	private final List<BlockPos> treeBases = new ArrayList<>();
+
+	/** Plantas (e árvores) que deram errado, com o tempo do jogo em que podem ser tentadas de novo. */
 	private final Map<BlockPos, Long> skipped = new HashMap<>();
 
 	/** {@code true} enquanto a busca percorre o cubo. */
@@ -326,7 +333,7 @@ public class HarvestWork {
 	 * getCloneItemStack): semente de trigo para o trigo, cenoura para a cenoura, verruga para a
 	 * verruga. Funciona com plantações de outros mods sem lista no código.
 	 *
-	 * <p>COMO UM JOGADOR: a semente vai para a mão principal, o JNPC clica no topo do solo
+	 * <p>COMO UM JOGADOR (Planting.plantFromBag): a semente vai para a mão principal, o JNPC clica no topo do solo
 	 * (gameMode.useItemOn: claims e o evento de colocar bloco valem) e a mão volta ao que era. Tudo no
 	 * mesmo tick, sem gravação no meio: a semente nunca fica em dois lugares. Se não foi plantada
 	 * (solo errado, claim), ela volta para a bolsa.
@@ -345,27 +352,13 @@ public class HarvestWork {
 		if (wanted.isEmpty()) {
 			return;
 		}
-		ItemStack seed = ExpeditionBag.takeOne(jnpc, stack -> ItemStack.isSameItem(stack, wanted));
-		if (seed.isEmpty()) {
-			IStillHere.LOGGER.info("JNPC of {} harvested {} at {} but has no {} to replant", jnpc.getPlainTextName(),
+		switch (Planting.plantFromBag(jnpc, pos, stack -> ItemStack.isSameItem(stack, wanted))) {
+			case NO_ITEM -> IStillHere.LOGGER.info("JNPC of {} harvested {} at {} but has no {} to replant", jnpc.getPlainTextName(),
 					crop.getBlock().getName().getString(), pos.toShortString(), wanted.getHoverName().getString());
-			return;
-		}
-		BlockPos soil = pos.below();
-		BlockHitResult hit = new BlockHitResult(new Vec3(soil.getX() + 0.5, soil.getY() + 1.0, soil.getZ() + 0.5), Direction.UP, soil, false);
-		ItemStack original = jnpc.getMainHandItem();
-		jnpc.setItemInHand(InteractionHand.MAIN_HAND, seed);
-		ItemStack left;
-		try {
-			jnpc.gameMode.useItemOn(jnpc, level, seed, InteractionHand.MAIN_HAND, hit);
-		} finally {
-			// Aconteça o que acontecer, a mão volta ao que era; o que sobrou da semente volta à bolsa.
-			left = jnpc.getMainHandItem();
-			jnpc.setItemInHand(InteractionHand.MAIN_HAND, original);
-		}
-		if (!left.isEmpty()) {
-			ExpeditionBag.insert(jnpc, left.copy());
-			IStillHere.LOGGER.info("JNPC of {} could not replant at {} (refused or invalid soil)", jnpc.getPlainTextName(), pos.toShortString());
+			case REFUSED -> IStillHere.LOGGER.info("JNPC of {} could not replant at {} (refused or invalid soil)",
+					jnpc.getPlainTextName(), pos.toShortString());
+			case PLANTED -> {
+			}
 		}
 	}
 
@@ -423,6 +416,7 @@ public class HarvestWork {
 		this.cursorY = this.minY;
 		this.cursorZ = this.minZ;
 		this.candidates.clear();
+		this.treeBases.clear();
 		this.skipped.values().removeIf(until -> until <= now);
 		this.scanning = true;
 		this.nextScanAt = now + SCAN_INTERVAL_TICKS;
@@ -447,6 +441,8 @@ public class HarvestWork {
 			if (state != null && (state.is(CROPS) || state.is(TALL_PLANTS) || state.is(STEM_FRUITS))
 					&& this.isTarget(brain, pos)) {
 				this.candidates.add(pos.immutable());
+			} else if (state != null && state.is(BlockTags.LOGS) && this.isTreeBase(level, pos)) {
+				this.treeBases.add(pos.immutable());
 			}
 			if (++this.cursorX > this.maxX) {
 				this.cursorX = this.minX;
@@ -489,6 +485,56 @@ public class HarvestWork {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Entrega à patrulha a árvore natural mais próxima para cortar, se houver. A árvore entregue fica
+	 * "anotada" por SKIP_TICKS: se o corte não der certo, ela não é entregue de novo logo em seguida.
+	 *
+	 * @param brain o cérebro
+	 * @return o tronco de baixo da árvore, ou {@code null} (nenhuma, com fome ou com a bolsa cheia)
+	 */
+	public @Nullable BlockPos takeTree(JnpcBrain brain) {
+		JnpcPlayer jnpc = brain.jnpc();
+		if (brain.hunger().isStarving() || ExpeditionBag.of(jnpc).isFull()) {
+			return null;
+		}
+		ServerLevel level = jnpc.level();
+		while (!this.treeBases.isEmpty()) {
+			BlockPos nearest = this.treeBases.get(0);
+			for (BlockPos base : this.treeBases) {
+				if (base.distToCenterSqr(jnpc.position()) < nearest.distToCenterSqr(jnpc.position())) {
+					nearest = base;
+				}
+			}
+			this.treeBases.remove(nearest);
+			if (this.isTreeBase(level, nearest)) {
+				this.skipped.put(nearest, level.getGameTime() + SKIP_TICKS);
+				return nearest;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Diz se uma posição é o tronco de baixo de uma árvore natural: tronco (tag minecraft:logs) em pé
+	 * sobre terra (tag minecraft:dirt: grama, terra, lama, podzol...), não anotado há pouco, e ligado a
+	 * folhas naturais (GatherBehavior.isNaturalTree). O teste barato vem antes do caro.
+	 *
+	 * @param level o mundo
+	 * @param pos   a posição
+	 * @return {@code true} se é
+	 */
+	private boolean isTreeBase(ServerLevel level, BlockPos pos) {
+		BlockState state = BlockReach.loadedState(level, pos);
+		BlockState below = BlockReach.loadedState(level, pos.below());
+		if (state == null || below == null || !state.is(BlockTags.LOGS) || !below.is(BlockTags.DIRT)) {
+			return false;
+		}
+		if (this.skipped.getOrDefault(pos, 0L) > level.getGameTime()) {
+			return false;
+		}
+		return GatherBehavior.isNaturalTree(level, pos);
 	}
 
 	// ------------------------------------------------------------------------------------------

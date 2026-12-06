@@ -21,6 +21,10 @@
  * JNPC confere o bloco de novo. Se ele mudou ou sumiu, conta como quebrado; se continua igual, a
  * quebra foi recusada.
  *
+ * FOLHAGEM (decisão do usuário na Fase 3): folhas e blocos de fungo do Nether que a tarefa NÃO pediu
+ * (abrir caminho até um tronco, ganhar mudas) são quebrados só com enxada ou com a mão, nunca com
+ * tesoura nem Toque Suave, para caírem mudas e não o bloco de folhas (ver chooseTool).
+ *
  * CONEXÕES: criado pelo JnpcBrain (um por JNPC); as tarefas de minerar e coletar (etapa 4) e a
  * colheita da patrulha (etapa 6) chamam start() e olham outcome(); o comando /istillhere debug break
  * testa um bloco só.
@@ -33,17 +37,25 @@ import dev.istillhere.jnpc.JnpcPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.Tags;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -129,12 +141,25 @@ public class BlockBreaker {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Começa a quebrar um bloco. Se ele quebrar na hora (ex.: grama alta), já termina aqui.
+	 * Começa a quebrar um bloco que NÃO é um alvo pedido como "folhas" (folhas quebradas só para
+	 * abrir caminho ou para ganhar mudas). Igual a {@code start(pos, false)}.
 	 *
 	 * @param pos o bloco
 	 * @return {@code true} se começou (ou já quebrou); {@code false} se não dá (ver problem())
 	 */
 	public boolean start(BlockPos pos) {
+		return this.start(pos, false);
+	}
+
+	/**
+	 * Começa a quebrar um bloco. Se ele quebrar na hora (ex.: grama alta), já termina aqui.
+	 *
+	 * @param pos        o bloco
+	 * @param keepLeaves {@code true} só quando a tarefa pediu explicitamente folhas ou blocos de
+	 *                   fungo do Nether: aí a tesoura e o Toque Suave valem (ver chooseTool)
+	 * @return {@code true} se começou (ou já quebrou); {@code false} se não dá (ver problem())
+	 */
+	public boolean start(BlockPos pos, boolean keepLeaves) {
 		this.cancel();
 		ServerLevel level = this.jnpc.level();
 		BlockState state = level.getBlockState(pos);
@@ -148,7 +173,7 @@ public class BlockBreaker {
 		if (!this.jnpc.isWithinBlockInteractionRange(pos, REACH_TOLERANCE)) {
 			return this.fail("fora do alcance do braço");
 		}
-		int slot = chooseTool(this.jnpc, state);
+		int slot = chooseTool(this.jnpc, state, keepLeaves);
 		if (slot == NONE) {
 			return this.fail("sem ferramenta adequada");
 		}
@@ -250,7 +275,55 @@ public class BlockBreaker {
 	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
 	 */
 	public static boolean canBreak(JnpcPlayer jnpc, BlockState state) {
-		return chooseTool(jnpc, state) != NONE;
+		return chooseTool(jnpc, state, false) != NONE;
+	}
+
+	/**
+	 * Igual a {@link #canBreak(JnpcPlayer, BlockState)}, para um bloco que a tarefa pediu
+	 * explicitamente (folhas pedidas valem com tesoura e Toque Suave).
+	 *
+	 * @param jnpc       o JNPC
+	 * @param state      o bloco
+	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
+	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
+	 */
+	public static boolean canBreak(JnpcPlayer jnpc, BlockState state, boolean keepLeaves) {
+		return chooseTool(jnpc, state, keepLeaves) != NONE;
+	}
+
+	/**
+	 * Diz se um bloco é "folhagem": folhas (tag minecraft:leaves) ou blocos de fungo do Nether (tag
+	 * minecraft:wart_blocks). São os blocos em que a tesoura e o Toque Suave mudam o drop (caem como
+	 * bloco, sem muda).
+	 *
+	 * @param state o bloco
+	 * @return {@code true} se é folhagem
+	 */
+	public static boolean isFoliage(BlockState state) {
+		return state.is(BlockTags.LEAVES) || state.is(BlockTags.WART_BLOCKS);
+	}
+
+	/**
+	 * Diz se um item serve para quebrar folhagem que NÃO foi pedida (decisão do usuário na Fase 3:
+	 * "nunca usar tesoura em folhas"; só enxada ou a mão). Vale só enxada (tag minecraft:hoes) sem
+	 * Toque Suave: com tesoura ou Toque Suave as folhas cairiam como bloco, e o JNPC só pode guardar
+	 * folhas quando a tarefa pede.
+	 *
+	 * @param stack o item
+	 * @return {@code true} se pode
+	 */
+	private static boolean isFoliageTool(ItemStack stack) {
+		if (!stack.is(ItemTags.HOES) || stack.is(Tags.Items.TOOLS_SHEAR)) {
+			return false;
+		}
+		// Encantamentos do item (componente de dados "enchantments"); cada chave é um "Holder", a
+		// referência ao encantamento registrado. is(SILK_TOUCH) compara pelo nome, sem ID fixo no código.
+		for (Holder<Enchantment> enchantment : stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).keySet()) {
+			if (enchantment.is(Enchantments.SILK_TOUCH)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -265,18 +338,22 @@ public class BlockBreaker {
 	 *       usa a mão;</li>
 	 *   <li>senão, não dá (DESIGN.md: "sem ferramenta adequada a tarefa não começa").</li>
 	 * </ol>
+	 * Folhagem não pedida (keepLeaves falso): na regra 1 só entram enxadas sem Toque Suave (ver
+	 * isFoliageTool); a tesoura nunca.
 	 *
-	 * @param jnpc  o JNPC
-	 * @param state o bloco
+	 * @param jnpc       o JNPC
+	 * @param state      o bloco
+	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
 	 * @return o espaço do inventário, {@link #HAND} ou {@link #NONE}
 	 */
-	private static int chooseTool(JnpcPlayer jnpc, BlockState state) {
+	private static int chooseTool(JnpcPlayer jnpc, BlockState state, boolean keepLeaves) {
+		boolean onlyFoliageTools = !keepLeaves && isFoliage(state);
 		Inventory inventory = jnpc.getInventory();
 		int best = NONE;
 		float bestSpeed = 1.0F; // a velocidade da mão
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
 			ItemStack stack = inventory.getItem(slot);
-			if (stack.isEmpty() || !hasDurabilityLeft(stack)) {
+			if (stack.isEmpty() || !hasDurabilityLeft(stack) || (onlyFoliageTools && !isFoliageTool(stack))) {
 				continue;
 			}
 			boolean dropsItem = !state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state);

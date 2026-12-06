@@ -14,10 +14,13 @@
  * COLHEITA (Fase 3, etapa 6): nos dois modos, antes de sortear o próximo ponto, a patrulha dá o tick
  * ao HarvestWork (colher e replantar dentro do raio). Sem nada para colher, a patrulha segue normal.
  * Ordem do DESIGN.md: defesa (combate, antes desta classe) → colher → replantar → patrulhar.
+ * ÁRVORES (etapa 6b): sem planta pronta, a patrulha corta uma árvore natural da área por vez
+ * (GatherBehavior.forPatrolTree), quebra as folhas soltas para mudas e replanta (TreeReplantBehavior);
+ * depois volta a esta mesma patrulha. Não na patrulha do "sem comida".
  * TODO(fase3): caçar na patrulha ativa (etapa 7), entre o replantio e a patrulha.
  *
  * CONEXÕES: criado pelo JnpcBrain a partir de uma tarefa JnpcTask.Patrol (e pelo StarvingBehavior);
- * usa o JnpcNavigator e o HarvestWork.
+ * usa o JnpcNavigator e o HarvestWork; cria GatherBehavior (modo árvore).
  */
 package dev.istillhere.ai;
 
@@ -121,6 +124,18 @@ public class PatrolBehavior implements JnpcBehavior {
 		if (this.harvest.tick(brain, radius)) {
 			this.pauseTicks = 0;
 			return;
+		}
+		// Sem planta pronta: uma árvore natural na área? Corta (GatherBehavior no modo árvore), quebra
+		// as folhas para mudas e replanta (TreeReplantBehavior); no fim, volta a ESTA patrulha.
+		// Só a patrulha comum: a do "sem comida" (StarvingBehavior) não corta árvores (takeTree devolve
+		// null com fome), porque trocar de comportamento a tiraria do "sem comida".
+		BlockPos tree = this.harvest.takeTree(brain);
+		if (tree != null) {
+			GatherBehavior cutting = GatherBehavior.forPatrolTree(brain, tree, radius, this);
+			if (cutting != null) {
+				brain.resumeBehavior(cutting);
+				return;
+			}
 		}
 		if (navigator.isMoving()) {
 			return; // ainda indo ao ponto atual
