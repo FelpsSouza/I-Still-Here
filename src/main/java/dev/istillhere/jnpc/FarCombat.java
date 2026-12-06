@@ -31,9 +31,18 @@
  * risk.unknown_reward_multiplier vezes.
  *
  * SIMPLIFICAÇÕES (anotadas para nivelar com o uso): o JNPC sempre vence a luta, a não ser que a vida
- * acabe; golpes críticos, escudo, poções e ataques especiais (explosão do creeper, flechas) não entram;
- * o golpe de cada monstro usa o atributo de dano de ataque dele, um golpe por segundo; a arma de longe
- * entra na etapa 8.
+ * acabe; golpes críticos corpo a corpo, escudo, poções e ataques especiais (explosão do creeper, flechas) não entram;
+ * o golpe de cada monstro usa o atributo de dano de ataque dele, um golpe por segundo.
+ *
+ * ARMA DE LONGE (etapa 8; item 12 das decisões: "a conta do modo longe usa a melhor das duas"): com
+ * arco ou besta e munição, cada monstro tem também um plano de luta de longe (flecha com o arco todo
+ * puxado ou a besta carregada; Força e outros encantamentos de dano pelo EnchantmentHelper, como
+ * AbstractArrow.onHitEntity). O monstro só começa a bater depois de RANGED_APPROACH_TICKS (o tempo de
+ * chegar perto). Em cada luta vale o plano que toma MENOS dano, enquanto houver flechas; as flechas
+ * gastas saem do inventário no fim (Infinidade vale) e o arco ou a besta leva 1 de desgaste por tiro.
+ * A flecha do arco todo puxado (e a da besta disparada por um jogador) sai sempre crítica: o jogo
+ * soma um bônus sorteado de 0 a dano/2 + 1 (AbstractArrow.onHitEntity); aqui entra a MÉDIA desse
+ * bônus (valor esperado). Sem Perfuração e sem Rajada (conta conservadora).
  */
 package dev.istillhere.jnpc;
 
@@ -68,7 +77,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -124,6 +137,25 @@ public final class FarCombat {
 	/** Armaduras: as quatro partes do corpo que levam desgaste ao tomar dano. */
 	private static final EquipmentSlot[] ARMOR_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
+	/** Dano base de uma flecha (AbstractArrow: baseDamage = 2.0). */
+	private static final double ARROW_BASE_DAMAGE = 2.0;
+
+	/** Velocidade da flecha com o arco todo puxado (BowItem: força 1,0 x 3,0). */
+	private static final float BOW_ARROW_POWER = 3.0F;
+
+	/** Velocidade da flecha da besta (CrossbowItem.ARROW_POWER, privado no jogo). */
+	private static final float CROSSBOW_ARROW_POWER = 3.15F;
+
+	/**
+	 * Luta de longe: ticks em que o JNPC atira antes de o monstro chegar perto e começar a bater (40 =
+	 * 2 s: um monstro andando cobre uns 8 a 10 blocos nesse tempo, do alcance de tiro até o corpo a
+	 * corpo). Simplificação, anotada para nivelar com o uso.
+	 */
+	private static final int RANGED_APPROACH_TICKS = 40;
+
+	/** Valor de {@link Plan#arrowsLeft} para "flechas sem fim" (Infinidade). */
+	private static final long INFINITE_ARROWS = Long.MAX_VALUE;
+
 	/** Construtor privado: a classe só tem métodos estáticos. */
 	private FarCombat() {
 	}
@@ -155,18 +187,21 @@ public final class FarCombat {
 	 * @param xp         XP ganho (já multiplicado nas terras desconhecidas)
 	 * @param unknown    {@code true} se foram "terras desconhecidas"
 	 * @param killer     o monstro que teria matado o JNPC, ou {@code null} se ele sobreviveu
+	 * @param rangedSlot o espaço do arco ou da besta (etapa 8), ou -1 sem arma de longe
+	 * @param shots      tiros dados com ela (flechas gastas e desgaste)
 	 */
 	public record Summary(int fights, float damage, Map<Identifier, Integer> kills, int weaponSlot, int attacks, int armorWear, int xp,
-			boolean unknown, @Nullable Identifier killer) {
+			boolean unknown, @Nullable Identifier killer, int rangedSlot, int shots) {
 
 		/** Nada aconteceu (sem lutas). */
-		public static final Summary NONE = new Summary(0, 0.0F, Map.of(), CombatEquipment.NOT_FOUND, 0, 0, 0, false, null);
+		public static final Summary NONE = new Summary(0, 0.0F, Map.of(), CombatEquipment.NOT_FOUND, 0, 0, 0, false, null,
+				CombatEquipment.NOT_FOUND, 0);
 
 		/** @return resumo de uma linha para o log */
 		public String describe() {
 			return this.fights + " fight(s)" + (this.unknown ? " in unknown lands" : "") + ", "
 					+ String.format(java.util.Locale.ROOT, "%.1f", this.damage) + " damage taken, kills " + this.kills
-					+ ", " + this.attacks + " weapon hit(s), armor wear " + this.armorWear + ", " + this.xp + " XP"
+					+ ", " + this.attacks + " weapon hit(s), " + this.shots + " shot(s), armor wear " + this.armorWear + ", " + this.xp + " XP"
 					+ (this.killer != null ? ", would have been killed by " + this.killer : "");
 		}
 	}
@@ -189,6 +224,8 @@ public final class FarCombat {
 		int xp;
 		/** Quem teria matado o JNPC. */
 		@Nullable Identifier killer;
+		/** Tiros dados com a arma de longe (etapa 8). */
+		int shots;
 
 		/**
 		 * Fecha as somas.
@@ -201,7 +238,7 @@ public final class FarCombat {
 				return Summary.NONE;
 			}
 			return new Summary(this.fights, this.damage, Map.copyOf(this.kills), plan.weaponSlot, this.attacks, this.armorWear,
-					this.xp, plan.unknown, this.killer);
+					this.xp, plan.unknown, this.killer, plan.rangedSlot, this.shots);
 		}
 	}
 
@@ -209,8 +246,17 @@ public final class FarCombat {
 	 * O plano de luta de uma sessão longe: os monstros possíveis, a taxa de lutas e o sorteio.
 	 */
 	public static final class Plan {
-		/** Os monstros possíveis, com os números de uma luta. */
+		/** Os monstros possíveis, com os números de uma luta corpo a corpo. */
 		final List<Foe> foes;
+		/**
+		 * Os mesmos monstros, com os números de uma luta de longe (etapa 8), na mesma ordem; {@code null}
+		 * numa posição = sem plano de longe para esse monstro (sem arma de longe, ou a flecha não fere).
+		 */
+		final List<@Nullable Foe> rangedFoes;
+		/** Espaço do arco ou da besta (-1 = sem arma de longe). */
+		final int rangedSlot;
+		/** Flechas que ainda sobram no cálculo ({@link #INFINITE_ARROWS} com Infinidade). */
+		long arrowsLeft;
 		/** Terras desconhecidas? */
 		final boolean unknown;
 		/** Espaço da arma usada (-1 = mão vazia). */
@@ -229,15 +275,22 @@ public final class FarCombat {
 		final double variation;
 
 		/**
-		 * @param foes         os monstros
+		 * @param foes         os monstros (corpo a corpo)
+		 * @param rangedFoes   os mesmos monstros, de longe (ver o campo)
+		 * @param rangedSlot   o arco ou a besta (-1 = nenhum)
+		 * @param arrows       flechas disponíveis
 		 * @param unknown      terras desconhecidas
 		 * @param weaponSlot   a arma
 		 * @param seed         semente do sorteio
 		 * @param clockAtStart relógio do dia no começo
 		 * @param advanceTime  se o relógio anda
 		 */
-		Plan(List<Foe> foes, boolean unknown, int weaponSlot, long seed, long clockAtStart, boolean advanceTime) {
+		Plan(List<Foe> foes, List<@Nullable Foe> rangedFoes, int rangedSlot, long arrows, boolean unknown, int weaponSlot, long seed,
+				long clockAtStart, boolean advanceTime) {
 			this.foes = foes;
+			this.rangedFoes = rangedFoes;
+			this.rangedSlot = rangedSlot;
+			this.arrowsLeft = arrows;
 			this.unknown = unknown;
 			this.weaponSlot = weaponSlot;
 			this.random = RandomSource.create(seed);
@@ -331,18 +384,33 @@ public final class FarCombat {
 				total += night ? foe.night : foe.day;
 			}
 			double roll = this.random.nextDouble() * total;
-			Foe chosen = this.foes.getLast();
-			for (Foe foe : this.foes) {
+			int index = this.foes.size() - 1;
+			for (int i = 0; i < this.foes.size(); i++) {
+				Foe foe = this.foes.get(i);
 				roll -= night ? foe.night : foe.day;
 				if (roll < 0.0) {
-					chosen = foe;
+					index = i;
 					break;
+				}
+			}
+			Foe chosen = this.foes.get(index);
+			// Etapa 8: a melhor das duas armas (a que toma menos dano), enquanto houver flechas.
+			Foe ranged = this.rangedFoes.get(index);
+			boolean shoot = ranged != null && ranged.damage < chosen.damage && this.arrowsLeft >= ranged.attacks;
+			if (shoot) {
+				chosen = ranged;
+				if (this.arrowsLeft != INFINITE_ARROWS) {
+					this.arrowsLeft -= ranged.attacks;
 				}
 			}
 			float damage = (float) (chosen.damage * (1.0 + (this.random.nextDouble() * 2.0 - 1.0) * this.variation));
 			tally.fights++;
 			tally.damage += damage;
-			tally.attacks += chosen.attacks;
+			if (shoot) {
+				tally.shots += chosen.attacks;
+			} else {
+				tally.attacks += chosen.attacks;
+			}
 			tally.armorWear += chosen.armorWear;
 			tally.kills.merge(chosen.id, 1, Integer::sum);
 			tally.xp += chosen.xp * (this.unknown ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1);
@@ -384,18 +452,25 @@ public final class FarCombat {
 		}
 		int weaponSlot = CombatEquipment.bestMeleeSlot(player);
 		ItemStack weapon = weaponSlot == CombatEquipment.NOT_FOUND ? ItemStack.EMPTY : player.getInventory().getItem(weaponSlot);
+		// Arma de longe (etapa 8): a mesma escolha do combate ao vivo (arco ou besta com munição).
+		int rangedSlot = CombatEquipment.rangedSlot(player);
+		ItemStack bow = rangedSlot == CombatEquipment.NOT_FOUND ? ItemStack.EMPTY : player.getInventory().getItem(rangedSlot);
+		long arrows = bow.isEmpty() ? 0L : arrowsFor(player, bow);
 		List<Foe> foes = new ArrayList<>();
+		List<@Nullable Foe> rangedFoes = new ArrayList<>();
 		for (DangerProfile.Entry entry : profile.entries()) {
 			Foe foe = foe(player, level, weapon, entry);
 			if (foe != null) {
 				foes.add(foe);
+				rangedFoes.add(bow.isEmpty() ? null : rangedFoe(player, level, bow, entry));
 			}
 		}
 		if (foes.isEmpty()) {
 			return null;
 		}
 		boolean advanceTime = level.getGameRules().get(GameRules.ADVANCE_TIME);
-		return new Plan(List.copyOf(foes), unknown, weaponSlot, seed, clockAtStart, advanceTime);
+		return new Plan(List.copyOf(foes), java.util.Collections.unmodifiableList(rangedFoes), rangedSlot, arrows, unknown, weaponSlot, seed,
+				clockAtStart, advanceTime);
 	}
 
 	/**
@@ -463,13 +538,76 @@ public final class FarCombat {
 		if (perHit <= 0.0F) {
 			return null;
 		}
-		int attacks = Mth.ceil(mob.getMaxHealth() / perHit);
 		// Um golpe com força total a cada 20 / velocidade ticks (o "carregar" da arma).
 		int attackInterval = Math.max(1, Mth.ceil(20.0 / Math.max(0.1, speed)));
+		return fight(player, level, mob, entry, perHit, attackInterval, 0, EXHAUSTION_PER_ATTACK);
+	}
+
+	/**
+	 * Calcula os números de uma luta DE LONGE contra um monstro (etapa 8): flechas com o arco todo
+	 * puxado (ou a besta carregada), um tiro a cada puxada ou carga.
+	 *
+	 * <p>DANO DA FLECHA: a mesma conta de AbstractArrow.onHitEntity, arredondada para cima: velocidade x
+	 * (dano base 2 com os encantamentos de dano da arma, como a Força). Para os encantamentos, a fonte de
+	 * dano é uma flecha criada só para a conta (nunca entra no mundo), porque a Força só vale quando
+	 * quem acerta "diretamente" é uma flecha.
+	 *
+	 * @param player quem atira
+	 * @param level  a dimensão
+	 * @param weapon o arco ou a besta
+	 * @param entry  o monstro no perfil de perigo
+	 * @return o plano da luta, ou {@code null} se o monstro não existe mais ou a flecha não o fere
+	 */
+	private static @Nullable Foe rangedFoe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry) {
+		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(entry.mob());
+		if (type.isEmpty() || (entry.day() <= 0.0F && entry.night() <= 0.0F)) {
+			return null;
+		}
+		LivingEntity mob = createMob(level, type.get(), player);
+		if (mob == null) {
+			return null;
+		}
+		boolean crossbow = weapon.getItem() instanceof CrossbowItem;
+		Arrow arrow = new Arrow(EntityType.ARROW, level); // só para a fonte de dano; nunca entra no mundo
+		DamageSource arrowHit = level.damageSources().arrow(arrow, player);
+		float base = EnchantmentHelper.modifyDamage(level, weapon, mob, arrowHit, (float) ARROW_BASE_DAMAGE);
+		int hit = Mth.ceil((crossbow ? CROSSBOW_ARROW_POWER : BOW_ARROW_POWER) * base);
+		// Crítico garantido (arco todo puxado; besta na mão de jogador): o jogo soma random.nextInt(hit / 2 + 2),
+		// um número de 0 a hit / 2 + 1. A média dele é (hit / 2 + 1) / 2 (divisão inteira em hit / 2, como no jogo).
+		float raw = hit + (hit / 2 + 1) / 2.0F;
+		float perHit = CombatRules.getDamageAfterAbsorb(mob, raw, arrowHit, mob.getArmorValue(),
+				(float) mob.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+		if (perHit <= 0.0F) {
+			return null;
+		}
+		// Um tiro por puxada completa (20 ticks) ou por carga da besta (Carga Rápida diminui), mais 1 tick
+		// para soltar.
+		int interval = 1 + (crossbow ? CrossbowItem.getChargeDuration(weapon, player) : BowItem.MAX_DRAW_DURATION);
+		// Atirar não cansa (só o golpe corpo a corpo gasta 0,1).
+		return fight(player, level, mob, entry, perHit, interval, RANGED_APPROACH_TICKS, 0.0F);
+	}
+
+	/**
+	 * A parte comum das duas contas de luta: quantos golpes, quanto tempo, quanto o monstro bate.
+	 *
+	 * @param player         o JNPC (ou o dono)
+	 * @param level          a dimensão
+	 * @param mob            a cópia do monstro
+	 * @param entry          o monstro no perfil de perigo
+	 * @param perHit         dano de cada golpe ou tiro do JNPC, já com a armadura do monstro
+	 * @param attackInterval ticks entre dois golpes ou tiros
+	 * @param freeTicks      ticks do começo em que o monstro ainda não bate (luta de longe)
+	 * @param exhaustionHit  cansaço de cada golpe ou tiro do JNPC
+	 * @return o plano da luta
+	 */
+	private static Foe fight(ServerPlayer player, ServerLevel level, LivingEntity mob, DangerProfile.Entry entry, float perHit,
+			int attackInterval, int freeTicks, float exhaustionHit) {
+		int attacks = Mth.ceil(mob.getMaxHealth() / perHit);
 		int fightTicks = attacks * attackInterval;
 
-		// --- Golpes do monstro: um a cada segundo durante a luta (o primeiro chega junto com o JNPC).
-		int mobHits = 1 + (fightTicks - 1) / MOB_ATTACK_INTERVAL_TICKS;
+		// --- Golpes do monstro: um a cada segundo depois dos ticks livres (perto, o primeiro chega junto
+		// com o JNPC; de longe, só depois de o monstro se aproximar).
+		int mobHits = fightTicks > freeTicks ? 1 + (fightTicks - freeTicks - 1) / MOB_ATTACK_INTERVAL_TICKS : 0;
 		float mobDamage = mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE) ? (float) mob.getAttributeValue(Attributes.ATTACK_DAMAGE) : 0.0F;
 		DamageSource mobHit = level.damageSources().mobAttack(mob);
 		// Dificuldade: a mesma função que Player.hurtServer usa (Fácil diminui, Difícil aumenta).
@@ -479,7 +617,7 @@ public final class FarCombat {
 		float afterProtection = CombatRules.getDamageAfterMagicAbsorb(afterArmor, EnchantmentHelper.getDamageProtection(level, player, mobHit));
 		float damage = Math.max(0.0F, afterProtection) * mobHits;
 		int armorWear = scaled > 0.0F ? mobHits * (int) Math.max(1.0F, scaled / 4.0F) : 0;
-		float exhaustion = attacks * EXHAUSTION_PER_ATTACK + (scaled > 0.0F ? mobHits * mobHit.getFoodExhaustion() : 0.0F);
+		float exhaustion = attacks * exhaustionHit + (scaled > 0.0F ? mobHits * mobHit.getFoodExhaustion() : 0.0F);
 		int xp = mob.getExperienceReward(level, player);
 		return new Foe(entry.mob(), entry.day(), entry.night(), damage, exhaustion, attacks, armorWear, xp);
 	}
@@ -539,6 +677,16 @@ public final class FarCombat {
 				});
 			}
 		}
+		// Arma de longe (etapa 8): 1 de desgaste por tiro (até o limite da config) e as flechas gastas.
+		if (summary.rangedSlot() != CombatEquipment.NOT_FOUND && summary.shots() > 0) {
+			ItemStack bow = player.getInventory().getItem(summary.rangedSlot());
+			if (bow.isDamageableItem() && BlockBreaker.hasDurabilityLeft(bow)) {
+				int allowed = bow.getMaxDamage() - bow.getDamageValue() - IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
+				bow.hurtAndBreak(Math.min(summary.shots(), Math.max(0, allowed)), level, player, item -> {
+				});
+			}
+			spendArrows(player, level, bow, summary.shots());
+		}
 		// Armadura: cada peça vestida perde o desgaste somado.
 		if (summary.armorWear() > 0) {
 			for (EquipmentSlot slot : ARMOR_SLOTS) {
@@ -557,6 +705,56 @@ public final class FarCombat {
 		ExpeditionBag.addXp(player, summary.xp());
 		if (lost > 0) {
 			IStillHere.LOGGER.info("Far fights of {}: {} dropped item(s) did not fit in the bag and were lost", player.getPlainTextName(), lost);
+		}
+	}
+
+	/**
+	 * Quantas flechas a arma de longe pode atirar (etapa 8): todas as do inventário que ela aceita, ou
+	 * {@link #INFINITE_ARROWS} se a munição que ela usaria agora não se gasta (Infinidade).
+	 *
+	 * @param player o jogador
+	 * @param weapon o arco ou a besta
+	 * @return o número de flechas
+	 */
+	private static long arrowsFor(ServerPlayer player, ItemStack weapon) {
+		if (!(weapon.getItem() instanceof ProjectileWeaponItem projectileWeapon)) {
+			return 0L;
+		}
+		ItemStack ammo = player.getProjectile(weapon);
+		// processAmmoUse: quantas unidades um tiro gasta, com os encantamentos (Infinidade = 0).
+		if (!ammo.isEmpty() && EnchantmentHelper.processAmmoUse(player.level(), weapon, ammo, 1) == 0) {
+			return INFINITE_ARROWS;
+		}
+		long total = 0L;
+		for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+			ItemStack stack = player.getInventory().getItem(slot);
+			if (projectileWeapon.getAllSupportedProjectiles(weapon).test(stack)) {
+				total += stack.getCount();
+			}
+		}
+		return total;
+	}
+
+	/**
+	 * Tira do inventário as flechas dos tiros longe (etapa 8), uma por tiro, pela mesma escolha do jogo
+	 * (Player.getProjectile: a da mão primeiro, depois a primeira do inventário). Infinidade: nada sai.
+	 *
+	 * @param player o jogador
+	 * @param level  a dimensão
+	 * @param weapon o arco ou a besta
+	 * @param shots  tiros dados
+	 */
+	private static void spendArrows(ServerPlayer player, ServerLevel level, ItemStack weapon, int shots) {
+		for (int i = 0; i < shots; i++) {
+			ItemStack ammo = player.getProjectile(weapon);
+			if (ammo.isEmpty()) {
+				return;
+			}
+			int use = EnchantmentHelper.processAmmoUse(level, weapon, ammo, 1);
+			if (use <= 0) {
+				return; // Infinidade: as flechas não se gastam
+			}
+			ammo.shrink(use);
 		}
 	}
 

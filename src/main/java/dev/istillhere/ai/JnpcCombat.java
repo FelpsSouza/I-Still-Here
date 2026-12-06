@@ -11,6 +11,9 @@
  *    (autodefesa, invasor) passa na frente da caça.
  *
  * COMO LUTA:
+ *  - de longe (Fase 4, etapa 8): com arco ou besta e munição, atira quando o inimigo está a mais de
+ *    RANGED_MIN_DISTANCE (5) blocos, até RANGED_MAX_DISTANCE, com linha de visão e sem ninguém que
+ *    não seja inimigo no caminho do tiro (jogador, aldeão, animal: isClearShot). Mais perto, espada;
  *  - corpo a corpo com a melhor arma do inventário, só com a barra de ataque cheia (golpe completo);
  *  - escudo na mão secundária: levantado enquanto espera a barra encher, abaixado para bater;
  *  - creeper: nunca corpo a corpo. Com arco ou besta e munição, atira de longe; sem, se afasta;
@@ -22,7 +25,7 @@
  * conseguir acertar nada. Na caça: o animal sai do raio, a vida do JNPC fica baixa ou 10 s sem acertar.
  *
  * O dano que o JNPC leva e o "golpe que mataria" ficam em CombatEvents.
- * TODO(fase4): arma de longe como preferência geral; morte de verdade.
+ * A morte de verdade (Fase 4, etapa 5) é tratada por CombatEvents e JnpcDeath.
  * TODO(fase5): desgaste 15% maior das armas (anti-farm).
  *
  * CONEXÕES: criado pelo JnpcBrain (um por JNPC); usa CombatTargets, CombatEquipment e o navegador.
@@ -107,6 +110,18 @@ public class JnpcCombat {
 
 	/** Distância máxima (blocos) para atirar com arco ou besta; mais longe, o JNPC se aproxima. */
 	private static final double RANGED_MAX_DISTANCE = 20.0;
+
+	/**
+	 * Abaixo desta distância (blocos) o JNPC luta corpo a corpo mesmo tendo arco ou besta (decisão do
+	 * usuário, item 12 da Fase 4: "arco ou besta com o alvo a mais de 5 blocos, espada perto").
+	 */
+	private static final double RANGED_MIN_DISTANCE = 5.0;
+
+	/**
+	 * Folga (blocos) em volta das entidades no teste do caminho do tiro: a flecha sobe e desce um pouco
+	 * (arco), e um jogador andando pode entrar na frente durante o voo.
+	 */
+	private static final double CLEAR_SHOT_MARGIN = 0.5;
 
 	/** Ticks puxando o arco para o tiro mais forte (BowItem.getPowerForTime chega a 1 em 20 ticks). */
 	private static final int BOW_FULL_DRAW_TICKS = 20;
@@ -272,6 +287,8 @@ public class JnpcCombat {
 			this.retreat(this.target);
 		} else if (CombatTargets.isCreeper(this.target)) {
 			this.fightCreeper((Creeper) this.target);
+		} else if (this.canShoot(this.target)) {
+			this.fightRanged(this.target);
 		} else {
 			this.fightMelee(this.target);
 		}
@@ -468,6 +485,60 @@ public class JnpcCombat {
 		} else {
 			this.setShield(shieldAllowed);
 		}
+	}
+
+	/**
+	 * Diz se o JNPC deve atirar no inimigo agora (etapa 8): tem arco ou besta com munição, o inimigo está
+	 * entre RANGED_MIN_DISTANCE e RANGED_MAX_DISTANCE, à vista, e o caminho do tiro está livre.
+	 *
+	 * @param enemy o inimigo
+	 * @return {@code true} para atirar; {@code false} para o corpo a corpo (que também aproxima)
+	 */
+	private boolean canShoot(LivingEntity enemy) {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		double distance = jnpc.distanceTo(enemy);
+		return distance > RANGED_MIN_DISTANCE && distance <= RANGED_MAX_DISTANCE
+				&& CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND
+				&& jnpc.hasLineOfSight(enemy) && this.isClearShot(enemy);
+	}
+
+	/**
+	 * De longe (etapa 8): para, mira e atira com o arco ou a besta. Se o inimigo chegar a menos de
+	 * RANGED_MIN_DISTANCE, o próximo tick já é corpo a corpo (fightMelee solta o arco sem atirar).
+	 *
+	 * @param enemy o inimigo
+	 */
+	private void fightRanged(LivingEntity enemy) {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		if (jnpc.getUsedItemHand() == InteractionHand.OFF_HAND) {
+			this.setShield(false); // as duas mãos não podem "usar" ao mesmo tempo
+		}
+		CombatEquipment.equip(jnpc, CombatEquipment.rangedSlot(jnpc));
+		this.brain.navigator().stop();
+		this.aimArrowAt(enemy);
+		this.shoot();
+	}
+
+	/**
+	 * Confere se o caminho do tiro está livre: nenhuma entidade viva que NÃO seja inimiga (jogador,
+	 * aldeão, golem, pet, animal) perto da linha reta dos olhos do JNPC até o meio do alvo. Assim ele não
+	 * acerta o jogador que segue nem os animais de alguém. Blocos já são conferidos pelo hasLineOfSight.
+	 *
+	 * <p>AABB.clip: diz se a linha reta entre dois pontos atravessa a caixa (a "caixa de colisão" da
+	 * entidade, aumentada pela folga).
+	 *
+	 * @param enemy o alvo
+	 * @return {@code true} se ninguém está no caminho
+	 */
+	private boolean isClearShot(LivingEntity enemy) {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		Vec3 from = jnpc.getEyePosition();
+		Vec3 to = enemy.getBoundingBox().getCenter();
+		AABB corridor = new AABB(from, to).inflate(CLEAR_SHOT_MARGIN + 1.0);
+		List<LivingEntity> inTheWay = jnpc.level().getEntitiesOfClass(LivingEntity.class, corridor, other ->
+				other != jnpc && other != enemy && other.isAlive() && !other.isSpectator() && !CombatTargets.isValidTarget(other)
+						&& other.getBoundingBox().inflate(CLEAR_SHOT_MARGIN).clip(from, to).isPresent());
+		return inTheWay.isEmpty();
 	}
 
 	/**

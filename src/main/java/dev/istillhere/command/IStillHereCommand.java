@@ -653,8 +653,8 @@ public final class IStillHereCommand {
 				minutes, name, fights.unknown() || !far.danger().isKnown() ? "terras desconhecidas" : "conhecido", result.simulatedTicks() / 1200L,
 				result.health(), result.food(), result.totalEaten(), result.end())), false);
 		source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
-				"  %d luta(s), %.1f de dano tomado, %d golpe(s) da arma, desgaste de %d em cada peça de armadura, %d de XP",
-				fights.fights(), fights.damage(), fights.attacks(), fights.armorWear(), fights.xp())), false);
+				"  %d luta(s), %.1f de dano tomado, %d golpe(s) da arma, %d tiro(s) de arco ou besta, desgaste de %d em cada peça de armadura, %d de XP",
+				fights.fights(), fights.damage(), fights.attacks(), fights.shots(), fights.armorWear(), fights.xp())), false);
 		source.sendSuccess(() -> Component.literal("  derrotados: " + fights.kills()
 				+ (fights.killer() != null ? "; teria morrido para " + fights.killer() : "")), false);
 		return 1;

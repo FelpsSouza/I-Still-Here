@@ -112,7 +112,7 @@ public final class CombatEquipment {
 	 * @param jnpc o JNPC
 	 * @return a posição no inventário, ou {@link #NOT_FOUND}
 	 */
-	public static int rangedSlot(JnpcPlayer jnpc) {
+	public static int rangedSlot(ServerPlayer jnpc) {
 		Inventory inventory = jnpc.getInventory();
 		for (int slot = 0; slot < MAIN_INVENTORY_SIZE; slot++) {
 			ItemStack stack = inventory.getItem(slot);

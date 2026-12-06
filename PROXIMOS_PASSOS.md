@@ -202,6 +202,24 @@ Decisões tomadas pelo Claude na etapa 7c (**confirmar com o usuário**):
 - **Tranca, quando quem guarda é o dono:** vale o item da mão principal dele ao entrar (mesma regra da escolha do baú).
 - **Caça longe:** o que não coube na bolsa no último animal antes do depósito se perde (o sorteio da loot table não guarda o que sobrou).
 
+
+### Etapa 8 concluída (arma de longe)
+
+- **Ao vivo (`JnpcCombat`):** com arco ou besta e munição (`CombatEquipment.rangedSlot`), quando o alvo está a mais de 5 blocos (`RANGED_MIN_DISTANCE`) e até 20, com linha de visão e tiro livre, o JNPC baixa o escudo, para de andar, pega a arma de longe e atira (`fightRanged`). Perto, ou sem tiro livre, luta com a espada como antes. **Tiro livre** (`isClearShot`): nenhum ser vivo que não seja alvo válido (jogador, animal, aldeão, outro JNPC) cruza a linha do olho até o alvo, com uma folga de 0,5 bloco.
+- **Longe (`FarCombat`):** cada monstro ganha também um plano de luta de longe: flecha com o arco todo puxado (força 3,0, um tiro a cada 21 ticks) ou com a besta carregada (força 3,15; o tempo de carga vem de `CrossbowItem.getChargeDuration`, então Carga Rápida conta). Os encantamentos de dano entram pelo `EnchantmentHelper`, como no `AbstractArrow`. O crítico garantido entra pela média (0 a dano/2 + 1, conferido no `AbstractArrow.onHitEntity` da 26.1.2). O monstro só começa a bater depois de 2 s (`RANGED_APPROACH_TICKS`, o tempo de chegar perto). Em cada luta vale o plano que toma **menos** dano, enquanto houver flechas para a luta inteira. No fim, as flechas gastas saem do inventário (`processAmmoUse`, então Infinidade não gasta) e a arma leva 1 de desgaste por tiro (com o limite `min_tool_durability`). O resumo das lutas e o `debug combat` mostram os tiros.
+
+Testado com servidor + clientes Alice e Bob, "patrulhar 16 ativo", espada de ferro, arco e flechas:
+- **Ao vivo:** husk sem IA a 11 blocos → arco (espaço 1), 3 flechas, morta sem o JNPC sair do lugar. Com o Bob na linha de tiro, nenhum tiro; com o Bob fora da linha, atirou na hora. Sem flechas, com a husk no chão a 4 blocos, foi de espada e matou em ~3 s. (Num teste anterior o JNPC "parou": a husk sem IA flutuava 9 blocos acima dele, porque mob sem IA não cai. Era falha do teste, não do código.)
+- **Longe:** `debug combat Alice 120 unknown` → 5 lutas, 12 tiros, 0 golpes de espada (o arco, com 8 de média, ganha da espada de ferro, com 6); com a espada de madeira, só tiros também. Sessão longe de verdade à noite (180 min adiantados, 10 flechas) → 10 tiros e depois 34 golpes de espada (as flechas acabaram no meio). As 10 flechas saíram do inventário e o arco foi de 6 para 16 de desgaste. (De dia e com o relógio parado, nenhuma luta: o perigo dessa área é só noturno.)
+
+**Não testado:** besta (mesma conta, outra força e outro tempo de carga); Infinidade; ao vivo com o alvo correndo em zigue-zague.
+
+Decisões tomadas pelo Claude na etapa 8 (**confirmar com o usuário**):
+- **Tiro livre:** qualquer ser vivo que não seja alvo válido bloqueia o tiro (jogador, animal, aldeão, outro JNPC). Não atira por cima deles: chega perto e usa a espada.
+- **Conta longe:** crítico do arco pela média; sem Perfuração e sem Rajada; 2 s de aproximação de graça; escolhe a arma que toma menos dano (no empate, a espada, que não gasta flechas).
+- **Caça longe:** continua só com a espada. Ao vivo, a caça usa o mesmo combate e pode atirar.
+- **Flechas atiradas ao vivo:** ficam no chão como as de um jogador (podem ser recolhidas por quem passar); o JNPC não volta para pegá-las.
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)
