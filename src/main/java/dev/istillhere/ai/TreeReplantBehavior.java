@@ -463,7 +463,8 @@ public class TreeReplantBehavior implements JnpcBehavior {
 		}
 		high.sort(Comparator.comparingInt(BlockPos::getY));
 		for (BlockPos leaf : high) {
-			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, leaf)) {
+			// Folhas: precisa vê-las do topo (o JNPC não abre caminho em outras folhas para ganhar mudas).
+			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, leaf, true)) {
 				if (brain.pillar().begin(plan, this)) {
 					this.phase = Phase.PILLAR;
 					return true;

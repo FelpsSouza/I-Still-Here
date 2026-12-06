@@ -57,6 +57,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -214,14 +215,18 @@ public final class PillarClimb {
 	 * Procura onde pôr uma torre para alcançar um bloco alto: colunas até COLUMN_SPREAD blocos para os
 	 * lados (embaixo dele primeiro), com chão firme e espaço livre para a torre e o corpo do JNPC.
 	 *
-	 * <p>Só devolve planos que PRECISAM de torre (do chão daquela coluna o braço não alcança) e cabem
-	 * na altura máxima e nos blocos da bolsa. A ordem é: menos blocos primeiro; empate, mais perto.
+	 * <p>Só devolve planos que PRECISAM de torre (do chão daquela coluna o braço não alcança), cabem
+	 * na altura máxima e nos blocos da bolsa e, se pedido, de cujo topo o JNPC VÊ o bloco (folhas ou
+	 * outro bloco na frente tornariam a torre inútil). A ordem é: menos blocos primeiro; empate, mais
+	 * perto.
 	 *
-	 * @param jnpc   o JNPC (para o alcance do braço e os blocos da bolsa)
-	 * @param target o bloco alto
+	 * @param jnpc     o JNPC (para o alcance do braço e os blocos da bolsa)
+	 * @param target   o bloco alto
+	 * @param needSight {@code true} = exige visão do topo; {@code false} para troncos, cujas folhas
+	 *                  na frente o JNPC quebra lá de cima (GatherBehavior)
 	 * @return os planos possíveis (vazio = a torre não ajuda)
 	 */
-	public static List<Plan> plansFor(JnpcPlayer jnpc, BlockPos target) {
+	public static List<Plan> plansFor(JnpcPlayer jnpc, BlockPos target, boolean needSight) {
 		int max = Math.min(maxHeight(), materialCount(jnpc));
 		List<Plan> plans = new ArrayList<>();
 		if (max <= 0) {
@@ -235,7 +240,7 @@ public final class PillarClimb {
 				if (feet == null) {
 					continue;
 				}
-				int height = heightFor(level, feet, target, max, reach);
+				int height = heightFor(level, feet, target, max, reach, needSight ? CollisionContext.of(jnpc) : null);
 				if (height > 0) {
 					plans.add(new Plan(feet, height));
 				}
@@ -292,17 +297,21 @@ public final class PillarClimb {
 	}
 
 	/**
-	 * Calcula quantos blocos de torre, nesta coluna, deixam o alvo ao alcance do braço. Confere também
-	 * que a coluna inteira (torre + corpo do JNPC no topo) está livre.
+	 * Calcula quantos blocos de torre, nesta coluna, deixam o alvo ao alcance do braço E à vista (por
+	 * uma face aberta, sem nada sólido no meio; BlockReach.canSee). Confere também que a coluna
+	 * inteira (torre + corpo do JNPC no topo) está livre.
 	 *
 	 * @param level  o mundo
 	 * @param feet   o pé da coluna
 	 * @param target o bloco alto
 	 * @param max    altura máxima
-	 * @param reach  alcance do braço (já com a folga)
+	 * @param reach    alcance do braço (já com a folga)
+	 * @param collider o contexto de colisão do JNPC (para o teste de visão), ou {@code null} para não
+	 *                 testar a visão
 	 * @return a altura (1 ou mais), ou 0 se do chão já alcança ou se nenhuma altura serve
 	 */
-	private static int heightFor(ServerLevel level, BlockPos feet, BlockPos target, int max, double reach) {
+	private static int heightFor(ServerLevel level, BlockPos feet, BlockPos target, int max, double reach,
+			@Nullable CollisionContext collider) {
 		AABB box = new AABB(target);
 		for (int height = 0; height <= max; height++) {
 			// O corpo no topo ocupa os 2 lugares acima da torre: eles precisam estar livres.
@@ -314,8 +323,9 @@ public final class PillarClimb {
 				}
 			}
 			Vec3 eyes = new Vec3(feet.getX() + 0.5, feet.getY() + height + EYE_HEIGHT, feet.getZ() + 0.5);
-			if (box.distanceToSqr(eyes) < reach * reach) {
-				return height; // 0 = do chão já alcança: aí não é caso de torre
+			// Ao alcance mas sem visão: tenta mais alto (de cima, a linha pode passar por cima das folhas).
+			if (box.distanceToSqr(eyes) < reach * reach && (collider == null || BlockReach.canSee(level, eyes, target, collider))) {
+				return height; // 0 = do chão já alcança e vê: aí não é caso de torre
 			}
 		}
 		return 0;
@@ -334,7 +344,8 @@ public final class PillarClimb {
 		}
 		JnpcPlayer jnpc = this.brain.jnpc();
 		int max = Math.min(maxHeight(), this.placed.size() + materialCount(jnpc));
-		int height = heightFor(jnpc.level(), this.column, target, max, jnpc.blockInteractionRange() - REACH_MARGIN);
+		int height = heightFor(jnpc.level(), this.column, target, max, jnpc.blockInteractionRange() - REACH_MARGIN,
+				CollisionContext.of(jnpc));
 		return height > this.placed.size() ? height : 0;
 	}
 

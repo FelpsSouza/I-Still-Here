@@ -28,6 +28,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -160,8 +161,21 @@ public final class BlockReach {
 		if (!jnpc.isWithinBlockInteractionRange(pos, 0.0)) {
 			return false;
 		}
-		ServerLevel level = jnpc.level();
-		Vec3 eyes = jnpc.getEyePosition();
+		return canSee(jnpc.level(), jnpc.getEyePosition(), pos, CollisionContext.of(jnpc));
+	}
+
+	/**
+	 * Diz se, de olhos num ponto, dá para ver o bloco por alguma face aberta, sem nada sólido no meio
+	 * (a parte "vê" de canHit, sem o alcance). Separada para a torre de blocos (PillarClimb) testar a
+	 * visão de onde os olhos do JNPC VÃO ficar no topo, antes de construir.
+	 *
+	 * @param level    o mundo
+	 * @param eyes     de onde olha
+	 * @param pos      o bloco
+	 * @param collider o "contexto de colisão" do JNPC (para blocos cuja colisão depende de quem olha)
+	 * @return {@code true} se vê
+	 */
+	public static boolean canSee(ServerLevel level, Vec3 eyes, BlockPos pos, CollisionContext collider) {
 		for (Direction direction : Direction.values()) {
 			BlockPos neighborPos = pos.relative(direction);
 			BlockState neighbor = loadedState(level, neighborPos);
@@ -170,7 +184,7 @@ public final class BlockReach {
 			}
 			for (Vec3 aim : faceAims(pos, direction)) {
 				// COLLIDER: só blocos com colisão param a linha (grama e flores não). Fluid.NONE: água não para.
-				BlockHitResult hit = level.clip(new ClipContext(eyes, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, jnpc));
+				BlockHitResult hit = level.clip(new ClipContext(eyes, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, collider));
 				if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos)) {
 					return true;
 				}

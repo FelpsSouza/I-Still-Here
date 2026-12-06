@@ -624,7 +624,7 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private void skipUnreachable(JnpcBrain brain, BlockPos pos, String reason) {
 		this.skip(brain, pos, reason);
-		if (!brain.pillar().isActive() && !this.pillarTried.contains(pos) && !PillarClimb.plansFor(brain.jnpc(), pos).isEmpty()) {
+		if (!brain.pillar().isActive() && !this.pillarTried.contains(pos) && !PillarClimb.plansFor(brain.jnpc(), pos, this.needsSight(brain, pos)).isEmpty()) {
 			this.highTargets.add(pos.immutable());
 		}
 	}
@@ -664,7 +664,7 @@ public class GatherBehavior implements JnpcBehavior {
 			if (!this.isTargetBlock(brain, goal, true)) {
 				continue; // já saiu (mod de árvore, outro jogador) ou mudou
 			}
-			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, goal)) {
+			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, goal, this.needsSight(brain, goal))) {
 				if (this.isInsideArea(plan.column()) && brain.pillar().begin(plan, this)) {
 					this.pillarGoal = goal;
 					this.pillarsBuilt++;
@@ -677,6 +677,18 @@ public class GatherBehavior implements JnpcBehavior {
 					goal.toShortString(), this.task.describe(), brain.pillar().problem());
 		}
 		return false;
+	}
+
+	/**
+	 * Diz se a torre para este bloco precisa ver o bloco do topo: sim, menos para troncos (folhas
+	 * naturais na frente de um tronco são quebradas lá de cima, ver leafToClearFromPillar).
+	 *
+	 * @param brain o cérebro
+	 * @param pos   o bloco
+	 * @return {@code true} se a visão é exigida
+	 */
+	private boolean needsSight(JnpcBrain brain, BlockPos pos) {
+		return !this.loadedIs(brain, pos, BlockTags.LOGS);
 	}
 
 	/**
@@ -753,6 +765,10 @@ public class GatherBehavior implements JnpcBehavior {
 			pillar.raiseTo(higher);
 			return;
 		}
+		IStillHere.LOGGER.info("JNPC of {} has nothing more to reach from the {}-block pillar ({} target(s) left: {}; eyes at {})",
+				jnpc.getPlainTextName(), pillar.height(), goals.size(), goals.stream().map(pos -> pos.toShortString() + " range=" + jnpc.isWithinBlockInteractionRange(pos, 0.0)
+						+ " hit=" + BlockReach.canHit(jnpc, pos) + " h=" + pillar.heightToReach(pos)).toList(),
+				jnpc.getEyePosition());
 		pillar.descend();
 	}
 
