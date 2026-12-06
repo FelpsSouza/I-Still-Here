@@ -1,11 +1,11 @@
 # Guia do Código — I Still Here (NeoForge 26.1.2)
 
-Atualizado na **Fase 2 em NeoForge** (2026-12-05): livro To Do List, patrulhar, seguir (com portais), viagem para casa,
-combate, poções, fuga de pillagers, Mau Presságio e a configuração do host.
+Atualizado na **Fase 3 em NeoForge** (2026-12-05): além da Fase 2 (livro To Do List, patrulhar, seguir com portais,
+viagem para casa, combate, poções, fuga de pillagers, Mau Presságio, configuração do host), a fome real, a bolsa de
+expedição, quebrar blocos, minerar e coletar, o Baú de Expedição, colheita e árvores na patrulha e a caça.
 
 O mod está sendo **reconstruído em NeoForge 26.1.2**, fase por fase. A versão anterior (Fabric 1.21.11, Fases 1 a 3)
 e o guia dela continuam na tag `v0.3.0-mc1.21.11`: `git show v0.3.0-mc1.21.11:GUIA_DO_CODIGO.md`.
-A Fase 3 será descrita aqui quando for refeita.
 
 Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 
@@ -47,62 +47,110 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/tags/block/jnpc_crops.json`, `jnpc_tall_plants.json`, `jnpc_stem_fruits.json` | Plantas que a patrulha colhe: plantações por idade (trigo, cenoura, batata, beterraba, verruga do Nether), plantas altas cortadas a partir do 2º bloco (cana, bambu, cacto) e frutos de caule (melão, abóbora, só quando presos a um caule). O host muda por datapack. |
 | `resources/data/i_still_here/tags/block/jnpc_extra_plants.json`, `jnpc_pickable_plants.json` | Plantas extras, colhidas por último e sem replantio: quebradas (cacau maduro; flor-tocha e jarro só em terra arada) e colhidas com o botão direito (frutas doces e brilhantes, a planta fica). O host muda por datapack. |
 | `resources/data/i_still_here/tags/block/jnpc_food_plants.json` | Quais dessas plantas dão comida: com o JNPC sem comida, elas vêm primeiro na colheita. |
+| `resources/data/i_still_here/tags/item/jnpc_inedible.json` | Comidas que o JNPC nunca come (maçã dourada, carne podre, olho de aranha...). |
+| `resources/data/i_still_here/jnpc_targets/default.json` | Apelidos de minerar/coletar ("carvão" → `#c:ores/coal`, "madeira" → `#minecraft:logs`...). |
+| `resources/data/i_still_here/jnpc_hunt_targets/default.json` | Apelidos de animais da tarefa "caçar" ("vaca" → `minecraft:cow`, "animais" → `#i_still_here:jnpc_huntable`...). |
+| `resources/data/i_still_here/tags/block/jnpc_hand_breakable.json` | Blocos que o JNPC também quebra com a mão (tronco, terra, folhas, plantas), quando não tem ferramenta melhor. |
+| `resources/data/i_still_here/tags/block/jnpc_diggable.json` | Blocos que podem ser "blocos de acesso" (pedras-base, terra, netherrack...): os únicos que o JNPC quebra para alcançar um veio escondido. |
+| `resources/data/i_still_here/tags/entity_type/jnpc_huntable.json` | Animais caçáveis (vaca, porco, galinha, ovelha, coelho, coguvaca). |
 | `resources/data/i_still_here/tags/block/jnpc_chest_refused.json` | Tag dos blocos com inventário que **não** servem de Baú de Expedição (fornalhas, funil, suporte de poções, ejetor, compostor, estantes...). O host muda por datapack. |
 
 ### `src/main/java/dev/istillhere`
 
+Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.java` (nascer e sumir) e `ai/JnpcBrain.java` (o que o JNPC faz a cada tick).
+
+**Raiz, configuração, comandos e rede**
+
 | Arquivo | Papel |
 |---|---|
 | `IStillHere.java` | **Classe `@Mod` (entrada do mod).** Registra a config e os attachments e liga todos os eventos. Comece a leitura por aqui. |
-| `config/IStillHereConfig.java` | **A configuração do host** (`config/i_still_here-server.toml`): todas as chaves das áreas `follow`, `potions`, `patrol` e `raids`, com valor padrão, faixa e comentário. |
-| `jnpc/JnpcManager.java` | **O gerente.** Cria e remove JNPCs, mantém a lista salva em dia, faz a **viagem para casa** (sumir, esperar, reaparecer na base) e repassa as trocas de dimensão. |
-| `jnpc/JnpcPlayer.java` | O JNPC em si: um `ServerPlayer` (jogador falso). Roda a física só quando está "acordado" (com tarefa, luta ou fuga) e grava a base como posição durante a viagem. |
-| `jnpc/JnpcFoodData.java` | Fome congelada (o JNPC anda sem gastar comida e sem regenerar vida pela fome). A fome real entra na Fase 3. |
-| `jnpc/JnpcConnection.java` | A "conexão de mentira" do JNPC: canal embutido de teste, configurado como cliente NeoForge completo; descarta pacotes e faz a limpeza de saída. |
-| `data/JnpcRecord.java` | A "ficha" de um JNPC: perfil (UUID, nome, skin), aparência, hora de criação, **linha atual do livro** e **hora de chegada da viagem** (0 = no mundo). |
+| `config/IStillHereConfig.java` | **A configuração do host** (`config/i_still_here-server.toml`): todas as chaves das áreas `follow`, `potions`, `patrol`, `raids`, `hunger` e `gather`, com padrão, limites e comentário. |
+| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear` e `debug ...` (walk, restart, hunger, speed, starve, bag, depositfail, fillbag, overflow, break, setchest, huntcheck; só OP). |
+| `command/ConfigCommand.java` | `/istillhere <área> [chave] [valor]`: mostra e muda a configuração, validando e gravando no arquivo. |
+| `network/ModNetwork.java` | Canal de rede obrigatório: é o que impede um cliente sem o mod de entrar. |
+
+**`jnpc/`: o jogador falso**
+
+| Arquivo | Papel |
+|---|---|
+| `jnpc/JnpcManager.java` | **O gerente.** Cria e remove JNPCs, mantém a lista salva em dia, faz a **viagem para casa** (sumir, esperar, reaparecer), as saídas por fome e por bolsa cheia e grava os relógios na ficha. |
+| `jnpc/JnpcPlayer.java` | O JNPC em si: um `ServerPlayer` (jogador falso). Roda a física só quando está "acordado" (com tarefa, luta ou fuga) e chama o cérebro a cada tick. |
+| `jnpc/JnpcConnection.java` | A "conexão de mentira" do JNPC: canal embutido de teste, configurado como cliente NeoForge completo; descarta tudo o que o servidor manda. |
+| `jnpc/JnpcFoodData.java` | A barra de fome do JNPC: a do jogo (gasta e regenera), com um piso em `hunger.starving_level` para ele nunca morrer de fome. |
+| `jnpc/JnpcXpOrbs.java` | As orbes de XP ignoram o JNPC e vão para um jogador real próximo (senão ficariam girando em volta dele). |
+
+**`data/`: o que fica salvo**
+
+| Arquivo | Papel |
+|---|---|
+| `data/JnpcRecord.java` | A "ficha" de um JNPC: perfil (UUID, nome, skin), aparência, hora de criação, linha atual do livro, hora da viagem para casa e os relógios do "sem comida" e da bolsa cheia. |
 | `data/JnpcSavedData.java` | A lista de fichas, salva em `world/data/i_still_here/jnpcs.dat`. |
-| `data/ModAttachments.java` | Attachment "livro já entregue", gravado no `.dat` do jogador (sobrevive à morte). |
-| `book/ToDoListBook.java` | O livro To Do List: entrega no primeiro login, dono gravado no item, leitura das tarefas e avisos ao fechar o livro. |
+| `data/ModAttachments.java` | Os dados que o mod pendura no jogador (gravados no `.dat` dele): "livro já entregue", a bolsa de expedição e os avisos do JNPC ao dono. |
+
+**`book/` e `task/`: o livro e as tarefas**
+
+| Arquivo | Papel |
+|---|---|
+| `book/ToDoListBook.java` | O livro To Do List: entrega no primeiro login, dono gravado no item, Baú de Expedição gravado no item, leitura das tarefas e avisos ao fechar o livro. |
 | `task/JnpcTask.java` | As tarefas que o livro pode ter (`Patrol`, `Follow`, `Gather`, `Hunt`), como dados. |
-| `task/HuntTarget.java` | O alvo da tarefa "caçar": nenhum (qualquer animal caçável), uma espécie ou uma tag de entidades. |
-| `task/HuntTargetAliases.java` | Lê os apelidos de animais (`data/<namespace>/jnpc_hunt_targets/*.json`, ex.: "vaca" → `minecraft:cow`); o host acrescenta apelidos por datapack. |
-| `ai/HuntBehavior.java` | A tarefa "caçar [alvo] [raio]" (etapa 7c): caça com as regras e o intervalo da patrulha, em qualquer modo; bolsa cheia → guarda e continua; nada mais para caçar → guarda e segue para a próxima linha. |
 | `task/TaskParser.java` | Lê o texto do livro, linha por linha, e devolve as tarefas e os problemas (sem acento e sem diferença de maiúsculas; português ou inglês). |
-| `ai/JnpcBrain.java` | **O cérebro.** Escolhe a tarefa pela ordem do livro e, a cada tick, roda na ordem: fuga de pillagers → poções → combate → tarefa → guarda de vila. |
-| `ai/JnpcBehavior.java` | O "contrato" de um comportamento (patrulhar, seguir, voltar para casa). |
-| `ai/PatrolBehavior.java` | Patrulha: pontos aleatórios dentro do raio em volta da base; evita áreas com pillager e vilas (com Mau Presságio). |
+| `task/TargetAliases.java` | Lê os apelidos de minerar/coletar (`data/<namespace>/jnpc_targets/*.json`, ex.: "carvão" → `#c:ores/coal`), ao abrir o mundo e no `/reload`. |
+| `task/HuntTarget.java` | O alvo da tarefa "caçar": nenhum (qualquer animal caçável), uma espécie ou uma tag de entidades. |
+| `task/HuntTargetAliases.java` | Lê os apelidos de animais (`data/<namespace>/jnpc_hunt_targets/*.json`, ex.: "vaca" → `minecraft:cow`). |
+
+**`ai/`: o cérebro e os comportamentos**
+
+| Arquivo | Papel |
+|---|---|
+| `ai/JnpcBrain.java` | **O cérebro.** Escolhe a tarefa pela ordem do livro e, a cada tick, roda na ordem: fome → fuga de pillagers → poções → combate → tarefa → quebra de bloco → borda de vila. Guarda os relógios da bolsa cheia e da caça. |
+| `ai/JnpcBehavior.java` | O "contrato" de um comportamento (cada tarefa implementa `tick`, `describe` e `workload`). |
+| `ai/Workload.java` | O "peso" da atividade (pesada, andar, parado), que decide o custo de fome. |
+| `ai/JnpcHunger.java` | **A fome** (etapa 1): cobra o custo da atividade, faz o JNPC comer (da comida que enche menos para a que enche mais; ferido, come antes para regenerar) e percebe o "sem comida". |
+| `ai/StarvingBehavior.java` | O "sem comida": patrulha a base por `hunger.starving_patrol_time`, fica parado por `hunger.starving_idle_time` e sai do servidor de vez. |
+| `ai/PatrolBehavior.java` | Patrulha: pontos aleatórios dentro do raio em volta da base; colhe, corta árvores e caça (só no modo ativo); bolsa cheia → baú ou modo bolsa cheia; evita áreas com pillager e vilas (com Mau Presságio). |
 | `ai/FollowBehavior.java` | Seguir: anda atrás do alvo, atravessa o mesmo portal e desiste com aviso (End, `/tp`, logout, longe demais). |
+| `ai/GatherBehavior.java` | **Minerar e coletar** (etapa 4): busca os blocos da tag num cubo em volta da base, sem túneis (com a exceção dos blocos de acesso), anda e quebra; bolsa cheia → baú e continua; acabou → baú e próxima linha. Também corta uma árvore da patrulha ("modo árvore"). |
+| `ai/HuntBehavior.java` | A tarefa "caçar [alvo] [raio]" (etapa 7c): caça com as regras e o intervalo da patrulha, em qualquer modo; bolsa cheia → guarda e continua; nada mais para caçar → guarda e segue para a próxima linha. |
+| `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia (ou passa para a próxima linha, se falhar). |
+| `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão) para ganhar mudas e replanta com a muda que caiu **desta** árvore no lugar do tronco (4 mudas numa árvore 2x2). Depois volta à patrulha. |
 | `ai/ReturnHomeBehavior.java` | Volta para casa: a pé se a base está perto; senão some longe dos jogadores e pede a viagem ao gerente. |
 | `ai/HomePoint.java` | A base: ponto de respawn (cama, âncora) ou spawn do mundo. |
 | `ai/JnpcNavigator.java` | As "pernas": caminho calculado por um zumbi fantasma (nunca colocado no mundo) e as "teclas" de andar, pular e correr. |
-| `ai/JnpcCombat.java` | **O combate**: autodefesa, defesa do alvo, ajuda no ataque, invasores da patrulha ativa, creepers, escudo e retirada com vida baixa. |
+| `ai/BlockBreaker.java` | **As "mãos"** (etapa 3): quebra um bloco pelo mesmo caminho do servidor para um jogador real (claims, proteção do spawn, loot table, desgaste), escolhendo a melhor ferramenta; folhas não pedidas só com enxada ou mão. |
+| `ai/BlockReach.java` | Contas de "alcançar um bloco" usadas por minerar/coletar e pela colheita: face aberta, pontos de mira, onde ficar de pé para quebrar. |
+| `ai/HarvestWork.java` | **Colheita e replantio** (etapa 6) dentro da patrulha: acha plantas maduras num cubo em volta da base, anda, colhe e replanta; anota árvores naturais; com fome, plantas de comida primeiro. |
+| `ai/Planting.java` | Planta um item da bolsa (semente, muda) com o clique normal do jogador; usado pela colheita e pelo replantio de árvores. |
+| `ai/PlantPicking.java` | Colhe frutas doces e brilhantes com o botão direito e a mão vazia; as frutas que o jogo joga no chão vão direto para a bolsa (captura pelo `EntityJoinLevelEvent` só durante o clique). |
+| `ai/HuntRules.java` | Regras da caça (etapa 7): quem pode ser caçado. Só animais da tag `jnpc_huntable`; nunca com nome, na guia, domesticado, selado ou filhote; nunca em cercado (teste de saída); nunca deixando a espécie com `patrol.min_adults` adultos ou menos no raio. |
+| `ai/HuntWork.java` | A caça dentro da patrulha ativa (etapa 7b) e da tarefa "caçar" (etapa 7c, com o filtro do alvo): a cada segundo procura o animal mais perto que o `HuntRules` libera (só com espaço na bolsa e passado o intervalo `patrol.hunt_interval`), entrega ao combate e vê se o animal morreu (conta e começa o intervalo) ou escapou (1 min de lado). |
+| `ai/JnpcCombat.java` | **O combate**: autodefesa, defesa do alvo, ajuda no ataque, invasores da patrulha ativa, caça, creepers, escudo e retirada com vida baixa. |
 | `ai/CombatTargets.java` | Quem pode ser atacado (só hostis; nunca jogadores, pets, aldeões e golems) e quem pode ser atacado por iniciativa. |
 | `ai/CombatEquipment.java` | Escolhe a melhor arma pelos atributos do item, arco/besta com munição e escudo na mão secundária. |
-| `ai/CombatEvents.java` | Eventos de dano: o golpe que mataria vira viagem para casa; quem bate vira alvo; e a rede de segurança contra raid. |
+| `ai/CombatEvents.java` | Eventos de dano: o golpe que mataria vira viagem para casa; quem bate vira alvo; e a rede de segurança contra raids. |
 | `ai/PotionSupport.java` | Poções de arremesso no alvo seguido (cura, fogo, ar, buffs), com mira por simulação do voo. |
 | `ai/RaiderAvoidance.java` | Fuga de pillagers (áreas evitadas, encurralado) e Mau Presságio (não entra em vila). |
-| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear` e `debug ...` (walk, restart, huntcheck e outros de teste; só OP). |
-| `command/ConfigCommand.java` | `/istillhere <área> [chave] [valor]`: mostra e muda a configuração, validando e gravando no arquivo. |
-| `network/ModNetwork.java` | Canal de rede obrigatório: é o que impede um cliente sem o mod de entrar. |
+
+**`bag/`: a bolsa de expedição e os baús**
+
+| Arquivo | Papel |
+|---|---|
+| `bag/ExpeditionBag.java` | **A bolsa de expedição** (etapa 2): itens e XP que o JNPC coletou, separados do inventário, num attachment do `.dat`. Recebe os drops de blocos (`BlockDropsEvent`) e de mobs mortos pelo JNPC (`LivingDropsEvent`, `LivingExperienceDropEvent`). |
+| `bag/BagDelivery.java` | No login do dono: mostra os avisos do JNPC e entrega a bolsa (itens no inventário, sobra no baú de sobra, XP somado). |
+| `bag/OverflowChests.java` | O "baú de sobra": criado perto do dono quando a bolsa não cabe no inventário; só o dono abre primeiro, ninguém quebra, some quando vazio. |
+| `bag/ExpeditionChest.java` | **Baú de Expedição** (etapa 5): escolha com Shift + botão direito segurando o livro e o depósito da bolsa pela capability de itens do NeoForge. |
+| `bag/DropClaims.java` | "Reserva" por 5 s as posições acima de uma cana/bambu/cacto cortado: os pedaços de cima caem sozinhos (sem "quem quebrou" no evento) e, com a reserva, vão para a bolsa do JNPC. |
+| `bag/OwnerNotices.java` | Avisos que o JNPC deixa para o dono ler no próximo login (no máximo 10), guardados num attachment do `.dat`. |
+
+**`mixin/`: enxertos no código do jogo (só onde não há evento)**
+
+| Arquivo | Papel |
+|---|---|
 | `mixin/PlayerListMixin.java` | JNPCs fora do limite de jogadores e sem a mensagem "entrou no jogo". |
 | `mixin/ServerGamePacketListenerImplMixin.java` | Sem a mensagem "saiu do jogo" quando o JNPC sai. |
 | `mixin/ClientboundPlayerInfoUpdatePacketMixin.java` | Esconde os JNPCs do TAB, mantendo a skin. |
 | `mixin/BookEditMixin.java` | Avisa o `ToDoListBook` quando um livro é editado ou assinado (não há evento do NeoForge para isso). |
 | `mixin/PlayerTouchMixin.java` | O JNPC não pega itens, XP, flechas nem tridentes do chão. |
-| `jnpc/JnpcXpOrbs.java` | As orbes de XP ignoram o JNPC e vão para um jogador real próximo (senão ficariam girando em volta dele). |
 | `mixin/PlayerAdvancementsMixin.java` | O JNPC não ganha conquistas em nome do dono. |
-| `bag/ExpeditionChest.java` | **Baú de Expedição** (Fase 3): escolha com Shift + botão direito segurando o livro e o depósito da bolsa pelo JNPC (abre o baú como um jogador e passa os itens numa transação). |
-| `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia (ou passa para a próxima linha, se falhar). |
-| `ai/HarvestWork.java` | **Colheita e replantio** (Fase 3, etapa 6) dentro da patrulha: acha plantas maduras num cubo em volta da base, anda até elas, quebra e replanta com a semente da bolsa. Também impede o JNPC de pisotear a terra arada. |
-| `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão) para ganhar mudas e replanta com a muda que caiu **desta** árvore no lugar do tronco (4 mudas numa árvore 2x2). Depois volta à patrulha. |
-| `ai/HuntRules.java` | Regras da caça (etapa 7): quem pode ser caçado. Só animais da tag `jnpc_huntable`; nunca com nome, na guia, domesticado, selado ou filhote; nunca em cercado (teste de saída: anda pelos blocos como o animal andaria e vê se chega a `patrol.pen_radius` blocos); nunca deixando a espécie com `patrol.min_adults` adultos ou menos no raio. |
-| `ai/HuntWork.java` | A caça dentro da patrulha ativa (etapa 7b) e da tarefa "caçar" (etapa 7c, com o filtro do alvo): a cada segundo procura o animal mais perto que o `HuntRules` libera (só com espaço na bolsa e passado o intervalo `patrol.hunt_interval`), entrega ao combate (`JnpcCombat.startHunt`) e, quando a luta acaba, vê se o animal morreu (conta e começa o intervalo) ou escapou (fica de lado por 1 min). |
-| `resources/data/i_still_here/tags/entity_type/jnpc_huntable.json` | Animais caçáveis (vaca, porco, galinha, ovelha, coelho, coguvaca). O host muda por datapack. |
-| `ai/PlantPicking.java` | Colhe frutas doces e brilhantes com o botão direito e a mão vazia; as frutas que o jogo joga no chão vão direto para a bolsa (captura pelo `EntityJoinLevelEvent` só durante o clique). |
-| `ai/Planting.java` | Planta um item da bolsa (semente, muda) com o clique normal do jogador; usado pela colheita e pelo replantio de árvores. |
-| `ai/BlockReach.java` | Contas de "alcançar um bloco" usadas por minerar/coletar e pela colheita: face aberta, pontos de mira, onde ficar de pé para quebrar. |
-| `bag/DropClaims.java` | "Reserva" por 5 s as posições acima de uma cana/bambu/cacto cortado: os pedaços de cima caem sozinhos (sem "quem quebrou" no evento) e, com a reserva, vão para a bolsa do JNPC. |
-| `bag/OwnerNotices.java` | Avisos que o JNPC deixa para o dono ler no próximo login (no máximo 10), guardados num attachment do `.dat`. |
 
 ---
 
@@ -201,12 +249,14 @@ JnpcPlayer.tick()  (o mundo chama 20 vezes por segundo)
   ├─ dormindo? (sem tarefa, sem luta, sem fuga, parado) → para aqui (congelado, como na Fase 1)
   ├─ a cada 10 ticks: atualiza os chunks e quem vê o JNPC
   ├─ JnpcBrain.tick()
+  │     0. JnpcHunger.tick       → cobra a fome da atividade, come; sem comida → StarvingBehavior
   │     1. RaiderAvoidance.tick  → foge de pillager / sai da vila (com Mau Presságio)
   │     2. PotionSupport.tick    → joga uma poção no alvo seguido (um arremesso ocupa o tick)
-  │     3. JnpcCombat.tick       → luta (a tarefa espera)
-  │     4. comportamento da tarefa (patrulhar, seguir, voltar para casa)
-  │     5. RaiderAvoidance.guardVillageBorder → com Mau Presságio, não dá o passo para dentro de vila
-  │     (o primeiro de 1 a 3 que "assume" o tick pula os seguintes, menos o 5)
+  │     3. JnpcCombat.tick       → luta ou caça (a tarefa espera; a quebra de bloco é cancelada)
+  │     4. comportamento da tarefa (patrulhar, seguir, minerar, caçar, guardar a bolsa, voltar para casa...)
+  │     5. BlockBreaker.tick     → avança a quebra do bloco pedido pela tarefa
+  │     6. RaiderAvoidance.guardVillageBorder → com Mau Presságio, não dá o passo para dentro de vila
+  │     (o primeiro de 1 a 3 que "assume" o tick pula o 4)
   ├─ JnpcNavigator.tick(): escolhe as "teclas" deste tick pelo caminho
   └─ doTick(): física, efeitos e fome, como um jogador com cliente
 ```
@@ -218,6 +268,42 @@ JnpcPlayer.tick()  (o mundo chama 20 vezes por segundo)
 A ordem das linhas do livro é a prioridade. Uma tarefa que não pode começar agora (ex.: "seguir" com o alvo offline ou a mais de 48 blocos) passa para a próxima linha.
 Tarefa abandonada (ex.: o alvo foi para o End) não volta até o dono relogar: o JNPC volta para casa e segue para a linha de baixo.
 O número da linha atual fica na ficha (`JnpcRecord.taskIndex`), então um reinício retoma a mesma tarefa.
+
+### Fome e "sem comida" (Fase 3, etapa 1)
+
+```
+JnpcHunger.tick (a cada tick, antes de tudo)
+  ├─ custo da atividade (Workload): pesada 1 ponto a cada hunger.work_cost min; andar, a cada hunger.walk_cost min; parado, nada
+  ├─ come: da comida que enche menos para a que enche mais, quando cabe inteira (nunca a tag jnpc_inedible)
+  │     ferido: come antes, até a fome 18, para a vida voltar
+  └─ sem comida aceita e fome até hunger.starving_level (6) → JnpcBrain.onStarving
+        StarvingBehavior: patrulha a base (colhe comida primeiro, caça) → parado → JnpcManager.requestStarvationLeave
+        relógio gravado na ficha (JnpcRecord.starvingTicks): reinício continua de onde parou
+```
+
+### Bolsa de expedição e entrega no login (Fase 3, etapa 2)
+
+```
+Tudo que o JNPC quebra (BlockDropsEvent) ou mata (LivingDropsEvent / LivingExperienceDropEvent) → ExpeditionBag
+  (attachment no .dat do dono: a bolsa e o inventário são sempre gravados juntos; o que não cabe cai no chão)
+Login do dono → BagDelivery
+  1. avisos do JNPC (OwnerNotices) no chat
+  2. itens da bolsa → inventário; o que não cabe → OverflowChests (baú de sobra perto do dono)
+  3. XP da bolsa → XP do dono; bolsa apagada
+```
+
+### Quebrar blocos, minerar e coletar (Fase 3, etapas 3 e 4)
+
+```
+GatherBehavior ("minerar/coletar <alvo> [raio]")
+  1. busca no cubo do raio em volta da base os blocos da tag (aos poucos, por tick)
+  2. só vale bloco com face aberta e visível de onde o JNPC fica de pé ("sem túneis")
+       exceção (gather.access_blocks, 2): até N blocos de acesso (tag jnpc_diggable ou folhas naturais)
+       para o resto de um veio já começado ou para um tronco atrás de folhas; travas contra água, lava,
+       areia em cima, buraco embaixo e poço fundo
+  3. anda até perto (JnpcNavigator) e quebra (BlockBreaker → ServerPlayerGameMode, como um jogador)
+  4. bolsa cheia → depositThen(esta tarefa) | sem mais blocos ou sem ferramenta → depositThen(próxima linha)
+```
 
 ### Baú de Expedição (Fase 3)
 
@@ -326,6 +412,12 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Quantos chunks o JNPC mantém carregados | `JnpcRecord.JNPC_VIEW_DISTANCE` (mínimo 2) |
 | Quanto esperar o jogador real sair antes de desistir | `JnpcManager.MAX_WAIT_TICKS_FOR_LOGOUT` |
 | **Qualquer número das regras** (alcances, vida, cooldown, raio, velocidade da viagem, fuga) | `config/i_still_here-server.toml` (comentado), ou no jogo: `/istillhere <área> <chave> <valor>`. Os padrões e faixas ficam em `IStillHereConfig` |
+| Custo de fome por atividade e o "sem comida" | config `hunger.work_cost`, `walk_cost`, `starving_level`, `starving_patrol_time`, `starving_idle_time` |
+| Comidas que o JNPC nunca come | datapack: tag `item/jnpc_inedible.json` |
+| Raio de minerar/coletar/caçar, blocos de acesso, ferramenta mínima, espaços da bolsa | config `gather.default_radius`, `max_radius`, `access_blocks`, `min_tool_durability`, `bag_slots` |
+| Apelidos de minerar/coletar | datapack: `data/<namespace>/jnpc_targets/*.json` |
+| O que pode ser bloco de acesso / o que a mão quebra | datapack: tags `block/jnpc_diggable.json` e `block/jnpc_hand_breakable.json` |
+| Raio do baú de sobra | config `gather.overflow_chest_radius` |
 | Golpe que mataria (hoje: viagem para casa) | `CombatEvents.onLivingDamagePre` |
 | Quem o JNPC pode atacar | `CombatTargets` |
 | De quem o JNPC foge | datapack: `data/i_still_here/tags/entity_type/jnpc_flee_from.json` |
@@ -346,7 +438,7 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Frequência e tamanho da busca de plantas | constantes no topo de `HarvestWork` (`SCAN_INTERVAL_TICKS`, `SCAN_BLOCKS_PER_TICK`...) |
 | Quantos avisos guardar para o dono | `OwnerNotices.MAX_NOTICES` (10, decidido no `DESIGN.md`) |
 | Ingredientes do livro To Do List | `data/i_still_here/recipe/to_do_list.json` e a tag `item/animal_meat.json` |
-| Palavras do livro (patrulhar, seguir...) | `TaskParser` |
+| Palavras do livro (patrulhar, seguir, minerar, coletar, caçar...) | `TaskParser` |
 | Falas do JNPC ao desistir do "seguir" | `FollowBehavior.CANNOT_GO_MESSAGE` e `GOING_HOME_MESSAGE` |
 | Ordem do que o JNPC faz a cada tick | `JnpcBrain.tick` |
 | Tempos fixos menores (pausa da patrulha, distância do creeper, mira) | constantes no topo de cada classe de `ai/`, cada uma com comentário |
@@ -445,4 +537,7 @@ Comandos de teste do mod: `/istillhere debug walk <jogador> <x y z>` (anda até 
 | **Mau Presságio / Presságio de Raid** | Efeitos do jogo: com Mau Presságio, entrar numa vila troca o efeito pelo Presságio de Raid, que começa uma raid. |
 | **Vila (para o jogo)** | Área perto de pontos ocupados por aldeões (camas, sinos, locais de trabalho). Teste: `ServerLevel.isVillage`. |
 | **Heightmap** | Para cada coluna do mundo, a altura do bloco mais alto de cada tipo (usado para achar o chão). |
+| **Exaustão** | O "cansaço" do jogo: cada 4,0 de exaustão gasta 1 de saturação ou, sem ela, 1 de fome. O mod cobra a fome do JNPC em exaustão. |
+| **Loot table** | Tabela do jogo (arquivo de dados) que decide o que um bloco ou mob solta, levando em conta a ferramenta (Fortuna, Toque Suave). |
+| **Reload listener** | "Leitor" de arquivos de dados que o jogo chama ao abrir o mundo e no `/reload` (os apelidos usam um). |
 | **`TODO(faseN)`** | Marcação no código de algo que será feito na fase N. |

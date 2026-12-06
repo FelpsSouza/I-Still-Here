@@ -30,6 +30,10 @@
  * frase dramática. O relógio desse modo fica aqui e na ficha (JnpcRecord.fullBagTicks), como o do
  * "sem comida". Só um depósito que dá certo (bolsa vazia) encerra o modo.
  *
+ * CAÇA (Fase 3, etapa 7): o relógio da caça consciente (patrol.hunt_interval entre um animal e o
+ * próximo) fica aqui, para valer igual na patrulha e na tarefa "caçar". Com fome, a primeira linha
+ * "caçar" do livro passa para a patrulha do "sem comida" (firstHuntTask).
+ *
  * CONEXÕES: criado pelo JnpcManager quando o JNPC nasce; o JnpcPlayer chama tick(); os
  * comportamentos (pacote ai) usam os métodos de acesso e pedem trocas de tarefa.
  */

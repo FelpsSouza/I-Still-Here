@@ -31,6 +31,7 @@ public final class ModNetwork {
 	 */
 	private static final String PROTOCOL_VERSION = "1";
 
+	/** Só métodos estáticos: ninguém cria um ModNetwork. */
 	private ModNetwork() {
 	}
 

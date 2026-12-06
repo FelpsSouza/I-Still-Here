@@ -126,6 +126,7 @@ public final class JnpcManager {
 	/** {@code true} do evento "servidor desligando" em diante: ninguém vira JNPC no desligamento. */
 	private static boolean serverStopping;
 
+	/** Só métodos estáticos: ninguém cria um JnpcManager. */
 	private JnpcManager() {
 	}
 

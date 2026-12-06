@@ -1,11 +1,13 @@
 /*
- * JnpcBehavior.java: o "contrato" de um comportamento do JNPC (patrulhar, seguir, voltar para casa).
+ * JnpcBehavior.java: o "contrato" de um comportamento do JNPC (patrulhar, seguir, minerar, caçar,
+ * guardar a bolsa, voltar para casa...).
  *
  * INTERFACE: em Java, uma interface lista métodos que uma classe promete ter. O cérebro (JnpcBrain)
  * só conhece esta interface; cada comportamento a implementa do seu jeito. Assim o cérebro não
  * precisa saber os detalhes de cada tarefa.
  *
- * CONEXÕES: implementada por PatrolBehavior, FollowBehavior, ReturnHomeBehavior e StarvingBehavior;
+ * CONEXÕES: implementada por PatrolBehavior, FollowBehavior, GatherBehavior, HuntBehavior,
+ * DepositBehavior, TreeReplantBehavior, ReturnHomeBehavior e StarvingBehavior;
  * chamada pelo JnpcBrain a cada tick; o JnpcHunger lê o workload() para cobrar a fome.
  */
 package dev.istillhere.ai;
