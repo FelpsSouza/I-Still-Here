@@ -78,7 +78,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `ai/CombatEvents.java` | Eventos de dano: o golpe que mataria vira viagem para casa; quem bate vira alvo; e a rede de segurança contra raid. |
 | `ai/PotionSupport.java` | Poções de arremesso no alvo seguido (cura, fogo, ar, buffs), com mira por simulação do voo. |
 | `ai/RaiderAvoidance.java` | Fuga de pillagers (áreas evitadas, encurralado) e Mau Presságio (não entra em vila). |
-| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear`, `debug walk` e `debug restart` (só OP). |
+| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear` e `debug ...` (walk, restart, huntcheck e outros de teste; só OP). |
 | `command/ConfigCommand.java` | `/istillhere <área> [chave] [valor]`: mostra e muda a configuração, validando e gravando no arquivo. |
 | `network/ModNetwork.java` | Canal de rede obrigatório: é o que impede um cliente sem o mod de entrar. |
 | `mixin/PlayerListMixin.java` | JNPCs fora do limite de jogadores e sem a mensagem "entrou no jogo". |
@@ -92,6 +92,8 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia (ou passa para a próxima linha, se falhar). |
 | `ai/HarvestWork.java` | **Colheita e replantio** (Fase 3, etapa 6) dentro da patrulha: acha plantas maduras num cubo em volta da base, anda até elas, quebra e replanta com a semente da bolsa. Também impede o JNPC de pisotear a terra arada. |
 | `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão) para ganhar mudas e replanta com a muda que caiu **desta** árvore no lugar do tronco (4 mudas numa árvore 2x2). Depois volta à patrulha. |
+| `ai/HuntRules.java` | Regras da caça (etapa 7): quem pode ser caçado. Só animais da tag `jnpc_huntable`; nunca com nome, na guia, domesticado, selado ou filhote; nunca em cercado (teste de saída: anda pelos blocos como o animal andaria e vê se chega a `patrol.pen_radius` blocos); nunca deixando a espécie com `patrol.min_adults` adultos ou menos no raio. |
+| `resources/data/i_still_here/tags/entity_type/jnpc_huntable.json` | Animais caçáveis (vaca, porco, galinha, ovelha, coelho, coguvaca). O host muda por datapack. |
 | `ai/PlantPicking.java` | Colhe frutas doces e brilhantes com o botão direito e a mão vazia; as frutas que o jogo joga no chão vão direto para a bolsa (captura pelo `EntityJoinLevelEvent` só durante o clique). |
 | `ai/Planting.java` | Planta um item da bolsa (semente, muda) com o clique normal do jogador; usado pela colheita e pelo replantio de árvores. |
 | `ai/BlockReach.java` | Contas de "alcançar um bloco" usadas por minerar/coletar e pela colheita: face aberta, pontos de mira, onde ficar de pé para quebrar. |
@@ -320,6 +322,10 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Poções que o JNPC nunca joga | datapack: `data/i_still_here/tags/potion/jnpc_blocked.json` |
 | Blocos recusados como Baú de Expedição | datapack: `data/i_still_here/tags/block/jnpc_chest_refused.json` |
 | Distância máxima até o Baú de Expedição | config `gather.chest_max_distance` (padrão 64) |
+| Animais caçáveis | datapack: tag de entidade `jnpc_huntable` |
+| Raio do teste de cercado e da contagem de adultos (padrão 16) | config `patrol.pen_radius` |
+| Adultos que sempre ficam de cada espécie (padrão 2) | config `patrol.min_adults` |
+| Intervalo entre uma caça e a próxima (padrão 2 min) | config `patrol.hunt_interval` |
 | Plantas extras (última prioridade) | datapack: tags `jnpc_extra_plants` e `jnpc_pickable_plants` |
 | Plantas que a patrulha colhe | datapack: tags `jnpc_crops`, `jnpc_tall_plants`, `jnpc_stem_fruits` (e `jnpc_food_plants` para a prioridade com fome) |
 | Ferramenta das folhas não pedidas (hoje: enxada sem Toque Suave, senão a mão) | `BlockBreaker.isFoliageTool` |
@@ -357,7 +363,7 @@ tail -f run/console-in.txt | ./gradlew runServer      # num terminal (Git Bash)
 echo "istillhere list" >> run/console-in.txt           # manda um comando ao servidor
 ```
 
-Comandos de teste do mod: `/istillhere debug walk <jogador> <x y z>` (anda até um bloco) e `/istillhere debug restart <jogador>` (relê o livro e recomeça da primeira linha, sem relogar o dono).
+Comandos de teste do mod: `/istillhere debug walk <jogador> <x y z>` (anda até um bloco) e `/istillhere debug restart <jogador>` (relê o livro e recomeça da primeira linha, sem relogar o dono). `/istillhere debug huntcheck <jogador>` lista os animais perto do JNPC e diz se cada um pode ser caçado ou por que não (não caça nada).
 
 ### Roteiro da Fase 2 (critérios de aceite)
 

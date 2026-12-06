@@ -32,6 +32,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.istillhere.ai.HuntRules;
 import dev.istillhere.ai.JnpcBrain;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.bag.ExpeditionChest;
@@ -58,6 +59,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -158,7 +160,10 @@ public final class IStillHereCommand {
 				.then(Commands.literal("setchest")
 						.then(jnpcArgument()
 								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
-										.executes(IStillHereCommand::debugSetChest)))));
+										.executes(IStillHereCommand::debugSetChest))))
+				.then(Commands.literal("huntcheck")
+						.then(jnpcArgument()
+								.executes(IStillHereCommand::debugHuntCheck))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
@@ -276,6 +281,34 @@ public final class IStillHereCommand {
 		source.sendSuccess(() -> Component.literal("JNPC sem comida: patrulha " + IStillHereConfig.HUNGER_STARVING_PATROL_TIME.get()
 				+ " min, para " + IStillHereConfig.HUNGER_STARVING_IDLE_TIME.get() + " min e sai."), true);
 		return 1;
+	}
+
+	/**
+	 * /istillhere debug huntcheck &lt;jogador&gt;: lista os animais perto do JNPC e diz, para cada um, se
+	 * ele pode ser caçado ou por que não (as regras do HuntRules). Só para testes: não caça nada.
+	 *
+	 * @param context o contexto do comando
+	 * @return quantos animais foram listados
+	 */
+	private static int debugHuntCheck(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty()) {
+			return 0;
+		}
+		JnpcPlayer jnpc = found.get();
+		// Mesmo raio da regra de cercado: os animais que o teste de saída alcançaria.
+		int radius = IStillHereConfig.PATROL_PEN_RADIUS.get();
+		List<Animal> animals = jnpc.level().getEntitiesOfClass(Animal.class, jnpc.getBoundingBox().inflate(radius), Animal::isAlive);
+		source.sendSuccess(() -> Component.literal(animals.size() + " animal(is) a até " + radius + " blocos de "
+				+ jnpc.getPlainTextName() + ":"), false);
+		for (Animal animal : animals) {
+			String problem = HuntRules.problem(animal);
+			String line = "- " + animal.getType().getDescription().getString() + " em " + animal.blockPosition().toShortString()
+					+ ": " + (problem == null ? "pode caçar" : problem);
+			source.sendSuccess(() -> Component.literal(line), false);
+		}
+		return animals.size();
 	}
 
 	/**

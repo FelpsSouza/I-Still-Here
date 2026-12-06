@@ -132,6 +132,15 @@ public final class IStillHereConfig {
 	 * pelo mesmo motivo de hunger.starvation_messages.
 	 */
 	public static final ModConfigSpec.ConfigValue<List<? extends String>> PATROL_FULL_BAG_LEAVE_MESSAGES;
+	/** Caça: nunca deixar uma espécie com menos que estes adultos no raio pen_radius (DESIGN.md: 2). */
+	public static final ModConfigSpec.IntValue PATROL_MIN_ADULTS;
+	/**
+	 * Caça: raio (blocos) do teste de cercado (o animal precisa chegar a esta distância andando, senão
+	 * está cercado) e da contagem de adultos da população mínima (DESIGN.md: 16).
+	 */
+	public static final ModConfigSpec.IntValue PATROL_PEN_RADIUS;
+	/** Caça consciente (decisão do usuário na Fase 3): minutos entre um animal caçado e o próximo. */
+	public static final ModConfigSpec.DoubleValue PATROL_HUNT_INTERVAL;
 
 	// ---------------------------------------------------------------------------------------------
 	// raids: pillagers
@@ -188,8 +197,6 @@ public final class IStillHereConfig {
 	 * TODO(fase4): baú longe ou noutra dimensão pela simulação da caminhada.
 	 */
 	public static final ModConfigSpec.IntValue GATHER_CHEST_MAX_DISTANCE;
-
-	// TODO(fase3): em "patrol", min_adults e pen_radius (etapa 7).
 
 	/**
 	 * Frases padrão da saída por fome (DESIGN.md: "uma frase dramática sobre a fome, sorteada de uma
@@ -290,6 +297,15 @@ public final class IStillHereConfig {
 				.comment("Frases no chat quando o JNPC sai com a bolsa cheia (uma sorteada; {nick} = o nome do jogador). Lista vazia = sai calado.")
 				.defineListAllowEmpty("full_bag_leave_messages", DEFAULT_FULL_BAG_LEAVE_MESSAGES, () -> "...",
 						value -> value instanceof String);
+		PATROL_MIN_ADULTS = register(builder
+				.comment("Caça: nunca deixar uma espécie com menos que estes adultos no raio pen_radius em volta do animal.")
+				.defineInRange("min_adults", 2, 0, 64));
+		PATROL_PEN_RADIUS = register(builder
+				.comment("Caça: raio (blocos) do teste de cercado (sem caminho andando até esta distância = cercado, nunca caçado) e da contagem de adultos.")
+				.defineInRange("pen_radius", 16, 4, 64));
+		PATROL_HUNT_INTERVAL = register(builder
+				.comment("Caça consciente: minutos entre um animal caçado e o próximo (vale na patrulha ativa e na tarefa \"caçar\"). 0 = sem intervalo.")
+				.defineInRange("hunt_interval", 2.0, 0.0, 1440.0));
 		builder.pop();
 
 		builder.comment("Pillagers e raids: o JNPC foge deles e só se defende se encurralado.").push("raids");
