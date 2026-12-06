@@ -19,8 +19,12 @@
  * até essa distância do jogador. Não dá para perguntar ao jogo "este chunk está ativo?", porque o
  * próprio JNPC deixa o chunk dele ativo; por isso a conta é feita à mão, só com jogadores reais.
  *
- * NESTA ETAPA o JNPC volta onde saiu, com o tempo congelado: nada acontece enquanto ele é só dados.
- * TODO(fase4): etapa 2 em diante, calcular o que ele fez pelo tempo passado (JnpcRecord.farSince).
+ * TEMPO PASSADO LONGE (etapa 2): o JNPC volta onde saiu, com a fome calculada pelo FarClock (comida
+ * comida, vida, relógios do "sem comida" e da bolsa cheia). Ao sair do mundo, o FarClock também
+ * PREVÊ quando a sessão acabaria (fome ou bolsa cheia); nessa hora o JNPC é trazido de volta por um
+ * instante, mesmo sem ninguém perto, só para sair pelo caminho normal (frase no chat e saída de vez).
+ * O dono que entra com o JNPC longe recebe o mesmo cálculo (onPlayerLoggedIn).
+ * TODO(fase4): etapas 3 em diante, posição e resultado das tarefas calculados.
  *
  * CONEXÕES: chamada pelo JnpcManager.onServerTick (a cada 1 s); usa JnpcManager.spawn para trazer o
  * JNPC de volta e a conexão falsa (JnpcConnection) para tirá-lo do mundo. Config: área "far".
@@ -41,6 +45,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 /**
  * Decide quando o JNPC vira "só dados" e quando volta ao mundo. Classe só com métodos estáticos.
@@ -110,11 +115,16 @@ public final class FarSimulation {
 			}
 			GlobalPos pos = record.farPos().orElseThrow();
 			ServerLevel level = server.getLevel(pos.dimension());
-			// Dimensão que não existe mais (mod removido): a ficha fica até o dono entrar.
-			if (level == null || !hasRealPlayerNear(level, ChunkPos.containing(pos.pos()), simulationDistance)) {
-				continue;
+			if (level == null) {
+				continue; // dimensão que não existe mais (mod removido): a ficha fica até o dono entrar
 			}
-			comeBack(server, data, record);
+			if (hasRealPlayerNear(level, ChunkPos.containing(pos.pos()), simulationDistance)) {
+				comeBack(server, data, record, "a real player came near");
+			} else if (record.farEndsAt() > 0L && server.overworld().getGameTime() >= record.farEndsAt()) {
+				// Hora prevista do fim: volta por um instante para sair pelo caminho normal.
+				IStillHere.LOGGER.info("JNPC of {} reached the predicted end of its far session; coming back to leave", record.name());
+				comeBack(server, data, record, "to leave at the end of its far session");
+			}
 		}
 	}
 
@@ -139,11 +149,21 @@ public final class FarSimulation {
 	 */
 	private static void goFar(MinecraftServer server, JnpcSavedData data, JnpcPlayer jnpc, JnpcRecord record) {
 		GlobalPos pos = GlobalPos.of(jnpc.level().dimension(), jnpc.blockPosition());
-		data.put(record.withFar(pos, server.overworld().getGameTime()));
+		long now = server.overworld().getGameTime();
+		JnpcRecord far = record.withFar(pos, now);
+		long endsAt = FarClock.predictEnd(jnpc, far, now);
+		if (endsAt > 0L && endsAt <= now) {
+			// O fim já passou e o JNPC não saiu (não deveria acontecer): sem previsão, para ele não ficar
+			// voltando e saindo em ciclo. Ele volta quando alguém chegar perto ou o dono entrar.
+			IStillHere.LOGGER.warn("JNPC of {}: its far session should already have ended; no end predicted", jnpc.getPlainTextName());
+			endsAt = 0L;
+		}
+		data.put(far.withFarEndsAt(endsAt));
 		JnpcManager.saveNow(server);
 		jnpc.markLeavingForFar();
-		IStillHere.LOGGER.info("JNPC of {} has no real player nearby: leaving the world as data at {} in {}",
-				jnpc.getPlainTextName(), pos.pos().toShortString(), pos.dimension().identifier());
+		IStillHere.LOGGER.info("JNPC of {} has no real player nearby: leaving the world as data at {} in {} ({})",
+				jnpc.getPlainTextName(), pos.pos().toShortString(), pos.dimension().identifier(),
+				endsAt > 0L ? "predicted end in " + (endsAt - now) / 1200L + " min" : "no end predicted");
 		jnpc.connection.disconnect(Component.literal("Longe dos jogadores"));
 	}
 
@@ -155,17 +175,17 @@ public final class FarSimulation {
 	 * @param server o servidor
 	 * @param data   a lista de fichas
 	 * @param record a ficha "longe"
+	 * @param why    motivo da volta, para o log
 	 */
-	private static void comeBack(MinecraftServer server, JnpcSavedData data, JnpcRecord record) {
+	private static void comeBack(MinecraftServer server, JnpcSavedData data, JnpcRecord record, String why) {
 		if (server.getPlayerList().getPlayer(record.uuid()) != null || JnpcManager.isLoggingIn(server, record.uuid())) {
 			return;
 		}
-		// TODO(fase4): etapa 2 em diante, aplicar aqui o resultado do tempo passado longe
-		// (server.overworld().getGameTime() - record.farSince()).
+		// O tempo passado longe é aplicado dentro do spawn (FarClock.catchUp), com a ficha da sessão.
 		JnpcRecord back = record.withoutFar();
 		data.put(back);
-		if (JnpcManager.spawn(server, back)) {
-			IStillHere.LOGGER.info("JNPC of {} is back in the world: a real player came near", record.name());
+		if (JnpcManager.spawn(server, back, record)) {
+			IStillHere.LOGGER.info("JNPC of {} is back in the world: {}", record.name(), why);
 		} else {
 			data.remove(record.uuid());
 		}
@@ -192,6 +212,27 @@ public final class FarSimulation {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Evento "jogador entrou" (prioridade ALTA): o dono entrou com o JNPC longe. Aplica nele o tempo
+	 * passado longe (FarClock), como teria acontecido com o JNPC: a comida comida sai do inventário,
+	 * fome e vida chegam calculadas. A ficha é apagada depois, pelo JnpcManager.onPlayerLoggedIn.
+	 *
+	 * <p>ORDEM IMPORTA (por isso a prioridade alta): roda ANTES da entrega da bolsa de expedição
+	 * (BagDelivery), senão a conta poderia "comer" comida que veio da bolsa e que o JNPC nunca teve no
+	 * inventário durante a sessão.
+	 *
+	 * @param event evento de login do NeoForge
+	 */
+	public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+		if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof JnpcPlayer) {
+			return;
+		}
+		MinecraftServer server = player.level().getServer();
+		JnpcSavedData.get(server).get(player.getUUID())
+				.filter(JnpcRecord::isFar)
+				.ifPresent(record -> FarClock.catchUp(player, record, server.overworld().getGameTime()));
 	}
 
 	/**

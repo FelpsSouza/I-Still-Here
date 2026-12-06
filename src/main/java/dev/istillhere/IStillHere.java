@@ -21,6 +21,7 @@ import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.command.IStillHereCommand;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.ModAttachments;
+import dev.istillhere.jnpc.FarSimulation;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcMessages;
 import dev.istillhere.jnpc.JnpcXpOrbs;
@@ -91,6 +92,8 @@ public final class IStillHere {
 		// Jogadores saindo e entrando.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedOut);
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedIn);
+		// Prioridade ALTA: aplica o tempo passado longe no dono antes da entrega da bolsa (BagDelivery).
+		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, FarSimulation::onPlayerLoggedIn);
 		// Troca de dimensão: o JNPC precisa avisar o jogo de que terminou; o "seguir" usa a do alvo.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerChangedDimension);
 		// Dano no JNPC: o golpe que mataria vira viagem para casa; quem bate vira alvo da autodefesa.

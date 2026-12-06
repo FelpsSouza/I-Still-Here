@@ -69,6 +69,7 @@ import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.connection.ConnectionType;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Cria, recria e remove JNPCs. Classe só com métodos estáticos (não se cria objeto dela).
@@ -168,10 +169,11 @@ public final class JnpcManager {
 	 * lista salva. Cobre o reinício normal e o crash: em ambos, o .dat de cada jogador tem o último
 	 * estado gravado do JNPC.
 	 *
-	 * <p>Fase 4: ninguém está online agora, então um JNPC que estava no mundo vira "só dados" direto,
-	 * no lugar gravado no .dat, sem nascer (nascer e sair logo depois só carregaria chunks à toa). Ele
-	 * volta quando um jogador real chegar perto (FarSimulation). A exceção é uma torre de blocos que
-	 * sobrou de um crash: o JNPC nasce para desfazê-la e sai sozinho alguns segundos depois.
+	 * <p>Fase 4: num desligamento normal, os JNPCs que estavam no mundo já viraram "só dados" (ver
+	 * {@link #onServerStopping}) e nada nasce agora: eles voltam quando um jogador real chegar perto
+	 * (FarSimulation). Uma ficha ainda "no mundo" aqui quer dizer que o servidor CAIU: o JNPC nasce
+	 * (o que também desfaz uma torre de blocos que tenha sobrado) e, sem ninguém perto, vira "só dados"
+	 * alguns segundos depois, já com o fim previsto.
 	 *
 	 * @param event evento do NeoForge, com o servidor
 	 */
@@ -186,16 +188,6 @@ public final class JnpcManager {
 		for (JnpcRecord record : records) {
 			if (record.isTraveling() || record.isFar()) {
 				continue; // na estrada (checkArrivals) ou já só dados (FarSimulation): nada a fazer agora
-			}
-			if (record.pillarBlocks().isEmpty()) {
-				Optional<GlobalPos> saved = savedPosition(server, record);
-				if (saved.isPresent()) {
-					data.put(record.withFar(saved.get(), server.overworld().getGameTime()));
-					IStillHere.LOGGER.info("JNPC of {} restored as data at {} (no player online yet)",
-							record.name(), saved.get().pos().toShortString());
-					continue;
-				}
-				// Sem posição legível no .dat: tenta nascer, que escreve o motivo no log e apaga a ficha.
 			}
 			if (!spawn(server, record)) {
 				data.remove(record.uuid());
@@ -214,12 +206,38 @@ public final class JnpcManager {
 	 */
 	public static void onServerStopping(ServerStoppingEvent event) {
 		serverStopping = true;
+		saveLiveJnpcsAsFar(event.getServer());
 		PENDING.clear();
 		TRAVEL_REQUESTS.clear();
 		// Um JNPC que ia sair por fome no desligamento fica na lista e volta no próximo início, com o
 		// relógio gravado: sai logo depois. O mesmo vale para a saída por bolsa cheia.
 		STARVATION_LEAVES.clear();
 		FULL_BAG_LEAVES.clear();
+	}
+
+	/**
+	 * Desligamento (Fase 4, etapa 2): cada JNPC no mundo vira "só dados" onde está, com o fim previsto
+	 * pelo FarClock. Ninguém estará online quando o servidor ligar de novo, então eles começam longe
+	 * (sem nascer à toa). O relógio do mundo para com o servidor desligado: o tempo longe recomeça a
+	 * contar de onde parou. A ficha é mudada AGORA, antes de o jogo tirar os jogadores e gravar tudo.
+	 *
+	 * @param server o servidor
+	 */
+	private static void saveLiveJnpcsAsFar(MinecraftServer server) {
+		JnpcSavedData data = JnpcSavedData.get(server);
+		long now = server.overworld().getGameTime();
+		for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+			if (!(player instanceof JnpcPlayer jnpc) || jnpc.keepsRecordOnLeave()) {
+				continue;
+			}
+			Optional<JnpcRecord> record = data.get(jnpc.getUUID());
+			if (record.isEmpty() || record.get().isTraveling()) {
+				continue;
+			}
+			JnpcRecord far = record.get().withFar(GlobalPos.of(jnpc.level().dimension(), jnpc.blockPosition()), now);
+			data.put(far.withFarEndsAt(FarClock.predictEnd(jnpc, far, now)));
+			IStillHere.LOGGER.info("JNPC of {} saved as data for server shutdown", jnpc.getPlainTextName());
+		}
 	}
 
 	/**
@@ -400,6 +418,21 @@ public final class JnpcManager {
 	 * @return {@code true} se o JNPC foi criado; {@code false} se alguma conferência falhou (motivo no log)
 	 */
 	static boolean spawn(MinecraftServer server, JnpcRecord record) {
+		return spawn(server, record, null);
+	}
+
+	/**
+	 * Igual a {@link #spawn(MinecraftServer, JnpcRecord)}, aplicando antes o tempo passado longe
+	 * (Fase 4, etapa 2; ver FarClock): a comida comida sai do inventário e fome, vida e relógios
+	 * ("sem comida", bolsa cheia) chegam calculados. Se a sessão acabou longe, o cérebro recebe os
+	 * relógios já vencidos e o JNPC sai pelo caminho normal no primeiro segundo.
+	 *
+	 * @param server    servidor
+	 * @param record    ficha do JNPC (já "no mundo")
+	 * @param farRecord a ficha da sessão longe que está acabando, ou {@code null} se não havia sessão
+	 * @return {@code true} se o JNPC foi criado
+	 */
+	static boolean spawn(MinecraftServer server, JnpcRecord record, @Nullable JnpcRecord farRecord) {
 		PlayerList playerList = server.getPlayerList();
 		NameAndId nameAndId = new NameAndId(record.profile());
 
@@ -446,6 +479,23 @@ public final class JnpcManager {
 			NeoForge.EVENT_BUS.post(new PlayerEvent.LoadFromFile(jnpc, playerList.getPlayerIo().getPlayerDir(), jnpc.getStringUUID()));
 			jnpc.snapTo(position, rotation.x, rotation.y);
 
+			// Fase 4: tempo passado longe. ORDEM IMPORTA: depois do load (precisa do inventário e da fome
+			// do .dat) e da posição (um recipiente sem espaço cai aos pés dele), e ANTES do cérebro, que
+			// recebe os relógios calculados.
+			double starvingTicks = record.starvingTicks();
+			double fullBagTicks = record.fullBagTicks();
+			if (farRecord != null) {
+				Optional<FarClock.Result> caught = FarClock.catchUp(jnpc, farRecord, server.overworld().getGameTime());
+				if (caught.isPresent()) {
+					starvingTicks = caught.get().starvingTicks();
+					fullBagTicks = caught.get().fullBagTicks();
+					JnpcSavedData data = JnpcSavedData.get(server);
+					double newStarving = starvingTicks;
+					double newFullBag = fullBagTicks;
+					data.get(record.uuid()).ifPresent(current -> data.put(current.withStarvingTicks(newStarving).withFullBagTicks(newFullBag)));
+				}
+			}
+
 			// Cookie: dados da conexão que o login passaria adiante. NEOFORGE combina com a conexão falsa,
 			// que se apresenta como um cliente NeoForge completo (ver JnpcConnection).
 			CommonListenerCookie cookie = new CommonListenerCookie(record.profile(), 0, jnpc.clientInformation(), false,
@@ -466,9 +516,9 @@ public final class JnpcManager {
 			brain.initTaskIndex(record.taskIndex());
 			// ORDEM IMPORTA: o relógio do "sem comida" volta ANTES de resumeAt, que olha se o JNPC
 			// está sem comida para escolher entre a tarefa do livro e o StarvingBehavior.
-			brain.hunger().restoreStarving(record.starvingTicks());
+			brain.hunger().restoreStarving(starvingTicks);
 			// O relógio da bolsa cheia também volta antes: a patrulha olha esse modo no primeiro tick.
-			brain.restoreFullBagTicks(record.fullBagTicks());
+			brain.restoreFullBagTicks(fullBagTicks);
 			// Replantios 2x2 reservados: voltam antes do primeiro depósito, que não pode levar as mudas.
 			brain.restorePendingReplants(record.pendingReplants());
 			// O intervalo da caça continua de onde parou (o relógio do mundo também foi gravado).
@@ -484,30 +534,6 @@ public final class JnpcManager {
 			IStillHere.LOGGER.info("JNPC created for {} at {} in {}",
 					record.name(), jnpc.blockPosition().toShortString(), level.dimension().identifier());
 			return true;
-		}
-	}
-
-	/**
-	 * Lê no .dat do dono onde o JNPC está (dimensão e bloco), sem criá-lo. Usado no início do servidor
-	 * para transformar direto em "só dados" um JNPC que estava no mundo (Fase 4).
-	 *
-	 * @param server servidor
-	 * @param record ficha do JNPC
-	 * @return o lugar gravado, ou vazio se o .dat não existe ou não tem posição e dimensão
-	 */
-	static Optional<GlobalPos> savedPosition(MinecraftServer server, JnpcRecord record) {
-		Optional<CompoundTag> savedTag = server.getPlayerList().loadPlayerData(new NameAndId(record.profile()));
-		if (savedTag.isEmpty()) {
-			return Optional.empty();
-		}
-		try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(IStillHere.LOGGER)) {
-			ValueInput input = TagValueInput.create(reporter, server.registryAccess(), savedTag.get());
-			ServerPlayer.SavedPosition saved = input.read(ServerPlayer.SavedPosition.MAP_CODEC)
-					.orElse(ServerPlayer.SavedPosition.EMPTY);
-			if (saved.dimension().isEmpty() || saved.position().isEmpty()) {
-				return Optional.empty();
-			}
-			return Optional.of(GlobalPos.of(saved.dimension().get(), BlockPos.containing(saved.position().get())));
 		}
 	}
 
@@ -747,7 +773,11 @@ public final class JnpcManager {
 			// A base também vira o "lugar" da ficha (farPos): é onde o JNPC estará ao chegar, e é ali
 			// que checkArrivals e a FarSimulation procuram jogadores por perto.
 			GlobalPos homePos = GlobalPos.of(home.level().dimension(), home.blockPos());
-			data.put(record.get().withArrivalAt(System.currentTimeMillis() + millis).withFar(homePos, 0L));
+			// Fim previsto (etapa 2) contado a partir da chegada: até a etapa 7, a viagem em si não gasta
+			// fome (TODO(fase4): etapa 7). 50 ms = 1 tick.
+			long arrivalTick = server.overworld().getGameTime() + millis / 50L;
+			JnpcRecord traveling = record.get().withArrivalAt(System.currentTimeMillis() + millis).withFar(homePos, arrivalTick);
+			data.put(traveling.withFarEndsAt(FarClock.predictEnd(jnpc, traveling, arrivalTick)));
 			saveNow(server);
 			jnpc.stopRiding();
 			jnpc.setTravelDestination(home);

@@ -281,6 +281,19 @@ public final class ToDoListBook {
 				.orElse(List.of());
 	}
 
+	/**
+	 * Lê as tarefas do livro do jogador SEM escrever no log. Usado pelo FarClock (Fase 4), que lê o
+	 * livro para saber o que o JNPC fazia longe (o log normal diria "JNPC leu o livro" a cada conta).
+	 *
+	 * @param player o JNPC ou o dono
+	 * @return as tarefas, na ordem do livro (vazia sem livro)
+	 */
+	public static List<JnpcTask> readTasksQuietly(Player player) {
+		return findOwnedBook(player)
+				.map(book -> TaskParser.parse(readPages(book), player.getPlainTextName()).tasks())
+				.orElse(List.of());
+	}
+
 	// ------------------------------------------------------------------------------------------
 	// Eventos: primeiro login e edição
 	// ------------------------------------------------------------------------------------------

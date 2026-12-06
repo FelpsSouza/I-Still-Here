@@ -81,6 +81,9 @@ public final class IStillHereCommand {
 	private static final double MIN_DEBUG_SPEED = 0.01;
 	private static final double MAX_DEBUG_SPEED = 10_000.0;
 
+	/** Maior adiantamento aceito pelo /istillhere debug farclock: 30 dias, em minutos. */
+	private static final double MAX_DEBUG_FAR_MINUTES = 30.0 * 24.0 * 60.0;
+
 	/** XP somado pelo /istillhere debug fillbag. */
 	private static final int DEBUG_FILL_XP = 50;
 
@@ -170,7 +173,11 @@ public final class IStillHereCommand {
 										.executes(IStillHereCommand::debugSetChest))))
 				.then(Commands.literal("huntcheck")
 						.then(jnpcArgument()
-								.executes(IStillHereCommand::debugHuntCheck))));
+								.executes(IStillHereCommand::debugHuntCheck)))
+				.then(Commands.literal("farclock")
+						.then(jnpcArgument()
+								.then(Commands.argument(VALUE_ARGUMENT, DoubleArgumentType.doubleArg(0.0, MAX_DEBUG_FAR_MINUTES))
+										.executes(IStillHereCommand::debugFarClock)))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		dispatcher.register(root);
@@ -524,6 +531,35 @@ public final class IStillHereCommand {
 	}
 
 	/**
+	 * Executa /istillhere debug farclock &lt;jogador&gt; &lt;minutos&gt; (teste da Fase 4, etapa 2): adianta o
+	 * relógio de um JNPC "longe", como se ele estivesse longe há mais {@code minutos} minutos. Muda só
+	 * a ficha (o começo da sessão e o fim previsto andam para trás); o cálculo de verdade acontece
+	 * quando ele volta, quando o dono entra ou quando a hora do fim chega.
+	 *
+	 * @param context o contexto do comando
+	 * @return 1 se adiantou, 0 se o JNPC não está longe
+	 */
+	private static int debugFarClock(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		String name = StringArgumentType.getString(context, PLAYER_ARGUMENT);
+		double minutes = DoubleArgumentType.getDouble(context, VALUE_ARGUMENT);
+		JnpcSavedData data = JnpcSavedData.get(source.getServer());
+		Optional<JnpcRecord> record = data.findByName(name);
+		if (record.isEmpty() || !record.get().isFar()) {
+			source.sendFailure(Component.literal("O JNPC de " + name + " não está longe (só dados)."));
+			return 0;
+		}
+		long shift = (long) (minutes * 1200.0); // 1200 ticks = 1 minuto
+		JnpcRecord far = record.get();
+		// ARMADILHA: num mundo novo o relógio do mundo é pequeno e a conta pode ficar negativa; o fim
+		// previsto fica em 1 (já passou) para não virar 0, que quer dizer "sem fim previsto".
+		long endsAt = far.farEndsAt() > 0L ? Math.max(1L, far.farEndsAt() - shift) : 0L;
+		data.put(far.withFar(far.farPos().orElseThrow(), far.farSince() - shift).withFarEndsAt(endsAt));
+		source.sendSuccess(() -> Component.literal("Relógio longe de " + name + " adiantado em " + minutes + " min."), true);
+		return 1;
+	}
+
+	/**
 	 * Executa /istillhere list: mostra cada JNPC registrado, onde está e há quanto tempo existe.
 	 *
 	 * @param source quem digitou o comando (jogador OP ou console)
@@ -557,6 +593,10 @@ public final class IStillHereCommand {
 							? "longe, só dados, em " + record.farPos().orElseThrow().pos().toShortString() + " em "
 									+ record.farPos().orElseThrow().dimension().identifier() + " há "
 									+ Math.max(0L, (server.overworld().getGameTime() - record.farSince()) / 1200L) + " min"
+									// Fim previsto pelo FarClock (fome ou bolsa cheia), em minutos de servidor ligado.
+									+ (record.farEndsAt() > 0L
+											? ", fim previsto em " + Math.max(0L, (record.farEndsAt() - server.overworld().getGameTime()) / 1200L) + " min"
+											: ", sem fim previsto")
 							// Ficha sem JNPC no mundo: não deveria acontecer; use /istillhere clear para limpar.
 							: "registrado, mas fora do mundo";
 			String line = "- " + record.name() + " (" + record.uuid() + "): " + where + ", há " + minutes + " min";

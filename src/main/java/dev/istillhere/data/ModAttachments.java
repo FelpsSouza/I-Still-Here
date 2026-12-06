@@ -13,7 +13,8 @@
  * (ver IStillHere).
  *
  * CONEXÕES: registrado por IStillHere; BOOK_RECEIVED é usado pelo ToDoListBook; EXPEDITION_BAG, pela
- * ExpeditionBag (bolsa de expedição, Fase 3); OWNER_NOTICES, pela OwnerNotices (avisos do JNPC ao dono).
+ * ExpeditionBag (bolsa de expedição, Fase 3); OWNER_NOTICES, pela OwnerNotices (avisos do JNPC ao dono);
+ * FAR_CLOCK_APPLIED, pelo FarClock (simulação longe, Fase 4).
  */
 package dev.istillhere.data;
 
@@ -79,6 +80,22 @@ public final class ModAttachments {
 			"owner_notices",
 			() -> AttachmentType.<List<String>>builder(() -> List.of())
 					.serialize(Codec.STRING.listOf().fieldOf("notices"), notices -> !notices.isEmpty())
+					.copyOnDeath()
+					.build());
+
+	/**
+	 * Qual sessão longe (Fase 4) já foi aplicada a este jogador: o {@code farSince} da ficha da
+	 * sessão cujo tempo passado (fome, comida comida) o FarClock já descontou. 0 = nenhuma.
+	 *
+	 * <p>POR QUE NO .dat E NÃO NA FICHA: este número é gravado no MESMO arquivo que o inventário. Se o
+	 * servidor cair, os dois voltam juntos: ou a comida já foi comida E a sessão está marcada, ou
+	 * nenhum dos dois. Assim a mesma sessão nunca é descontada duas vezes (nunca some comida a mais).
+	 * Gravado só quando diferente de 0.
+	 */
+	public static final Supplier<AttachmentType<Long>> FAR_CLOCK_APPLIED = ATTACHMENT_TYPES.register(
+			"far_clock_applied",
+			() -> AttachmentType.builder(() -> 0L)
+					.serialize(Codec.LONG.fieldOf("session"), session -> session != 0L)
 					.copyOnDeath()
 					.build());
 
