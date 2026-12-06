@@ -64,9 +64,10 @@ public class HuntWork {
 
 	/**
 	 * Altura (blocos, para cima e para baixo da base) em que procura animais. Como nos invasores: sem
-	 * limite, um animal numa caverna embaixo da base viraria um alvo inalcançável.
+	 * limite, um animal numa caverna embaixo da base viraria um alvo inalcançável. Pública para o
+	 * WorkScanner (caça longe, Fase 4) usar a mesma área.
 	 */
-	private static final int HUNT_VERTICAL_RANGE = 8;
+	public static final int HUNT_VERTICAL_RANGE = 8;
 
 	/** Por quantos ticks um animal que escapou fica de lado (1200 = 1 min). */
 	private static final long SKIP_TICKS = 1200L;

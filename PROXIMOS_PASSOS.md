@@ -131,6 +131,17 @@ Decisões tomadas pelo Claude na etapa 6a (**confirmar com o usuário**):
 - O que não cabe na bolsa longe se perde (como os drops das lutas); a ida ao baú longe é a etapa 7.
 - A anotação vale só para a linha anotada: se o livro mudou, nada rende.
 
+**Etapa 6b concluída (caça longe por valor esperado).** O `WorkScanner` também anota, para a linha "caçar" e a patrulha ativa, os animais em volta da base que as regras deixam caçar (tag `jnpc_huntable` e alvo da linha, sem proteção, fora de cercado, no raio e até 8 blocos acima/abaixo da base; de cada espécie, `patrol.min_adults` adultos ficam de fora; teto de 64 animais examinados). Campo novo `animals` no `WorkProfile`. O `FarWork` caça um animal a cada `patrol.hunt_interval` x `far.hunt_interval_multiplier` (padrão 3) minutos de trabalho, começando quando acaba o intervalo que já corria ao sair: sorteio da loot table real do animal (com a Pilhagem da arma), XP dele e desgaste da arma pelos golpes necessários (a conta das lutas esperadas, `FarCombat.huntFoe`; nunca abaixo de `gather.min_tool_durability`). Nenhum animal real morre. O `FarCombat` ganhou `rollLoot` (usado pelas lutas e pela caça). `debug farclock` agora adianta também o fim do intervalo da caça. Config nova em `far`: `hunt_interval_multiplier` (3).
+
+Testado com servidor + clientes Alice e Bob: "caçar vaca 16" com 6 vacas (3 num cercado antigo, recusadas): 1 caçada ao vivo, 1 anotada (população mínima 2), 20 min longe e a Alice entrando → 1 vaca, 4 itens e 2 de XP, espada com +2 de desgaste (2 golpes de espada de ferro numa vaca de 10 de vida), as vacas reais continuaram vivas; "patrulhar 16 ativo" com mais 6 vacas, 30 min longe e o Bob chegando → 5 vacas (uma a cada 6 min), 12 itens e 10 de XP, "no animal left in the area".
+**Não testado:** bolsa cheia na caça longe; animal de mod removido na lista.
+
+Decisões tomadas pelo Claude na etapa 6b (**confirmar com o usuário**):
+- A patrulha pacífica não caça longe (como ao vivo); a patrulha "sem comida" também não (o tempo dela não conta como trabalho).
+- Os animais presos em cercado contam na população mínima da espécie, mas não são caçados.
+- Intervalo mínimo de 30 s entre caças longe, para o caso de `patrol.hunt_interval` = 0.
+- **Limitação conhecida:** quando o JNPC volta ao mundo depois de caçar longe, o intervalo da caça ao vivo não é reiniciado (ele pode caçar logo na volta).
+
 ---
 
 ## Fase 3 em NeoForge: concluída (2026-12-06, branch `neoforge-fase3`)

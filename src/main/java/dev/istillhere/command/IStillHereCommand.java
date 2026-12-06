@@ -570,7 +570,10 @@ public final class IStillHereCommand {
 		// ARMADILHA: num mundo novo o relógio do mundo é pequeno e a conta pode ficar negativa; o fim
 		// previsto fica em 1 (já passou) para não virar 0, que quer dizer "sem fim previsto".
 		long endsAt = far.farEndsAt() > 0L ? Math.max(1L, far.farEndsAt() - shift) : 0L;
-		data.put(far.withFar(far.farPos().orElseThrow(), far.farSince() - shift).withFarEndsAt(endsAt));
+		// O fim do intervalo da caça (etapa 6b) também é um tick do relógio do mundo: anda junto, senão a
+		// caça longe "esperaria" o intervalo de novo depois do adiantamento.
+		long huntReadyAt = far.huntReadyAt() > 0L ? Math.max(1L, far.huntReadyAt() - shift) : 0L;
+		data.put(far.withFar(far.farPos().orElseThrow(), far.farSince() - shift).withFarEndsAt(endsAt).withHuntReadyAt(huntReadyAt));
 		source.sendSuccess(() -> Component.literal("Relógio longe de " + name + " adiantado em " + minutes + " min."), true);
 		return 1;
 	}

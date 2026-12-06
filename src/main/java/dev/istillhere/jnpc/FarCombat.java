@@ -552,38 +552,72 @@ public final class FarCombat {
 		int rolls = summary.unknown() ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1;
 		int lost = 0;
 		for (Map.Entry<Identifier, Integer> kill : summary.kills().entrySet()) {
-			Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(kill.getKey());
-			if (type.isEmpty()) {
-				continue;
-			}
-			LivingEntity mob = createMob(level, type.get(), player);
-			Optional<ResourceKey<LootTable>> key = type.get().getDefaultLootTable();
-			if (mob == null || key.isEmpty()) {
-				continue;
-			}
-			LootTable table = level.getServer().reloadableRegistries().getLootTable(key.get());
-			DamageSource source = level.damageSources().playerAttack(player);
-			for (int i = 0; i < kill.getValue() * rolls; i++) {
-				// Os mesmos parâmetros de LivingEntity.dropFromLootTable, com o JNPC como quem derrotou
-				// (LAST_DAMAGE_PLAYER: drops "só se morto por jogador" valem, e a Pilhagem da arma conta).
-				LootParams params = new LootParams.Builder(level)
-						.withParameter(LootContextParams.THIS_ENTITY, mob)
-						.withParameter(LootContextParams.ORIGIN, player.position())
-						.withParameter(LootContextParams.DAMAGE_SOURCE, source)
-						.withParameter(LootContextParams.ATTACKING_ENTITY, player)
-						.withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player)
-						.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player)
-						.withLuck(player.getLuck())
-						.create(LootContextParamSets.ENTITY);
-				for (ItemStack drop : table.getRandomItems(params)) {
-					ExpeditionBag.insert(player, drop);
-					lost += drop.getCount(); // insert deixa na pilha só o que não coube
-				}
-			}
+			lost += rollLoot(player, kill.getKey(), kill.getValue() * rolls)[1];
 		}
 		ExpeditionBag.addXp(player, summary.xp());
 		if (lost > 0) {
 			IStillHere.LOGGER.info("Far fights of {}: {} dropped item(s) did not fit in the bag and were lost", player.getPlainTextName(), lost);
 		}
+	}
+
+	/**
+	 * Sorteia a loot table real de um ser vivo derrotado pelo jogador, {@code rolls} vezes, e põe os
+	 * itens na bolsa de expedição. Usado pelas lutas esperadas (monstros) e pela caça longe (etapa 6b,
+	 * animais; ver FarWork). O que não couber na bolsa se perde (como itens no chão longe).
+	 *
+	 * @param player quem derrotou (o JNPC ou o dono)
+	 * @param id     o ID do tipo de entidade
+	 * @param rolls  quantas vezes sortear
+	 * @return {itens que entraram na bolsa, itens que não couberam}; {0, 0} se o tipo não existe mais
+	 */
+	public static int[] rollLoot(ServerPlayer player, Identifier id, int rolls) {
+		int[] result = {0, 0};
+		ServerLevel level = player.level();
+		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id);
+		if (type.isEmpty() || rolls <= 0) {
+			return result;
+		}
+		LivingEntity mob = createMob(level, type.get(), player);
+		Optional<ResourceKey<LootTable>> key = type.get().getDefaultLootTable();
+		if (mob == null || key.isEmpty()) {
+			return result;
+		}
+		LootTable table = level.getServer().reloadableRegistries().getLootTable(key.get());
+		DamageSource source = level.damageSources().playerAttack(player);
+		for (int i = 0; i < rolls; i++) {
+			// Os mesmos parâmetros de LivingEntity.dropFromLootTable, com o jogador como quem derrotou
+			// (LAST_DAMAGE_PLAYER: drops "só se morto por jogador" valem, e a Pilhagem da arma conta).
+			LootParams params = new LootParams.Builder(level)
+					.withParameter(LootContextParams.THIS_ENTITY, mob)
+					.withParameter(LootContextParams.ORIGIN, player.position())
+					.withParameter(LootContextParams.DAMAGE_SOURCE, source)
+					.withParameter(LootContextParams.ATTACKING_ENTITY, player)
+					.withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player)
+					.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player)
+					.withLuck(player.getLuck())
+					.create(LootContextParamSets.ENTITY);
+			for (ItemStack drop : table.getRandomItems(params)) {
+				int count = drop.getCount();
+				ExpeditionBag.insert(player, drop); // insert deixa na pilha só o que não coube
+				result[0] += count - drop.getCount();
+				result[1] += drop.getCount();
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Os números de uma caça longe (etapa 6b): a mesma conta de uma luta ({@link #foe}), com a melhor
+	 * arma de perto do inventário, contra um animal. Animais sem ataque não causam dano.
+	 *
+	 * @param player o JNPC (ou o dono)
+	 * @param animal o ID do tipo do animal
+	 * @return golpes, cansaço e XP da caça, ou {@code null} se o animal não existe mais ou não pode ser
+	 *         derrotado com essa arma
+	 */
+	public static @Nullable Foe huntFoe(ServerPlayer player, Identifier animal) {
+		int weaponSlot = CombatEquipment.bestMeleeSlot(player);
+		ItemStack weapon = weaponSlot == CombatEquipment.NOT_FOUND ? ItemStack.EMPTY : player.getInventory().getItem(weaponSlot);
+		return foe(player, player.level(), weapon, new DangerProfile.Entry(animal, 1.0F, 1.0F, 1.0F));
 	}
 }

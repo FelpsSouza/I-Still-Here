@@ -21,6 +21,15 @@
  * TODO(fase4): etapa 7, ida ao baú longe); ou não há mais ferramenta para nenhum bloco da lista (a
  * ferramenta chegou ao limite gather.min_tool_durability, como ao vivo).
  *
+ * CAÇA (etapa 6b; decisão do usuário: só valor esperado): na linha "caçar" e na patrulha ativa, a cada
+ * patrol.hunt_interval x far.hunt_interval_multiplier minutos de trabalho (o freio anti-farm: os
+ * animais reais continuam vivos), um animal sai da lista anotada pelo WorkScanner e vira:
+ *  - um sorteio da loot table real dele, como se o JNPC o tivesse derrotado (a Pilhagem da arma vale);
+ *  - o XP dele na bolsa;
+ *  - o desgaste da arma pelos golpes necessários (a mesma conta das lutas esperadas, FarCombat), nunca
+ *    abaixo do limite gather.min_tool_durability.
+ * A primeira caça respeita o intervalo que já corria ao sair do mundo (ficha: huntReadyAt).
+ *
  * O QUE FICA DE FORA: efeitos que só existem no mundo (a traça da pedra infestada, a água do gelo
  * quebrado) e os blocos de acesso do veio (o JNPC ao vivo quebra pedra para chegar a um minério
  * escondido; longe, só os blocos-alvo contam).
@@ -29,6 +38,7 @@ package dev.istillhere.jnpc;
 
 import dev.istillhere.IStillHere;
 import dev.istillhere.ai.BlockBreaker;
+import dev.istillhere.ai.CombatEquipment;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
@@ -53,6 +63,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Aplica o rendimento longe. Só métodos estáticos.
@@ -76,9 +87,16 @@ public final class FarWork {
 	}
 
 	/**
+	 * Intervalo mínimo entre duas caças longe, em ticks (600 = 30 s), para o caso de a config ter
+	 * patrol.hunt_interval = 0 (ao vivo, a própria caça leva esse tempo; longe, sem o mínimo, a conta
+	 * caçaria todos os animais no mesmo instante).
+	 */
+	private static final long MIN_HUNT_TICKS = 600L;
+
+	/**
 	 * O que o rendimento longe deu, para o log.
 	 *
-	 * @param mined  quantos blocos de cada tipo foram "minerados"
+	 * @param mined  quantos blocos (ou animais, na caça) de cada tipo foram "minerados" (caçados)
 	 * @param items  quantos itens entraram na bolsa
 	 * @param xp     quanto XP entrou na bolsa
 	 * @param reason por que parou (em inglês, para o log)
@@ -92,24 +110,51 @@ public final class FarWork {
 	}
 
 	/**
-	 * Gasta o tempo de trabalho longe na lista de blocos da ficha.
+	 * Gasta o tempo de trabalho longe na anotação da ficha: blocos (minerar/coletar) ou animais
+	 * (caçar, patrulha ativa).
 	 *
 	 * @param player    quem recebe (o JNPC que voltou ou o dono que entrou; os dois têm o mesmo inventário)
 	 * @param record    a ficha da sessão longe (com a anotação {@link JnpcRecord#work()})
 	 * @param taskTicks ticks que o JNPC passou trabalhando na linha (FarClock)
 	 * @return o resumo, ou {@code null} se não havia nada a fazer
 	 */
-	public static Summary apply(ServerPlayer player, JnpcRecord record, long taskTicks) {
+	public static @Nullable Summary apply(ServerPlayer player, JnpcRecord record, long taskTicks) {
 		WorkProfile work = record.work();
-		if (work.line() < 0 || work.blocks().isEmpty() || taskTicks <= 0L) {
+		if (work.line() < 0) {
+			return null; // nada anotado (tarefa que não rende longe)
+		}
+		if (taskTicks <= 0L) {
+			IStillHere.LOGGER.info("Far work of {}: no working time in this session", player.getPlainTextName());
 			return null;
 		}
 		// O livro pode ter mudado entre a saída e agora (o dono não mexe nele longe, mas um operador
-		// pode). Só vale se a linha anotada ainda for um minerar/coletar.
+		// pode). Só vale se a linha anotada ainda for do mesmo tipo.
 		List<JnpcTask> tasks = ToDoListBook.readTasksQuietly(player);
-		if (work.line() >= tasks.size() || !(tasks.get(work.line()) instanceof JnpcTask.Gather)) {
+		if (work.line() >= tasks.size()) {
+			IStillHere.LOGGER.info("Far work of {}: line {} is no longer in the book", player.getPlainTextName(), work.line());
 			return null;
 		}
+		JnpcTask task = tasks.get(work.line());
+		if (task instanceof JnpcTask.Gather && !work.blocks().isEmpty()) {
+			return applyBlocks(player, work, taskTicks);
+		}
+		if ((task instanceof JnpcTask.Hunt || task instanceof JnpcTask.Patrol) && !work.animals().isEmpty()) {
+			return applyHunts(player, record, work, taskTicks);
+		}
+		IStillHere.LOGGER.info("Far work of {}: line {} changed in the book or has nothing to do ({})", player.getPlainTextName(),
+				work.line(), task.describe());
+		return null;
+	}
+
+	/**
+	 * Minerar/coletar longe: gasta o tempo bloco a bloco (ver o cabeçalho).
+	 *
+	 * @param player    quem recebe
+	 * @param work      a anotação (com os blocos)
+	 * @param taskTicks ticks de trabalho
+	 * @return o resumo
+	 */
+	private static Summary applyBlocks(ServerPlayer player, WorkProfile work, long taskTicks) {
 		ServerLevel level = player.level();
 		BlockPos pos = player.blockPosition(); // só para a loot table (ORIGIN) e o sorteio do XP
 		RandomSource random = player.getRandom();
@@ -192,6 +237,96 @@ public final class FarWork {
 		IStillHere.LOGGER.info("Far work of {}: {} block(s) {} -> {} item(s) and {} XP in the bag; stopped: {}",
 				player.getPlainTextName(), summary.total(), mined, items, xp, reason);
 		return summary;
+	}
+
+	/**
+	 * Caça longe: um animal da lista a cada intervalo de trabalho (ver o cabeçalho).
+	 *
+	 * @param player    quem recebe
+	 * @param record    a ficha (huntReadyAt e farSince: o intervalo que já corria)
+	 * @param work      a anotação (com os animais)
+	 * @param taskTicks ticks de trabalho
+	 * @return o resumo
+	 */
+	private static Summary applyHunts(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
+		RandomSource random = player.getRandom();
+		long interval = Math.max(MIN_HUNT_TICKS, (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * 1200.0
+				* IStillHereConfig.FAR_HUNT_INTERVAL_MULTIPLIER.get()));
+		// A primeira caça: quando acabar o intervalo que já corria ao sair (huntReadyAt é um tick do
+		// relógio do mundo; farSince também). 0 = já podia caçar ao sair.
+		long next = record.huntReadyAt() > record.farSince() ? record.huntReadyAt() - record.farSince() : 0L;
+
+		List<Identifier> ids = new ArrayList<>();
+		List<Integer> left = new ArrayList<>();
+		for (WorkProfile.AnimalCount entry : work.animals()) {
+			ids.add(entry.animal());
+			left.add(entry.count());
+		}
+		Map<Identifier, Integer> hunted = new LinkedHashMap<>();
+		int items = 0;
+		int xp = 0;
+		String reason = "time over";
+		while (true) {
+			int remaining = left.stream().mapToInt(Integer::intValue).sum();
+			if (remaining <= 0) {
+				reason = "no animal left in the area";
+				break;
+			}
+			if (next > taskTicks) {
+				reason = "time over";
+				break;
+			}
+			// Sorteia a espécie pelo tamanho do grupo (a mais numerosa aparece mais).
+			int pick = random.nextInt(remaining);
+			int index = 0;
+			while (pick >= left.get(index)) {
+				pick -= left.get(index);
+				index++;
+			}
+			Identifier id = ids.get(index);
+			FarCombat.Foe foe = FarCombat.huntFoe(player, id);
+			if (foe == null) {
+				left.set(index, 0); // espécie de um mod removido, ou nenhuma arma consegue ferir
+				continue;
+			}
+			left.set(index, left.get(index) - 1);
+			next += interval;
+			wearWeapon(player, foe.attacks());
+			int[] loot = FarCombat.rollLoot(player, id, 1);
+			items += loot[0];
+			ExpeditionBag.addXp(player, foe.xp());
+			xp += Math.max(0, foe.xp());
+			hunted.merge(id, 1, Integer::sum);
+			if (loot[1] > 0) {
+				reason = "bag full"; // TODO(fase4): etapa 7 (levar ao Baú de Expedição longe)
+				break;
+			}
+		}
+		Summary summary = new Summary(hunted, items, xp, reason);
+		IStillHere.LOGGER.info("Far hunt of {}: {} animal(s) {} -> {} item(s) and {} XP in the bag; stopped: {}",
+				player.getPlainTextName(), summary.total(), hunted, items, xp, reason);
+		return summary;
+	}
+
+	/**
+	 * Gasta a arma de perto que a caça usaria (a mesma escolha do combate), golpe a golpe, sem passar do
+	 * limite gather.min_tool_durability (ao vivo, o JNPC para de usar a arma nesse ponto).
+	 *
+	 * @param player  o jogador
+	 * @param attacks golpes dados
+	 */
+	private static void wearWeapon(ServerPlayer player, int attacks) {
+		int slot = CombatEquipment.bestMeleeSlot(player);
+		if (slot == CombatEquipment.NOT_FOUND || attacks <= 0) {
+			return;
+		}
+		ItemStack weapon = player.getInventory().getItem(slot);
+		if (weapon.isDamageableItem() && BlockBreaker.hasDurabilityLeft(weapon)) {
+			int allowed = weapon.getMaxDamage() - weapon.getDamageValue() - IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
+			// hurtAndBreak aplica o Inquebrável (cada ponto pode ser ignorado).
+			weapon.hurtAndBreak(Math.min(attacks, Math.max(0, allowed)), player.level(), player, item -> {
+			});
+		}
 	}
 
 	/**

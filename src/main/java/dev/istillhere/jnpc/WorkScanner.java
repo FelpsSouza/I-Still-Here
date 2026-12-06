@@ -15,6 +15,12 @@
  *    bloco da tag (inclusive na diagonal), a um bloco à mostra. É o "veio começado" do GatherBehavior:
  *    um minério isolado e escondido nunca conta.
  *
+ * CAÇA (etapa 6b, mesma decisão do usuário): para a linha "caçar" e para a patrulha ATIVA, anota os
+ * animais em volta da base que o JNPC poderia caçar, com as regras do HuntRules e da HuntWork: tag
+ * jnpc_huntable e alvo da linha, sem proteção (nome, guia, dono, sela, filhote), fora de cercado, no
+ * raio da tarefa e até HUNT_VERTICAL_RANGE blocos acima ou abaixo da base. Da população de cada espécie
+ * na área, patrol.min_adults adultos ficam sempre de fora (a população mínima).
+ *
  * O resultado é um WorkProfile (data/WorkProfile.java) gravado na ficha; o FarWork o gasta longe.
  *
  * CUSTO: o cubo de raio 32 tem uns 270 mil blocos. Para não olhar um por um, a busca pula as fatias de
@@ -27,8 +33,12 @@ import dev.istillhere.IStillHere;
 import dev.istillhere.ai.BlockReach;
 import dev.istillhere.ai.GatherBehavior;
 import dev.istillhere.ai.HomePoint;
+import dev.istillhere.ai.HuntRules;
+import dev.istillhere.ai.HuntWork;
 import dev.istillhere.book.ToDoListBook;
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.WorkProfile;
+import dev.istillhere.task.HuntTarget;
 import dev.istillhere.task.JnpcTask;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -43,10 +53,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Busca dos blocos-alvo para o rendimento longe. Só métodos estáticos.
@@ -60,6 +72,12 @@ public final class WorkScanner {
 	 */
 	private static final int MAX_BLOCKS = 4096;
 
+	/**
+	 * Teto de animais examinados na caça (cada um passa pelo teste de cercado, que examina até 4096
+	 * posições). Uma área com mais animais que isso é rara; os que passarem ficam de fora da conta.
+	 */
+	private static final int MAX_ANIMALS = 64;
+
 	/** Só métodos estáticos: ninguém cria um WorkScanner. */
 	private WorkScanner() {
 	}
@@ -67,7 +85,8 @@ public final class WorkScanner {
 	/**
 	 * Anota o rendimento possível da tarefa atual do JNPC. Escolhe a linha do livro pela mesma regra do
 	 * FarClock e do DangerScanner (a primeira, a partir da atual, que seja patrulhar, caçar ou
-	 * minerar/coletar). Só minerar/coletar rende longe por enquanto (TODO(fase4): etapa 6b, caça).
+	 * minerar/coletar). Minerar/coletar rende blocos; caçar e a patrulha ativa rendem animais.
+	 * TODO(fase4): etapa 6c (colheita e árvores da patrulha, de verdade na volta).
 	 *
 	 * @param jnpc      o JNPC (ainda no mundo)
 	 * @param taskIndex a linha atual do livro (ficha)
@@ -78,10 +97,15 @@ public final class WorkScanner {
 		for (int i = Math.max(0, taskIndex); i < tasks.size(); i++) {
 			JnpcTask task = tasks.get(i);
 			if (task instanceof JnpcTask.Gather gather) {
-				return new WorkProfile(i, scanBlocks(jnpc, gather));
+				return new WorkProfile(i, scanBlocks(jnpc, gather), List.of());
 			}
-			if (task instanceof JnpcTask.Patrol || task instanceof JnpcTask.Hunt) {
-				return WorkProfile.NONE;
+			if (task instanceof JnpcTask.Hunt hunt) {
+				return new WorkProfile(i, List.of(), scanAnimals(jnpc, hunt.filter(), hunt.radius()));
+			}
+			if (task instanceof JnpcTask.Patrol patrol) {
+				// Só a patrulha ATIVA caça (a pacífica só se defende).
+				boolean active = patrol.effectiveMode() == IStillHereConfig.PatrolMode.ACTIVE;
+				return new WorkProfile(i, List.of(), active ? scanAnimals(jnpc, HuntTarget.ANY, patrol.radius()) : List.of());
 			}
 		}
 		return WorkProfile.NONE;
@@ -176,6 +200,57 @@ public final class WorkScanner {
 		counts.forEach((id, count) -> result.add(new WorkProfile.BlockCount(id, count)));
 		result.sort((a, b) -> Integer.compare(b.count(), a.count()));
 		IStillHere.LOGGER.debug("Work scan of {}: {} target(s) passed the rules, {} counted", jnpc.getPlainTextName(), targets.size(), total);
+		return result;
+	}
+
+	/**
+	 * Procura os animais que poderiam ser caçados em volta da base (ver o cabeçalho).
+	 *
+	 * <p>O teste de cercado (HuntRules.isPenned) é caro, mas roda uma vez só, na saída do JNPC, e no
+	 * máximo para MAX_ANIMALS animais.
+	 *
+	 * @param jnpc   o JNPC
+	 * @param target quais animais (o alvo da linha "caçar", ou qualquer um na patrulha)
+	 * @param radius o raio da tarefa
+	 * @return um item por espécie, da mais numerosa para a menos
+	 */
+	private static List<WorkProfile.AnimalCount> scanAnimals(JnpcPlayer jnpc, HuntTarget target, int radius) {
+		HomePoint home = HomePoint.of(jnpc);
+		ServerLevel level = home.level();
+		AABB area = new AABB(home.blockPos()).inflate(radius, HuntWork.HUNT_VERTICAL_RANGE, radius);
+		// getEntitiesOfClass só vê entidades de chunks carregados: um animal num chunk descarregado
+		// não conta (como ao vivo, onde o JNPC também não o veria).
+		List<Animal> animals = level.getEntitiesOfClass(Animal.class, area, animal ->
+				animal.isAlive()
+						&& animal.is(HuntRules.HUNTABLE)
+						&& target.matches(animal)
+						&& home.horizontalDistanceTo(animal) <= radius
+						&& HuntRules.protectionReason(animal) == null);
+		Map<Identifier, Integer> free = new HashMap<>();
+		Map<Identifier, Integer> adults = new HashMap<>();
+		int penRadius = IStillHereConfig.PATROL_PEN_RADIUS.get();
+		int checked = 0;
+		for (Animal animal : animals) {
+			if (checked++ >= MAX_ANIMALS) {
+				break;
+			}
+			Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(animal.getType());
+			adults.merge(id, 1, Integer::sum); // protectionReason já tirou os filhotes
+			if (!HuntRules.isPenned(level, animal.blockPosition(), penRadius)) {
+				free.merge(id, 1, Integer::sum);
+			}
+		}
+		// População mínima: de cada espécie, min_adults adultos nunca são caçados. Os presos em cercado
+		// contam na população (eles também mantêm a espécie viva), mas não podem ser caçados.
+		int minAdults = IStillHereConfig.PATROL_MIN_ADULTS.get();
+		List<WorkProfile.AnimalCount> result = new ArrayList<>();
+		free.forEach((id, count) -> {
+			int huntable = Math.min(count, adults.get(id) - minAdults);
+			if (huntable > 0) {
+				result.add(new WorkProfile.AnimalCount(id, huntable));
+			}
+		});
+		result.sort((a, b) -> Integer.compare(b.count(), a.count()));
 		return result;
 	}
 

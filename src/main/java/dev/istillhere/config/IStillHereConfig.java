@@ -226,6 +226,13 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue FAR_WALK_SECONDS_PER_BLOCK;
 
 	/**
+	 * far.hunt_interval_multiplier: freio anti-farm da caça longe (Fase 4, etapa 6b; decisão do usuário,
+	 * 2026-12-06). Longe a caça é por valor esperado (os animais reais continuam vivos), então o
+	 * intervalo entre dois animais é patrol.hunt_interval vezes este número. Ver FarWork.
+	 */
+	public static final ModConfigSpec.DoubleValue FAR_HUNT_INTERVAL_MULTIPLIER;
+
+	/**
 	 * risk.encounters_per_hour: monstros enfrentados por hora (de servidor ligado) longe, numa área em
 	 * que a soma das chances do perigo (DangerScanner) fosse 100%. A área real usa a fração dela: na
 	 * planície à noite (~27%) o padrão 40 dá cerca de 11 lutas por hora. Ver FarCombat.
@@ -428,6 +435,9 @@ public final class IStillHereConfig {
 		FAR_WALK_SECONDS_PER_BLOCK = register(builder
 				.comment("Minerar/coletar longe: segundos de caminhada por bloco (ir até ele e mirar), somados ao tempo de quebra antes do multiplicador.")
 				.defineInRange("walk_seconds_per_block", 3.0, 0.0, 60.0));
+		FAR_HUNT_INTERVAL_MULTIPLIER = register(builder
+				.comment("Caça longe é por valor esperado (os animais reais continuam vivos). Freio anti-farm: o intervalo entre dois animais longe é patrol.hunt_interval vezes este número.")
+				.defineInRange("hunt_interval_multiplier", 3.0, 1.0, 100.0));
 		builder.pop();
 
 		builder.comment("Risco (Fase 4): lutas esperadas enquanto o JNPC está longe, morte e punição.").push("risk");
