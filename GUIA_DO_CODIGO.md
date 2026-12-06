@@ -63,7 +63,10 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `data/JnpcSavedData.java` | A lista de fichas, salva em `world/data/i_still_here/jnpcs.dat`. |
 | `data/ModAttachments.java` | Attachment "livro já entregue", gravado no `.dat` do jogador (sobrevive à morte). |
 | `book/ToDoListBook.java` | O livro To Do List: entrega no primeiro login, dono gravado no item, leitura das tarefas e avisos ao fechar o livro. |
-| `task/JnpcTask.java` | As tarefas que o livro pode ter (`Patrol`, `Follow`), como dados. |
+| `task/JnpcTask.java` | As tarefas que o livro pode ter (`Patrol`, `Follow`, `Gather`, `Hunt`), como dados. |
+| `task/HuntTarget.java` | O alvo da tarefa "caçar": nenhum (qualquer animal caçável), uma espécie ou uma tag de entidades. |
+| `task/HuntTargetAliases.java` | Lê os apelidos de animais (`data/<namespace>/jnpc_hunt_targets/*.json`, ex.: "vaca" → `minecraft:cow`); o host acrescenta apelidos por datapack. |
+| `ai/HuntBehavior.java` | A tarefa "caçar [alvo] [raio]" (etapa 7c): caça com as regras e o intervalo da patrulha, em qualquer modo; bolsa cheia → guarda e continua; nada mais para caçar → guarda e segue para a próxima linha. |
 | `task/TaskParser.java` | Lê o texto do livro, linha por linha, e devolve as tarefas e os problemas (sem acento e sem diferença de maiúsculas; português ou inglês). |
 | `ai/JnpcBrain.java` | **O cérebro.** Escolhe a tarefa pela ordem do livro e, a cada tick, roda na ordem: fuga de pillagers → poções → combate → tarefa → guarda de vila. |
 | `ai/JnpcBehavior.java` | O "contrato" de um comportamento (patrulhar, seguir, voltar para casa). |
@@ -93,7 +96,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `ai/HarvestWork.java` | **Colheita e replantio** (Fase 3, etapa 6) dentro da patrulha: acha plantas maduras num cubo em volta da base, anda até elas, quebra e replanta com a semente da bolsa. Também impede o JNPC de pisotear a terra arada. |
 | `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão) para ganhar mudas e replanta com a muda que caiu **desta** árvore no lugar do tronco (4 mudas numa árvore 2x2). Depois volta à patrulha. |
 | `ai/HuntRules.java` | Regras da caça (etapa 7): quem pode ser caçado. Só animais da tag `jnpc_huntable`; nunca com nome, na guia, domesticado, selado ou filhote; nunca em cercado (teste de saída: anda pelos blocos como o animal andaria e vê se chega a `patrol.pen_radius` blocos); nunca deixando a espécie com `patrol.min_adults` adultos ou menos no raio. |
-| `ai/HuntWork.java` | A caça dentro da patrulha ativa (etapa 7b): a cada segundo procura o animal mais perto que o `HuntRules` libera (só com espaço na bolsa e passado o intervalo `patrol.hunt_interval`), entrega ao combate (`JnpcCombat.startHunt`) e, quando a luta acaba, vê se o animal morreu (conta e começa o intervalo) ou escapou (fica de lado por 1 min). |
+| `ai/HuntWork.java` | A caça dentro da patrulha ativa (etapa 7b) e da tarefa "caçar" (etapa 7c, com o filtro do alvo): a cada segundo procura o animal mais perto que o `HuntRules` libera (só com espaço na bolsa e passado o intervalo `patrol.hunt_interval`), entrega ao combate (`JnpcCombat.startHunt`) e, quando a luta acaba, vê se o animal morreu (conta e começa o intervalo) ou escapou (fica de lado por 1 min). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_huntable.json` | Animais caçáveis (vaca, porco, galinha, ovelha, coelho, coguvaca). O host muda por datapack. |
 | `ai/PlantPicking.java` | Colhe frutas doces e brilhantes com o botão direito e a mão vazia; as frutas que o jogo joga no chão vão direto para a bolsa (captura pelo `EntityJoinLevelEvent` só durante o clique). |
 | `ai/Planting.java` | Planta um item da bolsa (semente, muda) com o clique normal do jogador; usado pela colheita e pelo replantio de árvores. |
@@ -258,6 +261,9 @@ PatrolBehavior.tick (patrulha pacífica, ativa e a patrulha "sem comida")
        drops e XP de QUALQUER mob morto pelo JNPC → bolsa (ExpeditionBag.onLivingDrops / onLivingExperienceDrop)
   └─ nada: patrulha normal
 Com fome ("sem comida"): plantas de comida e frutas → caça → resto da colheita → patrulha normal
+  (com uma linha "caçar" no livro: essa caça vem antes de tudo, em qualquer modo)
+Tarefa "caçar [alvo] [raio]" (HuntBehavior): HuntWork com o filtro do alvo → combate → bolsa
+  bolsa cheia → depositThen(esta tarefa) | 3 buscas seguidas sem animal do alvo → depositThen(próxima linha)
 ```
 
 ### Bolsa cheia na patrulha (Fase 3, etapa 6c)
@@ -327,6 +333,7 @@ Reinício durante a viagem → a ficha guarda a hora; o JNPC chega no horário (
 | Blocos recusados como Baú de Expedição | datapack: `data/i_still_here/tags/block/jnpc_chest_refused.json` |
 | Distância máxima até o Baú de Expedição | config `gather.chest_max_distance` (padrão 64) |
 | Animais caçáveis | datapack: tag de entidade `jnpc_huntable` |
+| Apelidos de animais da tarefa "caçar" | datapack: `data/<namespace>/jnpc_hunt_targets/*.json` |
 | Raio do teste de cercado e da contagem de adultos (padrão 16) | config `patrol.pen_radius` |
 | Adultos que sempre ficam de cada espécie (padrão 2) | config `patrol.min_adults` |
 | Intervalo entre uma caça e a próxima (padrão 2 min) | config `patrol.hunt_interval` |

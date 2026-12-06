@@ -24,6 +24,7 @@ import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcXpOrbs;
 import dev.istillhere.network.ModNetwork;
+import dev.istillhere.task.HuntTargetAliases;
 import dev.istillhere.task.TargetAliases;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -120,6 +121,8 @@ public final class IStillHere {
 		// Arquivo de apelidos de minerar/coletar ("carvão" = #c:ores/coal), lido com os dados do
 		// mundo e de novo a cada /reload.
 		NeoForge.EVENT_BUS.addListener(TargetAliases::onAddReloadListeners);
+		// Apelidos de animais da tarefa "caçar" (etapa 7c).
+		NeoForge.EVENT_BUS.addListener(HuntTargetAliases::onAddReloadListeners);
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);

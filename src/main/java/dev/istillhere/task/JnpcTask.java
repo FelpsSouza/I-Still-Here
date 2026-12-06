@@ -21,9 +21,9 @@ import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Uma tarefa do JNPC: patrulhar, seguir, minerar ou coletar.
+ * Uma tarefa do JNPC: patrulhar, seguir, minerar, coletar ou caçar.
  */
-public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcTask.Gather {
+public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcTask.Gather, JnpcTask.Hunt {
 
 	/**
 	 * Texto curto da tarefa para o chat (ex.: "patrulhar 16 ativo").
@@ -119,6 +119,23 @@ public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcT
 		public boolean isMining() {
 			String word = this.verb.toLowerCase(Locale.ROOT);
 			return word.equals("minerar") || word.equals("mine");
+		}
+	}
+
+	/**
+	 * "caçar [alvo] [raio]" (Fase 3, etapa 7c): caçar animais em volta da base e guardar a carne, o
+	 * couro e o XP na bolsa de expedição. Sem alvo, qualquer animal caçável.
+	 *
+	 * @param verb   a palavra usada no livro ("caçar" ou "hunt"), só para mostrar de volta
+	 * @param target o alvo como foi escrito no livro, ou "" se a linha não tinha alvo
+	 * @param filter quais animais procurar (já conferido pelo TaskParser)
+	 * @param radius raio em blocos em volta da base (já limitado ao máximo da config)
+	 */
+	record Hunt(String verb, String target, HuntTarget filter, int radius) implements JnpcTask {
+
+		@Override
+		public String describe() {
+			return this.verb + (this.target.isEmpty() ? "" : " " + this.target) + " " + this.radius;
 		}
 	}
 }

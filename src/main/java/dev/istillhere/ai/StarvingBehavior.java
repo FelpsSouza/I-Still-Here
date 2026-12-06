@@ -22,6 +22,7 @@ package dev.istillhere.ai;
 
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.task.JnpcTask;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Patrulha, parada e saída por fome.
@@ -39,9 +40,11 @@ public class StarvingBehavior implements JnpcBehavior {
 
 	/**
 	 * @param patrolTask raio e modo da patrulha em volta da base
+	 * @param bookHunt   a primeira linha "caçar" do livro, ou {@code null}: com ela, a patrulha caça
+	 *                   antes de procurar plantas de comida (etapa 7c, decisão do usuário)
 	 */
-	public StarvingBehavior(JnpcTask.Patrol patrolTask) {
-		this.patrol = new PatrolBehavior(patrolTask);
+	public StarvingBehavior(JnpcTask.Patrol patrolTask, @Nullable JnpcTask.Hunt bookHunt) {
+		this.patrol = new PatrolBehavior(patrolTask, bookHunt);
 	}
 
 	/**

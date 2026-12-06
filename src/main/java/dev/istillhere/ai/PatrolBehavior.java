@@ -22,7 +22,8 @@
  * árvores, por patrol.full_bag_patrol_time minutos, e depois sai do servidor (ver checkFullBag).
  * CAÇA (etapa 7b): só na patrulha ativa e com espaço na bolsa, o HuntWork escolhe um animal e o
  * combate caça. Sem fome: colher → árvores → caçar → andar. Com fome (decisão do usuário): plantas de
- * comida (e frutas) → caçar → o resto da colheita → andar.
+ * comida (e frutas) → caçar → o resto da colheita → andar. Com fome E uma linha "caçar" no livro
+ * (etapa 7c, decisão do usuário): essa caça vem primeiro de tudo, em qualquer modo.
  *
  * CONEXÕES: criado pelo JnpcBrain a partir de uma tarefa JnpcTask.Patrol (e pelo StarvingBehavior);
  * usa o JnpcNavigator, o HarvestWork e o HuntWork; cria GatherBehavior (modo árvore).
@@ -32,10 +33,12 @@ package dev.istillhere.ai;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.task.HuntTarget;
 import dev.istillhere.task.JnpcTask;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Comportamento de patrulha em volta da base.
@@ -83,7 +86,16 @@ public class PatrolBehavior implements JnpcBehavior {
 	private final HarvestWork harvest = new HarvestWork();
 
 	/** A caça dentro do raio (só na patrulha ativa). */
-	private final HuntWork hunt = new HuntWork();
+	private final HuntWork hunt = new HuntWork(HuntTarget.ANY);
+
+	/**
+	 * Só na patrulha do "sem comida": a caça da linha "caçar" do livro, que vem ANTES das plantas de
+	 * comida (decisão do usuário), em qualquer modo. {@code null} sem essa linha.
+	 */
+	private final @Nullable HuntWork bookHunt;
+
+	/** Raio da linha "caçar" do livro (só com bookHunt). */
+	private final int bookHuntRadius;
 
 	/**
 	 * Cria a patrulha.
@@ -91,7 +103,19 @@ public class PatrolBehavior implements JnpcBehavior {
 	 * @param task a linha do livro (raio já limitado ao máximo da config)
 	 */
 	public PatrolBehavior(JnpcTask.Patrol task) {
+		this(task, null);
+	}
+
+	/**
+	 * Cria a patrulha do "sem comida" (StarvingBehavior), com a linha "caçar" do livro, se houver.
+	 *
+	 * @param task     raio e modo
+	 * @param bookHunt a primeira linha "caçar" do livro, ou {@code null}
+	 */
+	public PatrolBehavior(JnpcTask.Patrol task, @Nullable JnpcTask.Hunt bookHunt) {
 		this.task = task;
+		this.bookHunt = bookHunt != null ? new HuntWork(bookHunt.filter()) : null;
+		this.bookHuntRadius = bookHunt != null ? bookHunt.radius() : 0;
 	}
 
 	/**
@@ -143,8 +167,13 @@ public class PatrolBehavior implements JnpcBehavior {
 		if (fullBag == FullBag.HANDED_OFF) {
 			return;
 		}
-		// Com fome, a ordem do usuário: plantas de comida e frutas, depois a caça, depois o resto.
+		// Com fome, a ordem do usuário: plantas de comida e frutas, depois a caça, depois o resto. Se o
+		// livro tem uma linha "caçar", essa caça vem antes de tudo (e vale em qualquer modo).
 		boolean starving = brain.hunger().isStarving();
+		if (fullBag == FullBag.OK && starving && this.bookHunt != null && this.bookHunt.tick(brain, this.bookHuntRadius)) {
+			this.pauseTicks = 0;
+			return;
+		}
 		if (fullBag == FullBag.OK && starving && (this.harvest.tick(brain, radius, true) || this.tickHunt(brain, radius))) {
 			this.pauseTicks = 0;
 			return;

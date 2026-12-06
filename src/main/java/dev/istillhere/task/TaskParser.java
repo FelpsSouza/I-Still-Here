@@ -8,17 +8,20 @@
  *  - linha com erro: avisada e ignorada; as outras valem;
  *  - raio da patrulha opcional (padrão da config); acima do máximo é reduzido, com aviso;
  *  - modo da patrulha opcional (pacifico ou ativo; peaceful ou active); sem ele, vale o padrão da config;
- *  - minerar/coletar: alvo por apelido (TargetAliases) ou por tag com "#"; raio opcional no fim.
+ *  - minerar/coletar: alvo por apelido (TargetAliases) ou por tag com "#"; raio opcional no fim;
+ *  - caçar: alvo opcional por apelido (HuntTargetAliases), tipo de entidade ou tag com "#"; raio
+ *    opcional no fim (mesmo padrão e máximo do minerar/coletar).
  *
  * Exemplos válidos: "patrulhar", "patrulhar 16", "patrulhar ativo", "patrulhar 16 pacifico",
  * "patrol 20 active", "seguir Bob", "follow Bob", "minerar carvão 16", "coletar madeira",
- * "coletar carvalho escuro 20", "mine #c:ores/iron 16".
+ * "coletar carvalho escuro 20", "mine #c:ores/iron 16", "caçar", "caçar vaca 16", "hunt 20".
  *
  * CONEXÕES: usado pelo ToDoListBook (ao fechar o livro, para avisar erros; e ao criar o JNPC,
  * para ler as tarefas). Lê limites do IStillHereConfig e os apelidos do TargetAliases.
  */
 package dev.istillhere.task;
 
+import dev.istillhere.ai.HuntRules;
 import dev.istillhere.config.IStillHereConfig;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -27,7 +30,10 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,6 +53,9 @@ public final class TaskParser {
 	 * JnpcTask.Gather). Para aceitar um sinônimo, acrescente aqui (sem acento, em minúsculas).
 	 */
 	private static final Set<String> GATHER_WORDS = Set.of("minerar", "mine", "coletar", "collect");
+
+	/** Palavras que começam uma linha de caçar (já sem acento: "caçar" vira "cacar"). */
+	private static final Set<String> HUNT_WORDS = Set.of("cacar", "hunt");
 
 	/** Palavras do modo pacífico da patrulha. */
 	private static final Set<String> PEACEFUL_WORDS = Set.of("pacifico", "peaceful");
@@ -107,10 +116,12 @@ public final class TaskParser {
 					parseFollow(words, where, ownerName, tasks, problems);
 				} else if (GATHER_WORDS.contains(keyword)) {
 					parseGather(words, where, tasks, problems);
+				} else if (HUNT_WORDS.contains(keyword)) {
+					parseHunt(words, where, tasks, problems);
 				} else {
 					problems.add(where + ": tarefa desconhecida \"" + words[0]
 							+ "\". Use \"patrulhar [raio] [pacifico|ativo]\", \"seguir <jogador>\", "
-							+ "\"minerar <alvo> [raio]\" ou \"coletar <alvo> [raio]\".");
+							+ "\"minerar <alvo> [raio]\", \"coletar <alvo> [raio]\" ou \"caçar [alvo] [raio]\".");
 				}
 			}
 		}
@@ -247,6 +258,84 @@ public final class TaskParser {
 			finalRadius = maxRadius;
 		}
 		tasks.add(new JnpcTask.Gather(verb, target, tag, finalRadius));
+	}
+
+	/**
+	 * Lê uma linha de caçar ("caçar", "caçar 16", "caçar vaca", "caçar porcos 20", "hunt #c:animals").
+	 *
+	 * <p>Se a última palavra for um número, ela é o raio; o resto (depois da palavra-chave), se houver,
+	 * é o alvo: um apelido do arquivo jnpc_hunt_targets, ou direto um tipo de entidade
+	 * ("minecraft:cow") ou uma tag com "#".
+	 *
+	 * <p>ARMADILHA: uma espécie fora da tag i_still_here:jnpc_huntable nunca seria caçada (HuntRules),
+	 * então a linha é recusada já aqui, com aviso, em vez de o JNPC ficar procurando à toa. Para uma
+	 * tag, só conferimos que ela existe: os animais dela que não forem caçáveis são ignorados na hora.
+	 *
+	 * @param words    as palavras da linha (a primeira é a palavra-chave)
+	 * @param where    página e linha, para os avisos
+	 * @param tasks    lista onde a tarefa válida é acrescentada
+	 * @param problems lista onde os avisos são acrescentados
+	 */
+	private static void parseHunt(String[] words, String where, List<JnpcTask> tasks, List<String> problems) {
+		String verb = words[0].toLowerCase(Locale.ROOT);
+		int end = words.length; // o alvo vai de words[1] até words[end - 1] (pode ser vazio)
+		Integer radius = null;
+		if (words.length >= 2 && words[words.length - 1].matches("\\d{1,6}")) {
+			radius = Integer.parseInt(words[words.length - 1]);
+			end--;
+		}
+		String target = end > 1 ? String.join(" ", List.of(words).subList(1, end)) : "";
+		HuntTarget filter = HuntTarget.ANY;
+		if (!target.isEmpty()) {
+			// Apelido primeiro; sem apelido, o texto pode ser um tipo de entidade ou uma tag escritos direto.
+			String text = target.startsWith("#") ? target : HuntTargetAliases.find(target);
+			if (text == null) {
+				text = target;
+			}
+			filter = huntTarget(text);
+			if (filter == null) {
+				problems.add(where + ": alvo desconhecido \"" + target
+						+ "\". Use um animal (ex.: vaca, porco, galinha), uma tag com # ou nada (qualquer animal caçável).");
+				return;
+			}
+			if (filter.type() != null && !filter.type().builtInRegistryHolder().is(HuntRules.HUNTABLE)) {
+				problems.add(where + ": \"" + target + "\" não está na lista de animais caçáveis do servidor (tag i_still_here:jnpc_huntable).");
+				return;
+			}
+		}
+		int maxRadius = IStillHereConfig.GATHER_MAX_RADIUS.get();
+		int finalRadius = radius != null ? radius : IStillHereConfig.gatherDefaultRadius();
+		if (finalRadius < MIN_GATHER_RADIUS) {
+			problems.add(where + ": o raio mínimo é " + MIN_GATHER_RADIUS + " blocos.");
+			return;
+		}
+		if (finalRadius > maxRadius) {
+			problems.add(where + ": raio " + finalRadius + " é maior que o máximo do servidor; usando " + maxRadius + ".");
+			finalRadius = maxRadius;
+		}
+		tasks.add(new JnpcTask.Hunt(verb, target, filter, finalRadius));
+	}
+
+	/**
+	 * Converte o texto de um alvo de caça ("#tag" ou "namespace:tipo") num HuntTarget, conferindo
+	 * se a tag ou o tipo existem neste servidor.
+	 *
+	 * @param text o texto
+	 * @return o alvo, ou {@code null} se o nome é inválido ou não existe
+	 */
+	private static @Nullable HuntTarget huntTarget(String text) {
+		boolean isTag = text.startsWith("#");
+		Identifier id = Identifier.tryParse(isTag ? text.substring(1) : text);
+		if (id == null) {
+			return null;
+		}
+		if (isTag) {
+			TagKey<EntityType<?>> tag = TagKey.create(Registries.ENTITY_TYPE, id);
+			// get(tag): a lista de tipos da tag, se ela existe no servidor.
+			return BuiltInRegistries.ENTITY_TYPE.get(tag).isPresent() ? new HuntTarget(tag, null) : null;
+		}
+		// getOptional: o tipo com esse nome, se existe (sem cair no tipo padrão do registro).
+		return BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(type -> new HuntTarget(null, type)).orElse(null);
 	}
 
 	/**

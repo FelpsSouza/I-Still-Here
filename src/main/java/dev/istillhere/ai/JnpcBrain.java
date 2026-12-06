@@ -266,15 +266,16 @@ public class JnpcBrain {
 			// Sem comida, nenhuma tarefa do livro volta: só a patrulha, a parada e a saída.
 			// Acontece ao voltar de uma viagem para casa ou depois de um reinício.
 			this.setTaskIndex(Math.max(0, index));
-			this.behavior = new StarvingBehavior(this.starvingPatrolTask());
+			this.behavior = new StarvingBehavior(this.starvingPatrolTask(), this.firstHuntTask());
 			return;
 		}
 		for (int i = Math.max(0, index); i < this.tasks.size(); i++) {
-			// Bolsa cheia diante de um minerar/coletar: a tarefa não começaria (GatherBehavior.tryStart
-			// recusa). Acontece num reinício no meio do caminho até o baú. Com baú, primeiro esvazia a
+			// Bolsa cheia diante de um minerar/coletar/caçar: a tarefa não começaria (GatherBehavior.tryStart
+			// recusa; a caça não teria onde pôr a carne). Acontece num reinício no meio do caminho até o baú. Com baú, primeiro esvazia a
 			// bolsa nele e volta a esta linha; se não der, segue para a próxima (sem laço: a linha
 			// avança). Sem baú, avisa o dono e a tarefa é pulada logo abaixo.
-			if (this.tasks.get(i) instanceof JnpcTask.Gather && ExpeditionBag.of(this.jnpc).isFull()) {
+			if ((this.tasks.get(i) instanceof JnpcTask.Gather || this.tasks.get(i) instanceof JnpcTask.Hunt)
+					&& ExpeditionBag.of(this.jnpc).isFull()) {
 				if (ToDoListBook.findExpeditionChest(this.jnpc).isPresent()) {
 					this.setTaskIndex(i);
 					this.depositThen(null, i, i + 1);
@@ -434,7 +435,7 @@ public class JnpcBrain {
 		JnpcTask.Patrol patrolTask = this.starvingPatrolTask();
 		this.stopBreaking();
 		this.navigator().stop();
-		this.behavior = new StarvingBehavior(patrolTask);
+		this.behavior = new StarvingBehavior(patrolTask, this.firstHuntTask());
 		IStillHere.LOGGER.info("JNPC of {} is out of food: patrolling around the base before leaving", this.jnpc.getPlainTextName());
 	}
 
@@ -450,6 +451,21 @@ public class JnpcBrain {
 			return new JnpcTask.Patrol(patrol.radius(), patrol.mode());
 		}
 		return new JnpcTask.Patrol(IStillHereConfig.patrolDefaultRadius(), null);
+	}
+
+	/**
+	 * A primeira linha "caçar" do livro, se houver. Com fome, ela passa na frente das plantas de
+	 * comida (decisão do usuário na Fase 3).
+	 *
+	 * @return a tarefa, ou {@code null}
+	 */
+	private @Nullable JnpcTask.Hunt firstHuntTask() {
+		for (JnpcTask task : this.tasks) {
+			if (task instanceof JnpcTask.Hunt hunt) {
+				return hunt;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -534,6 +550,7 @@ public class JnpcBrain {
 			case JnpcTask.Patrol patrol -> new PatrolBehavior(patrol);
 			case JnpcTask.Follow follow -> FollowBehavior.tryStart(this, follow.targetName());
 			case JnpcTask.Gather gather -> GatherBehavior.tryStart(this, gather);
+			case JnpcTask.Hunt hunt -> new HuntBehavior(hunt);
 		};
 	}
 

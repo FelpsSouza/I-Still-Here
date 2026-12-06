@@ -1,8 +1,10 @@
 /*
- * HuntWork.java: a caça (Fase 3, etapa 7b). Roda DENTRO da patrulha ativa (e da patrulha ativa do
- * "sem comida"): quando a patrulha não tem planta para colher nem árvore para cortar, pergunta aqui se
- * há um animal para caçar. Se houver, entrega o animal ao combate (JnpcCombat.startHunt), que corre
- * atrás e bate, como numa luta.
+ * HuntWork.java: a caça (Fase 3, etapa 7). Roda DENTRO da patrulha ativa (e da patrulha ativa do
+ * "sem comida"; etapa 7b) e da tarefa "caçar" (HuntBehavior; etapa 7c): pergunta aqui se há um
+ * animal para caçar. Se houver, entrega o animal ao combate (JnpcCombat.startHunt), que corre atrás
+ * e bate, como numa luta.
+ *
+ * ALVO: a patrulha caça qualquer animal (HuntTarget.ANY); a tarefa "caçar vaca" só vacas.
  *
  * REGRAS:
  *  - quem pode ser caçado: HuntRules (tag jnpc_huntable, protegidos, cercado, população mínima);
@@ -19,15 +21,19 @@
  *
  * CUSTO: o teste de cercado do HuntRules é caro (até 4096 blocos). Por isso a busca roda só a cada
  * SCAN_INTERVAL_TICKS, só quando a caça está liberada, e testa no máximo MAX_CHECKS_PER_SCAN animais.
+ * Um animal recusado pelo HuntRules fica REJECT_TICKS sem ser testado de novo: assim a busca
+ * seguinte testa os próximos da fila, e "não sobrou nada para caçar" (emptyScans) só vale
+ * depois de todos terem sido testados.
  *
  * CONEXÕES: criado pela PatrolBehavior (um por patrulha); usa HuntRules, JnpcCombat e o relógio da
- * caça do JnpcBrain. TODO(fase3): a tarefa "caçar" (etapa 7c) também usa.
+ * caça do JnpcBrain. Também criado pelo HuntBehavior (tarefa "caçar").
  */
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.jnpc.JnpcPlayer;
+import dev.istillhere.task.HuntTarget;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -57,11 +63,33 @@ public class HuntWork {
 	/** Por quantos ticks um animal que escapou fica de lado (1200 = 1 min). */
 	private static final long SKIP_TICKS = 1200L;
 
+	/**
+	 * Por quantos ticks um animal recusado pelo HuntRules (cercado, população mínima) fica sem ser
+	 * testado de novo (600 = 30 s). As coisas mudam (um portão abre, um filhote cresce), então não é
+	 * para sempre.
+	 */
+	private static final long REJECT_TICKS = 600L;
+
+	/** Quais animais procurar. */
+	private final HuntTarget target;
+
 	/** O animal entregue ao combate, ou {@code null} se não está caçando. */
 	private @Nullable Animal prey;
 
-	/** Animais que escaparam: UUID → tick do jogo até quando ficam de lado. */
+	/** Animais que escaparam ou foram recusados: UUID → tick do jogo até quando ficam de lado. */
 	private final Map<UUID, Long> skipped = new HashMap<>();
+
+	/** Buscas seguidas que não acharam nenhum animal do alvo para testar (ver emptyScans). */
+	private int emptyScans;
+
+	/**
+	 * Cria a caça.
+	 *
+	 * @param target quais animais procurar (HuntTarget.ANY na patrulha)
+	 */
+	public HuntWork(HuntTarget target) {
+		this.target = target;
+	}
 
 	/** Tick do jogo da próxima busca. */
 	private long nextScanAt;
@@ -111,7 +139,7 @@ public class HuntWork {
 		if (!last.isAlive()) {
 			this.huntedCount++;
 			brain.startHuntInterval();
-			IStillHere.LOGGER.info("JNPC of {} hunted {} ({} in this patrol)", brain.jnpc().getPlainTextName(),
+			IStillHere.LOGGER.info("JNPC of {} hunted {} ({} so far)", brain.jnpc().getPlainTextName(),
 					last.getName().getString(), this.huntedCount);
 		} else {
 			this.skipped.put(last.getUUID(), now + SKIP_TICKS);
@@ -142,10 +170,12 @@ public class HuntWork {
 		List<Animal> animals = jnpc.level().getEntitiesOfClass(Animal.class, area, animal ->
 				animal.isAlive()
 						&& animal.is(HuntRules.HUNTABLE)
+						&& this.target.matches(animal)
 						&& !this.skipped.containsKey(animal.getUUID())
 						&& home.horizontalDistanceTo(animal) <= radius
 						&& HuntRules.protectionReason(animal) == null);
 		animals.sort(Comparator.comparingDouble(jnpc::distanceToSqr));
+		this.emptyScans = animals.isEmpty() ? this.emptyScans + 1 : 0;
 		int checks = 0;
 		for (Animal animal : animals) {
 			if (checks++ >= MAX_CHECKS_PER_SCAN) {
@@ -154,12 +184,34 @@ public class HuntWork {
 			if (HuntRules.problem(animal) == null) {
 				return animal;
 			}
+			this.skipped.put(animal.getUUID(), now + REJECT_TICKS); // recusado: a próxima busca testa outros
 		}
 		return null;
 	}
 
 	/**
-	 * @return quantos animais foram caçados nesta patrulha
+	 * Quantas buscas seguidas não acharam nenhum animal do alvo que ainda falte testar: dentro do
+	 * raio, todos os animais do alvo estão protegidos, recusados há pouco ou não existem. A tarefa
+	 * "caçar" usa isso para saber que acabou. Só conta buscas de verdade (durante o intervalo da caça
+	 * consciente não há busca, e o número não muda).
+	 *
+	 * @return o número de buscas vazias seguidas
+	 */
+	public int emptyScans() {
+		return this.emptyScans;
+	}
+
+	/**
+	 * Diz se uma caça está em andamento (o animal foi entregue ao combate e a luta não acabou).
+	 *
+	 * @return {@code true} caçando
+	 */
+	public boolean isHunting() {
+		return this.prey != null;
+	}
+
+	/**
+	 * @return quantos animais foram caçados nesta patrulha ou tarefa
 	 */
 	public int huntedCount() {
 		return this.huntedCount;
