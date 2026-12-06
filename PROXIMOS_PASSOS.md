@@ -1,6 +1,43 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A próxima é a **Fase 4** (design novo, branch `neoforge-fase4`). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A próxima é a **Fase 4** (design novo, branch `neoforge-fase4`; decisões e plano na seção abaixo). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
+
+---
+
+## Fase 4 em NeoForge: decidida, a começar (branch `neoforge-fase4`)
+
+Fase de design novo (não existe na versão Fabric). Perguntas respondidas pelo usuário em 2026-12-06; **levar ao `DESIGN.md` no fechamento da fase** (perguntando antes de commitar).
+
+### Decisões do usuário (2026-12-06)
+
+1. **Fronteira perto/longe:** sem jogador real na distância de simulação do servidor, o JNPC sai do mundo sem efeito visível (como na viagem para casa) e vira dados na ficha; quando um jogador chega perto, reaparece onde estaria, com o resultado calculado. Com isso ele deixa de manter chunks carregados.
+2. **O que roda longe:** patrulha, colheita, caça, invasores e minerar/coletar, calculados pelo tempo que passou. O "seguir" nunca roda longe (o alvo é um jogador, sempre perto).
+3. **Minerar/coletar longe (opção B):** ao reaparecer, o mod quebra **de verdade**, pelo caminho normal do jogador falso (claims valem), os blocos-alvo da área que ele teria alcançado, até a quantidade calculada. Nada sai do nada.
+4. **Colheita longe:** igual: ao reaparecer, colhe e replanta de verdade o que estiver maduro, com teto. O crescimento das plantas fica com o próprio jogo.
+5. **Mobs prováveis:** listas de spawn do bioma do próprio jogo (e as listas das estruturas quando o JNPC está dentro de uma), ajustadas por luz, hora e profundidade; funciona com mobs de outros mods. Uma tag de datapack (ex.: `i_still_here:jnpc_risk_ignored`, padrão: wither, ender dragon, warden, guardião ancião) tira da conta os mobs que o host achar exagerados.
+6. **Falha da expedição = só a morte do JNPC** (sem "sorteio ruim" sem morte).
+7. **Itens na morte (resolve a contradição do `DESIGN.md`):** perde só a parte da bolsa da punição (60% a 80%; 30% a 80% com keepInventory; 100% com mod de lápide, e a parte perdida vai para a lápide). O inventário original fica com o dono, só com o desgaste do item 8.
+8. **Efeito no dono:** perde 50% do XP e os itens equipados perdem 25% da durabilidade máxima, sem quebrar (configurável). No login ele é eliminado sem soltar nada de novo, com a tela "Morto durante a expedição por ...".
+9. **Morte ao vivo:** o golpe letal deixa de ser anulado (fim da viagem para casa por golpe letal): vira morte de verdade, com as mesmas regras dos itens 7 e 8.
+10. **Baú de Expedição longe ou em outra dimensão:** no modo longe, o depósito leva o tempo da caminhada e acontece no chunk do baú carregado só naquele instante; permissão checada pelo clique normal do jogador falso; sem portal conhecido, a bolsa fica para o login (baú de sobra).
+11. **Viagem para casa:** gasta fome (custo de andar); risco só se a viagem passar de alguns minutos.
+12. **Arma de longe:** ao vivo, arco ou besta com munição com o alvo a mais de 5 blocos, espada perto; a conta do modo longe (DPS) usa a melhor das duas.
+
+Propostas do Claude (confirmar com o usuário no início da fase): área nova de config `risk` (ajustável por `/istillhere risk ...`) para os percentuais e tempos novos; teto de blocos aplicados por chunk carregado, com o resto entrando aos poucos nos ticks seguintes.
+
+### Plano proposto (um commit por etapa; esperar a confirmação do usuário antes da etapa 1)
+
+Antes de cada etapa, conferir nos fontes da 26.1.2 as classes usadas (listas de spawn do bioma e das estruturas, luz, carregar chunk por um instante, morte do jogador falso).
+
+1. **Fronteira perto/longe:** virar dados, reaparecer onde estaria, fim dos chunks carregados pelo JNPC.
+2. **Relógio da simulação:** tempo passado, fome gasta e comida comida na ordem certa, fim por fome ou por bolsa cheia (o mesmo fim de hoje, calculado).
+3. **Perigo da área:** mobs prováveis (bioma, estrutura, luz, hora, profundidade, menos a tag de exclusão); comando `debug risk <jogador>`.
+4. **Combate esperado:** armadura (dureza, encantamentos) contra o DPS da melhor arma; dano recebido, encontros por hora, durabilidade gasta, drops na bolsa, sorteio em volta da média.
+5. **Morte e punição:** itens 6 a 9 acima, com lápide e keepInventory; sem cobrança dupla.
+6. **Resultados longe aplicados no mundo:** minerar/coletar e colheita de verdade ao reaparecer; caça e invasores por valor esperado com as regras dos animais protegidos.
+7. **Baú longe e viagem:** itens 10 e 11.
+8. **Arma de longe ao vivo:** item 12.
+9. **Fechamento:** `DESIGN.md` (perguntar antes de commitar), `CLAUDE.md`, `GUIA_DO_CODIGO.md`, este arquivo, revisão dos comentários, testes com servidor e clientes.
 
 ---
 
