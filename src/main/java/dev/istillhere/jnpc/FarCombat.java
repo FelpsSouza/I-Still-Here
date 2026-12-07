@@ -50,6 +50,8 @@ import dev.istillhere.IStillHere;
 import dev.istillhere.ai.BlockBreaker;
 import dev.istillhere.ai.CombatEquipment;
 import dev.istillhere.bag.ExpeditionBag;
+import dev.istillhere.task.JnpcTask;
+import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.DangerProfile;
 import dev.istillhere.data.JnpcRecord;
@@ -275,9 +277,10 @@ public final class FarCombat {
 		 * @param seed         semente do sorteio
 		 * @param clockAtStart relógio do dia no começo
 		 * @param advanceTime  se o relógio anda
+		 * @param rateFactor   multiplicador das lutas (patrulha pacífica: risk.pacific_encounter_multiplier; senão 1)
 		 */
 		Plan(List<Foe> foes, List<@Nullable Foe> rangedFoes, int rangedSlot, long arrows, boolean unknown, int weaponSlot, long seed,
-				long clockAtStart, boolean advanceTime) {
+				long clockAtStart, boolean advanceTime, double rateFactor) {
 			this.foes = foes;
 			this.rangedFoes = rangedFoes;
 			this.rangedSlot = rangedSlot;
@@ -287,7 +290,7 @@ public final class FarCombat {
 			this.random = RandomSource.create(seed);
 			this.clockAtStart = clockAtStart;
 			this.advanceTime = advanceTime;
-			double perTick = IStillHereConfig.RISK_ENCOUNTERS_PER_HOUR.get() / TICKS_PER_HOUR;
+			double perTick = IStillHereConfig.RISK_ENCOUNTERS_PER_HOUR.get() * rateFactor / TICKS_PER_HOUR;
 			double day = 0.0;
 			double night = 0.0;
 			for (Foe foe : foes) {
@@ -460,8 +463,27 @@ public final class FarCombat {
 			return null;
 		}
 		boolean advanceTime = level.getGameRules().get(GameRules.ADVANCE_TIME);
+		double rateFactor = isPacificPatrol(player, record) ? IStillHereConfig.RISK_PACIFIC_ENCOUNTER_MULTIPLIER.get() : 1.0;
+		if (rateFactor <= 0.0) {
+			return null; // o host desligou as lutas da patrulha pacífica longe
+		}
 		return new Plan(List.copyOf(foes), java.util.Collections.unmodifiableList(rangedFoes), rangedSlot, arrows, unknown, weaponSlot, seed,
-				clockAtStart, advanceTime);
+				clockAtStart, advanceTime, rateFactor);
+	}
+
+	/**
+	 * Diz se a tarefa atual (a linha do livro na ficha) é uma patrulha PACÍFICA. Lê o livro do mesmo
+	 * jeito que o FarClock (sem escrever no log); o modo vazio vale o padrão da config (effectiveMode).
+	 *
+	 * @param player o JNPC ou o jogador (mesmo livro)
+	 * @param record a ficha (linha atual)
+	 * @return {@code true} se é patrulha pacífica
+	 */
+	private static boolean isPacificPatrol(ServerPlayer player, JnpcRecord record) {
+		List<JnpcTask> tasks = ToDoListBook.readTasksQuietly(player);
+		int index = record.taskIndex();
+		return index >= 0 && index < tasks.size() && tasks.get(index) instanceof JnpcTask.Patrol patrol
+				&& patrol.effectiveMode() == IStillHereConfig.PatrolMode.PEACEFUL;
 	}
 
 	/**

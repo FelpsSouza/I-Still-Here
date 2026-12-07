@@ -59,6 +59,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 
 ### Cena 8. Fome (Fase 3)
 - ✅ Come da comida que menos enche para a que mais enche, sem desperdício. Ferido, come antes para regenerar.
+- ✅ Só come em segurança: fugindo, lutando ou atacado há pouco, espera o perigo passar, a menos que a vida esteja abaixo de 6 corações (`hunger.danger_eat_health`); aí come para a regeneração voltar e ele sobreviver.
 - ✅ Sem comida: patrulha 10 min, fica 2 min parado, fala uma frase dramática no chat e sai de vez.
 
 ### Cena 9. Bolsa e Baú de Expedição (Fase 3)
@@ -71,6 +72,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ Sem jogador real por perto, o JNPC sai do mundo e vira só dados. Quando alguém chega perto, ele volta onde estaria.
 - ✅ Longe, o tempo é calculado: fome, comida, lutas esperadas pelo perigo da área (bioma, estruturas, luz, dia e noite) e rendimento.
 - ✅ Minerar e caçar longe por valor esperado: sorteio da loot table real, nada é quebrado nem morto no mundo.
+- ✅ Patrulha pacífica longe: menos lutas esperadas, mas não nenhuma (encontro raro; `risk.pacific_encounter_multiplier`, padrão 0,25).
 - ✅ Patrulha longe: na volta, a colheita e as árvores acontecem de verdade e aceleradas, 2 árvores por vez; as grandes somem aos poucos.
 - ✅ Viagem para casa e ida ao Baú de Expedição longe; um jogador perto do caminho encontra o JNPC a pé.
 - ✅ Terras desconhecidas (área não olhada): perigo sorteado, recompensas em dobro.
@@ -94,11 +96,12 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - 🟡 Desgaste a mais da arma, do arco e da armadura nas lutas longe (mesma função, sem teste em jogo).
 
 ### Cena 13. Para o host do servidor
+- ✅ `/ish list` mostra os JNPCs pelo nome (sem o UUID). `/ish debug tools <jogador>` dá ferramentas de teste inquebráveis (itens do jogo com o nome "Debug ...").
 - ✅ `/istillhere <área> <chave> [valor]` muda as regras sem reiniciar. As áreas são follow, potions, patrol, raids, combat, hunt, hunger, gather, far, risk, balance e radar.
 - ✅ Configuração completa: distâncias de combate, creeper, arco e escudo, fuga dos pillagers, alcance das poções, regras da caça, escada caracol, folhas do replantio, terras desconhecidas e outros 41 valores saíram do código para a config.
 - ✅ `/istillhere list` e `/istillhere clear <jogador>`. Todos os comandos têm a forma curta `/ish`.
 - ✅ `/ish debug tp <jogador> <x y z>` (ou `here`) traz o JNPC de volta à área de testes.
-- ✅ **Radar dos JNPCs** (fora do jogo, para acompanhamento e divulgação): com `/istillhere radar enabled true`, o servidor grava `radar.json` na pasta do mundo e a página `tools/radar/radar.html` mostra os JNPCs (trabalhando, longe ou viajando), a base, o raio da tarefa, os jogadores e a fila, com rastros, replay do histórico e modo demonstração. Privacidade: coordenadas deslocadas por padrão, nomes anônimos e jogadores de fora são opcionais.
+- ✅ **Radar dos JNPCs** (ferramenta de debug, fora do release; para ver o que os JNPCs longe dos jogadores fazem): com `/istillhere radar enabled true`, o servidor grava `radar.json` na pasta do mundo e a página `tools/radar/radar.html` mostra os JNPCs (trabalhando, longe ou viajando), a base, o raio da tarefa, os jogadores e a fila, com rastros, replay do histórico e modo demonstração. Privacidade: coordenadas deslocadas por padrão, nomes anônimos e jogadores de fora são opcionais.
 - ✅ Apelidos de alvo, falas do JNPC, comidas proibidas e blocos da torre podem ser trocados por datapack.
 
 ---

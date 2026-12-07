@@ -79,7 +79,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 |---|---|
 | `IStillHere.java` | **Classe `@Mod` (entrada do mod).** Registra a config e os attachments e liga todos os eventos. Comece a leitura por aqui. |
 | `config/IStillHereConfig.java` | **A configuração do host** (`config/i_still_here-server.toml`): todas as chaves das áreas `follow`, `potions`, `patrol`, `raids`, `hunger`, `gather`, `far` e `risk` (as duas últimas da Fase 4), mais `combat`, `hunt`, `balance` e `radar` (Fase 5), com padrão, limites e comentário. |
-| `command/IStillHereCommand.java` | Comandos `/istillhere` (e a forma curta `/ish`, a mesma árvore registrada com dois nomes) `list`, `clear` e `debug ...` (tp, walk, restart, hunger, speed, starve, bag, depositfail, fillbag, overflow, break, setchest, huntcheck, pillarblocks, na Fase 4 farclock, risk e combat, e na Fase 5 bagitem e worktime; só OP). |
+| `command/IStillHereCommand.java` | Comandos `/istillhere` (e a forma curta `/ish`, a mesma árvore registrada com dois nomes) `list`, `clear` e `debug ...` (tools, tp, walk, restart, hunger, speed, starve, bag, depositfail, fillbag, overflow, break, setchest, huntcheck, pillarblocks, na Fase 4 farclock, risk e combat, e na Fase 5 bagitem e worktime; só OP). |
 | `command/ConfigCommand.java` | `/istillhere <área> [chave] [valor]`: mostra e muda a configuração, validando e gravando no arquivo. |
 | `network/ModNetwork.java` | Canal de rede obrigatório: é o que impede um cliente sem o mod de entrar. |
 
@@ -91,7 +91,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `jnpc/FarSimulation.java` | **A fronteira perto/longe** (Fase 4): a cada 1 s tira do mundo o JNPC sem jogador real na distância de simulação (vira "só dados") e o traz de volta quando alguém chega perto, na hora prevista do fim ou no meio da viagem para casa (no chão seguro mais perto do ponto do caminho). No login do jogador com o JNPC longe, aplica o cálculo direto no jogador. |
 | `jnpc/FarClock.java` | **O relógio longe**: calcula de uma vez, "por eventos", o que o tempo longe fez com a fome (comer, vida, "sem comida", bolsa cheia, viagem) e chama as lutas (`FarCombat`) e o rendimento (`FarWork`). Também prevê quando a sessão longe acaba. |
 | `jnpc/DangerScanner.java` | **O perigo da área**: na saída para longe, olha a área da tarefa uma vez e anota a chance de cada monstro de dia e de noite, com as regras de criação do jogo (bioma, estrutura, luz). |
-| `jnpc/FarCombat.java` | **As lutas esperadas**: plano de luta por monstro (golpes, dano tomado, desgaste, XP; espada ou arco, o que tomar menos dano), sorteio repetível das lutas e, no fim, desgaste, flechas, drops e XP aplicados de verdade. Também "terras desconhecidas". |
+| `jnpc/FarCombat.java` | **As lutas esperadas** (na patrulha pacífica, multiplicadas por `risk.pacific_encounter_multiplier`): plano de luta por monstro (golpes, dano tomado, desgaste, XP; espada ou arco, o que tomar menos dano), sorteio repetível das lutas e, no fim, desgaste, flechas, drops e XP aplicados de verdade. Também "terras desconhecidas". |
 | `jnpc/JnpcDeath.java` | **A morte e a punição**: perda de parte da bolsa e desgaste dos itens (regras diferentes com keepInventory ou mod de lápide), sem tela de morte; o jogador volta na base com um aviso. |
 | `jnpc/WorkScanner.java` | Na saída para longe, anota o que a tarefa pode render: os blocos-alvo à mostra de minerar/coletar e os animais caçáveis (com as regras da caça). |
 | `jnpc/FarWork.java` | **O rendimento longe** por valor esperado: cada bloco ou animal anotado vira o sorteio da loot table real, com o tempo de trabalho e o freio anti-farm; bolsa cheia → `FarDeposit`. |
@@ -103,7 +103,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `jnpc/JnpcFoodData.java` | A barra de fome do JNPC: a do jogo (gasta e regenera), com um piso em `hunger.starving_level` para ele nunca morrer de fome. |
 | `jnpc/JnpcMessages.java` | Lê as falas do JNPC dos arquivos `jnpc_messages` (reload listener, também no `/reload`) e sorteia uma frase por motivo. Motivo sem frase = o JNPC fica calado. |
 | `jnpc/JnpcPresence.java` | **O JNPC "não está presente"** (Fase 5, etapa 6): nenhum Phantom por causa dele (evento `PlayerSpawnPhantomsEvent`) e a lista sem JNPCs usada pelos mixins do `/list` e do menu de servidores. |
-| `jnpc/RadarExport.java` | **O radar** (fora do jogo): com `radar.enabled`, grava a cada `radar.interval_seconds` um retrato em JSON (`<mundo>/i_still_here/radar/radar.json`, troca atômica) com jogadores, JNPCs (ao vivo, longe ou viajando), bases, tarefas e fila; opções de privacidade (coordenadas deslocadas, nomes anônimos) e histórico em `history.jsonl`. A página que desenha é `tools/radar/radar.html`. |
+| `jnpc/RadarExport.java` | **O radar** (ferramenta de debug, fora do jogo e do release): com `radar.enabled`, grava a cada `radar.interval_seconds` um retrato em JSON (`<mundo>/i_still_here/radar/radar.json`, troca atômica) com jogadores, JNPCs (ao vivo, longe ou viajando), bases, tarefas e fila; opções de privacidade (coordenadas deslocadas, nomes anônimos) e histórico em `history.jsonl`. A página que desenha é `tools/radar/radar.html`. |
 | `jnpc/JnpcXpOrbs.java` | As orbes de XP ignoram o JNPC e vão para um jogador real próximo (senão ficariam girando em volta dele). |
 
 **`data/`: o que fica salvo**
@@ -136,7 +136,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `ai/JnpcBrain.java` | **O cérebro.** Escolhe a tarefa pela ordem do livro e, a cada tick, roda na ordem: fome → fuga de pillagers → poções → combate → tarefa → quebra de bloco → borda de vila. Guarda os relógios da bolsa cheia e da caça. |
 | `ai/JnpcBehavior.java` | O "contrato" de um comportamento (cada tarefa implementa `tick`, `describe` e `workload`). |
 | `ai/Workload.java` | O "peso" da atividade (pesada, andar, esperando a caça, parado), que decide o custo de fome. |
-| `ai/JnpcHunger.java` | **A fome** (etapa 1): cobra o custo da atividade, faz o JNPC comer (da comida que enche menos para a que enche mais; ferido, come antes para regenerar) e percebe o "sem comida". |
+| `ai/JnpcHunger.java` | **A fome** (etapa 1): cobra o custo da atividade, faz o JNPC comer (da comida que enche menos para a que enche mais; ferido, come antes para regenerar; em perigo, só abaixo de `hunger.danger_eat_health`, ver `JnpcBrain.isInDanger`) e percebe o "sem comida". |
 | `ai/StarvingBehavior.java` | O "sem comida": patrulha a base por `hunger.starving_patrol_time`, fica parado por `hunger.starving_idle_time` e sai do servidor de vez. |
 | `ai/PatrolBehavior.java` | Patrulha: pontos aleatórios dentro do raio em volta da base; colhe, corta árvores e caça (só no modo ativo); bolsa cheia → baú ou modo bolsa cheia; evita áreas com pillager e vilas (com Mau Presságio). |
 | `ai/FollowBehavior.java` | Seguir: anda atrás do alvo, atravessa o mesmo portal e desiste com aviso (End, `/tp`, logout, longe demais). |

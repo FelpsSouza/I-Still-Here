@@ -228,6 +228,18 @@ public class JnpcBrain {
 	}
 
 	/**
+	 * Diz se o JNPC está em perigo agora: fugindo, lutando contra um inimigo (caçar um animal não conta)
+	 * ou atacado por um mob há pouco. Usado pela fome para só comer em segurança.
+	 *
+	 * @return {@code true} se está em perigo
+	 */
+	public boolean isInDanger() {
+		// getLastHurtByMob: quem bateu por último; o próprio jogo apaga depois de 100 ticks (5 s) sem
+		// novo golpe, o que cobre a pausa entre golpes e o instante logo depois de uma fuga.
+		return this.raiders.isFleeing() || this.combat.isFighting() || this.jnpc.getLastHurtByMob() != null;
+	}
+
+	/**
 	 * A fuga de pillagers (o combate pergunta se o JNPC está encurralado; a patrulha, que áreas evitar).
 	 *
 	 * @return a fuga

@@ -19,6 +19,11 @@
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *   /istillhere debug sleep <jogador> <x y z> -> um jogador real deita na cama, como num clique
  *                                       (testar que o JNPC não conta para o sono, Fase 5, etapa 6)
+ *   /istillhere debug tools <jogador>   -> dá as ferramentas de teste: Debug Pickaxe, Debug Axe, Debug Shovel,
+ *                                       Debug Hoe e Debug Shears (itens do jogo, de ferro, Eficiência V e
+ *                                       inquebráveis; pedido do usuário em 2026-12-07)
+ *   /istillhere debug tools <jogador> finite|infinite -> tira ou devolve o "inquebrável" das ferramentas
+ *                                       Debug do inventário (para testar o desgaste)
  *   /istillhere debug tp <jogador> <x y z>   -> traz o JNPC (no mundo) para o bloco, na mesma dimensão
  *   /istillhere debug tp <jogador> here      -> traz o JNPC para onde está quem digitou (teste: devolver o
  *                                       JNPC à área de testes quando ele cai ou foge para longe)
@@ -72,6 +77,12 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.util.Unit;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -180,6 +191,13 @@ public final class IStillHereCommand {
 								.executes(IStillHereCommand::clear)));
 		// /istillhere debug ...: comandos de teste. "debug" é palavra reservada, como list e clear.
 		root.then(Commands.literal("debug")
+				.then(Commands.literal("tools")
+						.then(Commands.argument(PLAYER_ARGUMENT, EntityArgument.player())
+								.executes(IStillHereCommand::debugTools)
+								.then(Commands.literal("finite")
+										.executes(context -> debugToolsUnbreakable(context, false)))
+								.then(Commands.literal("infinite")
+										.executes(context -> debugToolsUnbreakable(context, true)))))
 				.then(Commands.literal("walk")
 						.then(jnpcArgument()
 								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
@@ -574,6 +592,102 @@ public final class IStillHereCommand {
 	}
 
 	/**
+	 * As ferramentas de teste: o item do jogo e o nome que ganha. São itens comuns (sem item novo no mod),
+	 * só com três componentes a mais: nome, Eficiência V e "inquebrável".
+	 */
+	private static final List<Item> DEBUG_TOOLS = List.of(Items.IRON_PICKAXE, Items.IRON_AXE, Items.IRON_SHOVEL,
+			Items.IRON_HOE, Items.SHEARS);
+
+	/** O começo do nome das ferramentas de teste (é por ele que finite/infinite as reconhece). */
+	private static final String DEBUG_TOOL_PREFIX = "Debug ";
+
+	/** Nível de Eficiência das ferramentas de teste (o mesmo do machado usado nos testes até agora). */
+	private static final int DEBUG_TOOL_EFFICIENCY = 5;
+
+	/**
+	 * Executa /istillhere debug tools &lt;jogador&gt;: dá ao jogador (ou ao JNPC) as ferramentas de teste.
+	 *
+	 * <p>COMPONENTES: desde a 1.20.5, um item guarda suas propriedades em "componentes" (nome, dano,
+	 * encantamentos...). {@code UNBREAKABLE} faz o item nunca perder durabilidade (o jogo deixa de contar
+	 * o desgaste, e {@code isDamageableItem} passa a dizer "não"). Como o mod sempre pergunta
+	 * {@code isDamageableItem} antes de gastar ou punir durabilidade, a ferramenta vale em tudo.
+	 *
+	 * <p>O encantamento vem do registro do servidor (os encantamentos são dados, podem vir de datapack),
+	 * por isso o {@code lookupOrThrow}.
+	 *
+	 * @param context contexto do comando
+	 * @return quantas ferramentas foram entregues
+	 * @throws CommandSyntaxException se o jogador não estiver online
+	 */
+	private static int debugTools(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		ServerPlayer player = EntityArgument.getPlayer(context, PLAYER_ARGUMENT);
+		Holder<Enchantment> efficiency = player.level().registryAccess()
+				.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.EFFICIENCY);
+		int given = 0;
+		for (Item item : DEBUG_TOOLS) {
+			ItemStack stack = new ItemStack(item);
+			stack.set(DataComponents.CUSTOM_NAME, Component.literal(DEBUG_TOOL_PREFIX + debugToolName(item)));
+			stack.set(DataComponents.UNBREAKABLE, Unit.INSTANCE);
+			stack.enchant(efficiency, DEBUG_TOOL_EFFICIENCY);
+			// Inventário cheio: o que não coube cai no chão, aos pés do jogador (como o /give).
+			if (!player.getInventory().add(stack)) {
+				player.drop(stack, false);
+			}
+			given++;
+		}
+		int count = given;
+		context.getSource().sendSuccess(() -> Component.literal(count + " ferramentas Debug entregues a "
+				+ player.getPlainTextName() + " (inquebráveis)."), true);
+		return count;
+	}
+
+	/**
+	 * O nome em inglês da ferramenta (Pickaxe, Axe...), tirado do id do item: "iron_pickaxe" vira
+	 * "Pickaxe" e "shears" vira "Shears".
+	 *
+	 * @param item o item
+	 * @return o nome
+	 */
+	private static String debugToolName(Item item) {
+		String path = BuiltInRegistries.ITEM.getKey(item).getPath();
+		String last = path.substring(path.lastIndexOf('_') + 1);
+		return Character.toUpperCase(last.charAt(0)) + last.substring(1);
+	}
+
+	/**
+	 * Executa /istillhere debug tools &lt;jogador&gt; finite|infinite: tira ou devolve o "inquebrável" das
+	 * ferramentas Debug do inventário (reconhecidas pelo nome). Use "finite" para testar algo que dependa
+	 * da durabilidade (desgaste, ferramenta quase quebrada, punição da morte) e "infinite" para voltar.
+	 *
+	 * @param context     contexto do comando
+	 * @param unbreakable {@code true} = inquebráveis; {@code false} = gastam como qualquer ferramenta
+	 * @return quantas ferramentas mudaram
+	 * @throws CommandSyntaxException se o jogador não estiver online
+	 */
+	private static int debugToolsUnbreakable(CommandContext<CommandSourceStack> context, boolean unbreakable)
+			throws CommandSyntaxException {
+		ServerPlayer player = EntityArgument.getPlayer(context, PLAYER_ARGUMENT);
+		int changed = 0;
+		for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+			ItemStack stack = player.getInventory().getItem(slot);
+			Component name = stack.get(DataComponents.CUSTOM_NAME);
+			if (name == null || !name.getString().startsWith(DEBUG_TOOL_PREFIX)) {
+				continue;
+			}
+			if (unbreakable) {
+				stack.set(DataComponents.UNBREAKABLE, Unit.INSTANCE);
+			} else {
+				stack.remove(DataComponents.UNBREAKABLE);
+			}
+			changed++;
+		}
+		int count = changed;
+		context.getSource().sendSuccess(() -> Component.literal(count + " ferramenta(s) Debug de " + player.getPlainTextName()
+				+ (unbreakable ? " agora inquebráveis." : " agora gastam durabilidade.")), true);
+		return count;
+	}
+
+	/**
 	 * Executa /istillhere debug sleep &lt;jogador&gt; &lt;x y z&gt; (teste da Fase 5, etapa 6): o jogador
 	 * real deita na cama da posição, pelo mesmo método do clique na cama ({@code startSleepInBed}), com
 	 * todas as conferências do jogo (noite, monstros perto, distância). Serve para testar pelo console que
@@ -894,7 +1008,8 @@ public final class IStillHereCommand {
 											: ", sem fim previsto")
 							// Ficha sem JNPC no mundo: não deveria acontecer; use /istillhere clear para limpar.
 							: "registrado, mas fora do mundo";
-			String line = "- " + record.name() + " (" + record.uuid() + "): " + where + ", há " + minutes + " min";
+			// Sem o UUID (pedido do usuário em 2026-12-07): o nome basta para os outros comandos.
+			String line = "- " + record.name() + ": " + where + ", há " + minutes + " min";
 			source.sendSuccess(() -> Component.literal(line), false);
 		}
 		return records.size();

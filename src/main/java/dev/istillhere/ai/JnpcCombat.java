@@ -152,6 +152,15 @@ public class JnpcCombat {
 	}
 
 	/**
+	 * Diz se o JNPC está lutando contra um inimigo (sem contar a caça de um animal).
+	 *
+	 * @return {@code true} se há um inimigo que não é caça
+	 */
+	public boolean isFighting() {
+		return this.target != null && this.reason != Reason.HUNT;
+	}
+
+	/**
 	 * Texto para o /istillhere list.
 	 *
 	 * @return ex.: "lutando contra Zumbi", ou {@code null} se não está lutando

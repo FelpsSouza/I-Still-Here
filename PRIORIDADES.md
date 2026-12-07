@@ -10,7 +10,7 @@ A ordem em que o JNPC decide o que fazer, **como o código faz hoje** (2026-12-0
 
 ## 1. Antes de tudo, em qualquer tarefa (sobrevivência)
 
-1. [ ] **Comer.** A fome é cobrada a cada tick. Com comida no inventário, ele come a que enche menos e cabe inteira na barra. **Ferido**, come mesmo desperdiçando, até a fome chegar a 18, porque é com 18 ou mais que a vida volta. Comer não ocupa o tick: ele come e continua.
+1. [ ] **Comer.** A fome é cobrada a cada tick. Com comida no inventário, ele come a que enche menos e cabe inteira na barra. **Ferido**, come mesmo desperdiçando, até a fome chegar a 18, porque é com 18 ou mais que a vida volta. Comer não ocupa o tick: ele come e continua. **Só em segurança** (decisão do usuário em 2026-12-07): fugindo, lutando ou atacado há pouco, espera, a menos que a vida esteja abaixo de 6 corações (`hunger.danger_eat_health`, 12 pontos); aí come para a regeneração voltar.
 2. [ ] **Sair da torre ou da escada caracol** se a tarefa mudou (o JNPC é posto no chão).
 3. [ ] **Fugir.**
    - Pillagers e outros da tag `jnpc_flee_from`, em qualquer tarefa.
@@ -87,5 +87,5 @@ Só roda quando nada da parte 1 se aplica. A ordem das linhas é a do livro; cad
 
 ## Perguntas suas que mudam esta lista
 
-- ❓ O modo pacífico (fugir de monstros) vale só para a patrulha, como hoje, ou também para coletar e caçar?
-- ❓ Sob agressão, comer para curar deve passar na frente da fuga? Hoje comer não ocupa o tick, então ele come fugindo.
+- ✅ O modo pacífico vale só para a patrulha (resposta do usuário em 2026-12-07).
+- ✅ Comer sob agressão: só com menos de 6 corações (resposta do usuário em 2026-12-07; ver o item "Comer").

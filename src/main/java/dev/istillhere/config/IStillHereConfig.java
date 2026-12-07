@@ -164,6 +164,11 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue HUNGER_HUNT_WAIT_COST;
 	/** Fome (0 a 20) do "sem comida": sem comida no inventário e fome até este valor. A fome nunca desce abaixo disto. */
 	public static final ModConfigSpec.IntValue HUNGER_STARVING_LEVEL;
+	/**
+	 * hunger.danger_eat_health: em perigo (fugindo, lutando ou atacado há pouco), o JNPC só come com a
+	 * vida abaixo disto (pontos; 2 = 1 coração). Ver JnpcHunger e JnpcBrain.isInDanger.
+	 */
+	public static final ModConfigSpec.DoubleValue HUNGER_DANGER_EAT_HEALTH;
 	/** Sem comida: minutos patrulhando em volta da base. */
 	public static final ModConfigSpec.DoubleValue HUNGER_STARVING_PATROL_TIME;
 	/** Sem comida: minutos parado depois da patrulha, antes de sair do servidor de vez. */
@@ -280,6 +285,13 @@ public final class IStillHereConfig {
 	 * planície à noite (~27%) o padrão 40 dá cerca de 11 lutas por hora. Ver FarCombat.
 	 */
 	public static final ModConfigSpec.DoubleValue RISK_ENCOUNTERS_PER_HOUR;
+
+	/**
+	 * risk.pacific_encounter_multiplier: na patrulha PACÍFICA longe, as lutas esperadas são multiplicadas
+	 * por isto (o JNPC evita brigas, mas um encontro raro ainda acontece; decisão do usuário em
+	 * 2026-12-07). Ver FarCombat.plan.
+	 */
+	public static final ModConfigSpec.DoubleValue RISK_PACIFIC_ENCOUNTER_MULTIPLIER;
 
 	/**
 	 * risk.damage_variation: quanto o dano de cada luta varia em volta da média (0,25 = de 75% a 125%).
@@ -666,6 +678,11 @@ public final class IStillHereConfig {
 		HUNGER_HUNT_WAIT_COST = register(builder
 				.comment("Minutos para gastar 1 ponto de fome andando em volta da base à espera do intervalo da caça (tarefa \"caçar\"). Gasto reduzido: o JNPC só passeia, sem colher.")
 				.defineInRange("hunt_wait_cost", 8.0, 0.1, 1440.0));
+		HUNGER_DANGER_EAT_HEALTH = register(builder
+				.comment("Em perigo (fugindo, lutando ou atacado nos últimos segundos), o JNPC só come se a vida estiver abaixo disto",
+						"(pontos de vida; 2 = 1 coração; padrão 12 = 6 corações): aí come para a regeneração do jogo voltar e ele sobreviver.",
+						"Fora de perigo, come normalmente.")
+				.defineInRange("danger_eat_health", 12.0, 0.0, 20.0));
 		HUNGER_STARVING_LEVEL = register(builder
 				.comment("\"Sem comida\" = nenhuma comida no inventário e fome (0 a 20) até este valor. A fome do JNPC nunca desce abaixo disto.")
 				.defineInRange("starving_level", 6, 0, 20));
@@ -782,6 +799,10 @@ public final class IStillHereConfig {
 		RISK_ENCOUNTERS_PER_HOUR = register(builder
 				.comment("Monstros enfrentados por hora longe numa área com 100% de perigo (soma das chances do /istillhere debug risk). A área real usa a fração dela. 0 = sem lutas longe.")
 				.defineInRange("encounters_per_hour", 40.0, 0.0, 1000.0));
+		RISK_PACIFIC_ENCOUNTER_MULTIPLIER = register(builder
+				.comment("Na patrulha pacífica longe, as lutas esperadas são multiplicadas por isto: ele foge das brigas, mas um encontro",
+						"raro ainda acontece (0.25 = um quarto das lutas). 0 = nenhuma luta; 1 = como as outras tarefas.")
+				.defineInRange("pacific_encounter_multiplier", 0.25, 0.0, 1.0));
 		RISK_DAMAGE_VARIATION = register(builder
 				.comment("Variação do dano de cada luta em volta da média (0.25 = de 75% a 125%).")
 				.defineInRange("damage_variation", 0.25, 0.0, 1.0));
@@ -850,7 +871,7 @@ public final class IStillHereConfig {
 				.defineInRange("max_jnpcs", 5, 0, 1000));
 		builder.pop();
 
-		builder.comment("Radar (material de acompanhamento e divulgação): o servidor grava um arquivo com a posição e o estado dos JNPCs, lido pela página tools/radar/radar.html do repositório, fora do jogo. Arquivo: <mundo>/i_still_here/radar/radar.json.").push("radar");
+		builder.comment("Radar (FERRAMENTA DE DEBUG, fora do release): para ver o que os JNPCs longe dos jogadores estão fazendo. O servidor grava um arquivo com a posição e o estado dos JNPCs, lido pela página tools/radar/radar.html do repositório, fora do jogo. Arquivo: <mundo>/i_still_here/radar/radar.json.").push("radar");
 		RADAR_ENABLED = register(builder
 				.comment("Grava o arquivo do radar. Desligado por padrão: o arquivo mostra onde estão os JNPCs e as bases.")
 				.define("enabled", false));

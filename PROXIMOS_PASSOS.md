@@ -156,7 +156,16 @@ O `PRIORIDADES.md` é a ordem de decisão do JNPC no jogo (o usuário reorganiza
 - Testes do fechamento da Fase 5 (baú infinito, todas as árvores e as vinhas da selva, mobs hostis e neutros, piglins e ouro, perigo longe).
 - Etapa 8 (compatibilidade ATM11): copiar os jars para `run/mods` pede permissão do usuário.
 - Fechamento da Fase 5: `DESIGN.md` e `CLAUDE.md` (perguntar antes).
-- Perguntas abertas: modo pacífico em outras tarefas; menos lutas longe na patrulha pacífica; ponte permanente gasta os blocos do inventário; radar no release; decisões "confirmar" das árvores grandes e da etapa 5.
+- Perguntas abertas: decisões "confirmar" das árvores grandes e da etapa 5.
+- **Respostas do usuário (2026-12-07), já aplicadas:**
+  - Modo pacífico: só na patrulha (como já era).
+  - Patrulha pacífica longe: menos lutas, mas não nenhuma (evento raro): `risk.pacific_encounter_multiplier` (0,25) em `FarCombat.plan`.
+  - Comer só em segurança, salvo com menos de 6 corações: `hunger.danger_eat_health` (12) e `JnpcBrain.isInDanger` (fugindo, lutando contra inimigo, ou golpe de mob nos últimos 5 s).
+  - Radar: ferramenta de debug, fora do release (desligado por padrão; a página fica só no repositório).
+  - Ponte permanente: blocos da bolsa primeiro; os do inventário do jogador só quando a bolsa não basta (último caso). É o que `PillarClimb.takeMaterial` já faz.
+  - `/ish list` sem o UUID.
+  - Ferramentas de teste: `/ish debug tools <jogador>` (Debug Pickaxe, Axe, Shovel, Hoe e Shears: itens do jogo, de ferro, Eficiência V e inquebráveis); `finite`/`infinite` para testar o desgaste. Os testes passam a usar essas ferramentas.
+- **Teste da árvore grande com galhos (2026-12-07):** árvore gigante da selva gerada (`place feature minecraft:mega_jungle_tree`). O JNPC subiu pela escada caracol (19 andares) e cortou 82 troncos de dentro, incluindo os galhos ao alcance (`gather.spiral_branch_radius`). **Ponte: não**, a ponte é no nível dos pés, a partir do chão; os galhos ficam no ar. Sobrou 1 tronco (128, 152, 131): a ponta de um galho toda coberta de folhas (as 6 faces), invisível de dentro do tronco. Proposta: a escada quebra as folhas que escondem um galho ao alcance.
 
 ### Torre de blocos: inventário, tábuas e "subir mais" (relato do usuário em 2026-12-07)
 

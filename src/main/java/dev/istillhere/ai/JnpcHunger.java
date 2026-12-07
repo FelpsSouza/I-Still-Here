@@ -11,6 +11,9 @@
  *  - EXCEÇÃO (decidida no início da Fase 3 em NeoForge): ferido, o JNPC come mesmo desperdiçando um
  *    pouco, até a fome chegar a 18. É com 18 ou mais que o jogo devolve a vida aos poucos; sem isso,
  *    o JNPC com vida baixa ficava preso recuando (pendência da Fase 2);
+ *  - SÓ COME EM SEGURANÇA (pedido do usuário em 2026-12-07): fugindo, lutando ou atacado há pouco
+ *    (JnpcBrain.isInDanger), espera o perigo passar, a menos que a vida esteja abaixo de
+ *    hunger.danger_eat_health (padrão 12 = 6 corações). Aí come para a regeneração voltar e sobreviver;
  *  - nunca come os itens da tag i_still_here:jnpc_inedible (maçã dourada, carne podre...);
  *  - "sem comida" = nenhuma comida aceita no inventário e fome até hunger.starving_level (6). Aí o
  *    cérebro troca a tarefa pelo StarvingBehavior (patrulha, parada e saída do servidor).
@@ -130,6 +133,10 @@ public class JnpcHunger {
 		}
 		int slot = this.findCheapestFood();
 		if (slot >= 0) {
+			// Em perigo, comer espera (o tempo de comer é tempo sem fugir nem lutar), salvo com a vida baixa.
+			if (brain.isInDanger() && this.jnpc.getHealth() >= IStillHereConfig.HUNGER_DANGER_EAT_HEALTH.get()) {
+				return;
+			}
 			this.tryEat(slot);
 		} else if (!this.isStarving() && this.jnpc.getFoodData().getFoodLevel() <= IStillHereConfig.HUNGER_STARVING_LEVEL.get()) {
 			this.startStarving(brain);

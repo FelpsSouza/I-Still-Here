@@ -1,6 +1,6 @@
 # Manual do radar dos JNPCs
 
-O radar mostra, fora do jogo, onde estão os JNPCs e o que eles fazem. São duas partes:
+O radar é uma **ferramenta de debug** (não faz parte do release): mostra, fora do jogo, onde estão os JNPCs e o que eles fazem, principalmente os que estão longe dos jogadores (só dados). São duas partes:
 
 - **O servidor** grava um arquivo de dados na pasta do mundo.
 - **A página** `radar.html` (nesta pasta) lê esse arquivo e desenha o radar. Ela abre no navegador com dois cliques e não precisa de internet nem de servidor web.

@@ -1,5 +1,7 @@
 /*
- * RadarExport.java: grava o arquivo de dados do radar (material de acompanhamento e divulgação).
+ * RadarExport.java: grava o arquivo de dados do radar, uma FERRAMENTA DE DEBUG (decisão do usuário em
+ * 2026-12-07: não faz parte do release; serve para ver o que os JNPCs longe dos jogadores estão
+ * fazendo). Desligado por padrão; a página fica só no repositório (tools/radar), fora do jar.
  *
  * O QUE É: a cada radar.interval_seconds, com radar.enabled ligado, o servidor escreve um arquivo JSON
  * com o estado de todos os JNPCs (no mundo, longe, viajando, na fila) e dos jogadores reais. A página
