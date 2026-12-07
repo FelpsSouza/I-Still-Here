@@ -761,7 +761,7 @@ public final class JnpcManager {
 
 	/**
 	 * Fase 5, etapa 5: enquanto houver vaga (menos JNPCs que balance.max_jnpcs), o primeiro da fila vira
-	 * JNPC, com a ficha do logout, lendo o .dat como num logout normal. Quem está online (entrou de novo)
+	 * JNPC, com a ficha do logout, lendo o .dat como num logout normal, e vai para perto da cama (base). Quem está online (entrou de novo)
 	 * só sai da fila. Chamado uma vez por segundo.
 	 *
 	 * @param server o servidor
@@ -783,6 +783,15 @@ public final class JnpcManager {
 			data.put(record);
 			if (!spawn(server, record)) {
 				data.remove(record.uuid());
+			} else if (server.getPlayerList().getPlayer(record.uuid()) instanceof JnpcPlayer jnpc) {
+				// Decisão do usuário (2026-12-07): quem sai da fila nasce perto da cama, não onde deslogou.
+				// O JNPC nasce primeiro no lugar do logout (o spawn lê o .dat) e logo é levado à base pelo
+				// mesmo caminho do renascimento do jogo (JnpcDeath.sendHome): com cama, o jogo escolhe um
+				// lugar livre encostado nela (até 1 bloco); com âncora, perto dela; sem nenhuma, o spawn do
+				// mundo. O teleporte também troca de dimensão se a cama estiver em outra.
+				JnpcDeath.sendHome(jnpc);
+				IStillHere.LOGGER.info("JNPC of {} left the queue at its base: {} in {}", record.name(),
+						jnpc.blockPosition().toShortString(), jnpc.level().dimension().identifier());
 			}
 			saveNow(server);
 		}

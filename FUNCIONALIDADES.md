@@ -86,7 +86,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ Drops das lutas longe vão ao Baú de Expedição quando a bolsa enche.
 - ✅ O JNPC trabalha a 70% da velocidade de um jogador (a ferramenta continua contando) e, a cada 3 h de sessão, cada bloco ou animal leva 15% a mais, até o piso de 40%. Ao vivo e longe; `/istillhere list` mostra o ritmo.
 - ✅ Depois de 24 h de servidor ligado sem o jogador, o JNPC diz uma fala e vai embora de vez (ao vivo e longe; a bolsa fica para o jogador). Config `balance.inactivity_hours`.
-- ✅ Limite de JNPCs (padrão 5, `balance.max_jnpcs`). Acima dele, quem desloga espera numa fila, sem fazer nada; abriu vaga, o primeiro da fila vira JNPC. Entrar no servidor tira o jogador da fila.
+- ✅ Limite de JNPCs (padrão 5, `balance.max_jnpcs`). Acima dele, quem desloga espera numa fila, sem fazer nada; abriu vaga, o primeiro da fila vira JNPC ao lado da cama. Entrar no servidor tira o jogador da fila.
 - 🟡 Desgaste a mais da arma, do arco e da armadura nas lutas longe (mesma função, sem teste em jogo).
 
 ### Cena 13. Para o host do servidor
@@ -103,6 +103,9 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ Configuração completa: as constantes de regras do jogo vão para a config.
 - ⬜ Compatibilidade com o All The Mods 11: lápide (epitaphs), FTB Chunks, armazenamentos, mochilas.
 - ⬜ Teste do "baú infinito": funil embaixo do Baú de Expedição levando os itens para outro baú duplo.
+- ⬜ Teste de corte de todas as árvores do Minecraft vanilla (e rever o corte das vinhas da selva com tesoura).
+- ⬜ Teste do comportamento com mobs hostis e neutros.
+- ⬜ Teste dos piglins com o JNPC vestindo armadura de ouro ou só com ouro no inventário.
 
 ### Fase 6 — Eventos
 - ⬜ Pedido de Socorro: o JNPC em perigo, perto de um jogador, avisa com fogos ou chifre; quem ajuda ganha recompensa.

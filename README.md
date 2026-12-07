@@ -111,7 +111,7 @@ Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há ma
 - Os itens do JNPC gastam **15% a mais** de durabilidade, ao vivo e longe.
 - Ele trabalha a **70% da velocidade** de um jogador, e o rendimento cai **15% a cada 3 h** de sessão, até o piso de 40%.
 - Depois de **24 h** de servidor ligado sem o jogador, ele diz uma frase e vai embora de vez. A bolsa fica guardada para o jogador.
-- **Limite de JNPCs** (padrão 5): acima dele, quem sai do servidor espera numa fila, sem fazer nada. Quando abre uma vaga, o primeiro da fila vira JNPC.
+- **Limite de JNPCs** (padrão 5): acima dele, quem sai do servidor espera numa fila, sem fazer nada. Quando abre uma vaga, o primeiro da fila vira JNPC ao lado da cama.
 - Ele não pega itens, XP nem flechas do chão e não ganha conquistas no seu lugar.
 
 ---

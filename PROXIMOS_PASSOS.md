@@ -63,6 +63,8 @@ Decisões do Claude (**a confirmar com o usuário**):
 - Na retomada, os troncos anotados contam como naturais mesmo sem a base (senão a árvore pela metade não seria reconhecida).
 - Se a base já tinha sido cortada antes da interrupção, o replantio usa o andar mais baixo cortado depois da volta (caso raro; a escada corta a base por último).
 
+**Pedido do usuário (2026-12-07):** nas árvores da selva, **rever** se o JNPC deve cortar as vinhas com a ferramenta certa (tesoura) para coletá-las. A decidir junto com o teste de corte de todas as árvores (ver "Testes para o fechamento da Fase 5").
+
 Teste do replantio da selva (pedido do usuário), numa plataforma de arenito com grama no meio e folhas naturais baixas ao alcance; as plataformas de podzol e terra dos testes anteriores foram desfeitas (voltaram a ser grama). Comando novo `/istillhere debug bagitem <jogador> "<item>" <quantidade>` para completar as mudas na bolsa (o JNPC não pega itens do chão). Na primeira tentativa, 74 folhas sem nenhuma muda de selva (2,5% por folha): sem muda caída **desta** árvore, a regra não replanta, mesmo com mudas de selva na bolsa. Na segunda, com enxada com Fortuna III só para o teste: caiu uma muda na 9ª folha, a bolsa já tinha mudas suficientes, ele parou as folhas e plantou as 4 mudas de selva (conferidas no chão). Para acelerar os testes, o machado da Alice ganhou Eficiência 10 (pedido do usuário).
 
 Testado com servidor + Bob + Watcher: pinheiro gigante de 21 andares (85 troncos; um degrau no topo falhou na primeira tentativa e deu certo na segunda); árvore da selva gigante com Bob e Watcher levados para longe no meio da subida (29 troncos cortados, JNPC gravado na entrada a y 120), retomada na volta pela mesma escada (24 troncos) sem nenhum tronco sobrando; segundo pinheiro gigante (77 troncos) com as mudas já na bolsa: parou as folhas e não replantou. Vida cheia (20) no fim de todos.
@@ -88,6 +90,9 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
 - **"Baú infinito" (pedido em 2026-12-07):** um funil embaixo do Baú de Expedição levando os itens para outro baú duplo, para o jogador ter "um único baú estético". Perguntas: o JNPC continua reconhecendo o Baú de Expedição? Ele acha em algum momento que o baú está cheio?
   - O que o código diz (a conferir no teste): o depósito põe a bolsa inteira de uma vez (pela capability de itens), enquanto um funil tira 1 item a cada 8 ticks (2,5 por segundo). O Baú de Expedição continua sendo o bloco escolhido, então deve ser reconhecido. Uma bolsa cheia (27 pilhas, até 1728 itens) leva cerca de 11,5 min para o funil esvaziar; se o JNPC voltar com outra bolsa cheia antes disso e o baú duplo não tiver espaço, a sobra vai para os baús temporários, como num baú cheio comum.
   - Testar: baú simples e duplo, bolsa cheia duas vezes seguidas, e o caso longe (depósito pela conta, `FarDeposit`).
+- **Corte de todas as árvores do Minecraft vanilla (agendado em 2026-12-07):** carvalho (pequeno e grande), bétula (e a alta), pinheiro (1x1 e gigante 2x2), selva (1x1 e gigante 2x2, com as vinhas), acácia, carvalho escuro (2x2), mangue (raízes e propágulo), cerejeira, carvalho pálido (2x2) e os fungos gigantes do Nether (carmesim e distorcido). Para cada uma: reconhece como natural, corta tudo (sem troncos flutuando), quebra só as folhas necessárias e replanta a espécie certa (ou não, pelas regras). Ao vivo e longe (`FarCatchUp`).
+- **Comportamento com mobs hostis e neutros (agendado em 2026-12-07):** hostis (zumbi, esqueleto, aranha, creeper, enderman provocado, bruxa) e neutros (enderman, lobo, abelha, lhama, golem de ferro, piglin zumbificado, urso polar, golfinho). O JNPC nunca deve provocar um neutro sem motivo (olhar o enderman, bater num piglin zumbificado e atrair o grupo), deve se defender quando atacado e não deve entrar em brigas que não são dele.
+- **Piglins e armadura de ouro (agendado em 2026-12-07):** o comportamento dos piglins com o JNPC **vestindo** alguma peça de ouro (no jogo normal, ficam neutros) e com ouro só **no inventário**, sem vestir (no jogo normal, atacam). Conferir se o JNPC provoca piglins (abrir baú, minerar ouro perto deles) e se, longe, o perigo da área leva isso em conta.
 
 ### Etapa 1 concluída (ajustes da Fase 4)
 
@@ -154,8 +159,9 @@ Testado com servidor + Watcher + Bob:
 - `max_jnpcs 0`, Bob entrou, saiu (fila) e entrou de novo: saiu da fila. Config devolvida a 5 e 24.
 - **Observação do teste:** o `debug farclock` adianta só o relógio longe, não o começo da sessão; por isso o primeiro teste longe (antes da lista `INACTIVITY_DUE`) voltou a patrulhar. No uso real o tempo longe passa de verdade e as duas contas batem; a lista deixa a saída garantida nos dois casos.
 
+**Decisão do usuário (2026-12-07):** quem sai da fila vira JNPC **perto da cama** (até 1 bloco), não onde deslogou. Feito: o JNPC nasce pelo `.dat` e logo vai à base pelo renascimento do jogo (`JnpcDeath.sendHome`): com cama, o jogo escolhe um lugar livre encostado nela; com âncora, perto dela; sem nenhuma, o spawn do mundo; a dimensão também muda se a cama estiver em outra. Testado: Bob deslogou em 20 120 40 com a cama em 28 120 26–27; ao abrir a vaga, o JNPC apareceu em 27 120 27, ao lado da cabeceira.
+
 Decisões tomadas pelo Claude na etapa 5 (**a confirmar com o usuário**):
-- A fila guarda a ficha do logout (posição, tarefas); quem sai da fila vira JNPC no lugar onde deslogou.
 - O jogador que entra estando na fila recebe a mensagem "seu personagem ficou esperando na fila e não fez nenhuma tarefa".
 - Baixar `max_jnpcs` não tira JNPCs que já existem: só os próximos logouts entram na fila.
 - Mudar `inactivity_hours` vale para os JNPCs ao vivo no próximo segundo; para um JNPC longe, o fim previsto foi calculado com o valor antigo e só é refeito quando ele volta.
@@ -174,7 +180,7 @@ Testado com servidor + Bob + Watcher:
 - Piso: com `fatigue_per_step` 1 e 7 h, o ritmo ficou em 28% (= 40% × 70%).
 - Longe, 2 min adiantados (andar 0 e freio 30 só para o teste, depois voltaram a 3 e 3): 9 pedras com 0 h e 7 com 7 h, exatamente a conta; parou por tempo.
 
-Decisões tomadas pelo Claude na etapa 4 (**a confirmar com o usuário**):
+Decisões tomadas pelo Claude na etapa 4 (**resposta do usuário em 2026-12-07: ok por enquanto; faltam testes de campo para decidir se algo muda**):
 - O piso padrão é 40% (no máximo 2,5x o tempo por bloco ou animal).
 - Os degraus são inteiros: o rendimento cai de uma vez a cada 3 h (não aos poucos).
 - A eficiência de 70% vale só para quebrar blocos; o intervalo da caça só sente o cansaço (ele já é um tempo fixo da config, não a velocidade de um jogador). O andar não fica mais lento.
