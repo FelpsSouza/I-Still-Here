@@ -167,6 +167,8 @@ Para acompanhar os JNPCs num mapa em forma de radar (ou gravar material de divul
 2. Abra `tools/radar/radar.html` no navegador. Não precisa de internet nem de servidor web.
 3. Clique em **Abrir radar.json** e escolha `<mundo>/i_still_here/radar/radar.json`. No Chrome e no Edge a página se atualiza sozinha; no Firefox, use **Recarregar**. **Abrir histórico** lê o `history.jsonl` da mesma pasta. **Demonstração** mostra dados inventados.
 
+O passo a passo completo, com onde fica a pasta do mundo em cada caso, está em [tools/radar/MANUAL.md](tools/radar/MANUAL.md).
+
 Privacidade: por padrão as coordenadas saem deslocadas por um valor sorteado a cada início do servidor (o mapa mantém a forma, mas não revela onde ficam as bases). `show_names false` troca os nomes por "JNPC 1", "Jogador 1"; `include_players false` tira os jogadores reais.
 
 ---
