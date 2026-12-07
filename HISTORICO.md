@@ -261,6 +261,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** com mod de lápide, o JNPC morre de verdade (`ServerPlayer.die`) depois do desgaste. Para o caso keepInventory (só a bolsa na lápide), o inventário é guardado à parte e a gamerule é desligada só durante a chamada. Depois, o JNPC "renasce" e o evento de renascimento é disparado, para o Epitaphs tirar a marca. Testado nos dois casos e com a morte seguinte do jogador real.
 **Lição:** para outro mod reagir a algo, faça a coisa acontecer pelo caminho do jogo, e confira nos `.class` do outro mod o que ele lê e o que ele guarda (aqui, a gamerule e uma marca de "morto").
 
+### A área de dragão que não aparecia
+**Problema:** no teste da área de dragão (uma vila no lugar do ninho), o perfil de perigo não marcava nenhum lugar, mesmo com o `/locate` achando a vila pela tag.
+**Causa:** três coisas. (1) O `/place structure` monta os blocos, mas não grava a estrutura no chunk; para o jogo, ali não há estrutura. (2) A busca por "peça da estrutura" só aceita um ponto dentro de uma peça (uma casa), não entre elas. (3) A caixa da vila ia só até y=107, e o chão da área ficava em y≈120, num morro.
+**Solução:** a área de dragão é a planta (x e z) da caixa da estrutura inteira, lida das referências que o chunk guarda. O `debug risk` mostra as estruturas do chunk do centro, o que revelou o problema da altura.
+**Lição:** o `/locate` diz onde uma estrutura PODERIA estar, não o que foi gravado no chunk. Para conferir, liste o que o chunk realmente guarda.
+
 ### Nomes anônimos que trocavam de lugar no radar
 **Problema (teste do radar):** com `radar.show_names false`, o Watcher virou "Jogador 1" e o JNPC do Bob virou "JNPC 2": uma só contagem para os dois tipos, refeita a cada retrato.
 **Causa:** a lista de nomes anônimos nascia vazia a cada gravação. Se a ordem dos jogadores mudasse, os números trocariam de dono, e os rastros e o replay da página iriam ligar pontos de pessoas diferentes.

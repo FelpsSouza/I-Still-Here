@@ -13,7 +13,8 @@
  *  - vale qualquer bloco com a capability de itens do NeoForge (baú, barril, caixa de shulker, baús
  *    de outros mods). O mod nunca pergunta "é um baú?": pergunta ao NeoForge se ali há um inventário;
  *  - exceto os blocos da tag i_still_here:jnpc_chest_refused (fornalhas, funil, suporte de poções...:
- *    têm inventário, mas não servem para guardar coisas) e o baú de sobra (some quando fica vazio);
+ *    têm inventário, mas não servem para guardar coisas; os baús de loot do Lootr, que guardam um
+ *    conteúdo separado para cada jogador) e o baú de sobra (some quando fica vazio);
  *  - só o jogador do livro escolhe; um livro sem jogador passa a ser de quem escolheu;
  *  - só vale um baú que o jogador poderia abrir normalmente: área protegida (proteção do spawn,
  *    borda do mundo), tranca e mods de claim recusam;

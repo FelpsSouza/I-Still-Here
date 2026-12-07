@@ -65,6 +65,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/tags/entity_type/jnpc_huntable.json` | Animais caçáveis (vaca, porco, galinha, ovelha, coelho, coguvaca). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_hunt_unavailable.json` | Mobs que o livro recusa com "não é possível caçar ... no momento" (padrão: Phantom). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_risk_ignored.json` | Monstros que **não** contam no perigo da área (Fase 4): chefes e o Warden (Wither, Dragão, Warden, Guardião Ancião). |
+| `resources/data/i_still_here/tags/worldgen/structure/jnpc_dragon_areas.json` | **Áreas de dragão** (estruturas): ninhos e cavernas de dragão do Ice and Fire (entradas opcionais). Os lugares da área de perigo que caem na planta dessas estruturas viram a "parte dragão" do perfil (`DangerProfile.dragonShare`); longe, há lutas contra dragão (`risk.dragon_encounters_per_hour`) que o JNPC só vence com `risk.dragon_win_chance` (10%). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_risk_own_rules.json` | Monstros com regras próprias de criação (slime, blaze, ghast, cubo de magma, piglins, hoglin): o perigo os confere com as regras normais do jogo, sem a conta de luz. |
 | `resources/data/i_still_here/tags/entity_type/jnpc_unknown_lands_mobs.json` | Monstros das "terras desconhecidas" (área que não pôde ser olhada): zumbi, esqueleto, aranha e creeper. |
 | `resources/data/i_still_here/tags/block/jnpc_chest_refused.json` | Tag dos blocos com inventário que **não** servem de Baú de Expedição (fornalhas, funil, suporte de poções, ejetor, compostor, estantes...). O host muda por datapack. |
@@ -526,6 +527,8 @@ JnpcManager.onServerTick → FarSimulation (a cada 1 s)
 | Horas de sessão até o JNPC ir embora de vez | config `balance.inactivity_hours` (24; 0 = nunca) |
 | Máximo de JNPCs ao mesmo tempo (o resto espera na fila) | config `balance.max_jnpcs` (5) |
 | Monstros que não contam no perigo / com regras próprias / das terras desconhecidas | datapack: tags de entidade `jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` |
+| Áreas de dragão e a chance de vencer um dragão | datapack: tag de estrutura `jnpc_dragon_areas`; config `risk.dragon_encounters_per_hour` e `risk.dragon_win_chance` |
+| Blocos recusados como Baú de Expedição (fornalhas, funil, baús do Lootr) | datapack: tag de bloco `jnpc_chest_refused` |
 | Quantos lugares o perigo olha e o tamanho da área | constantes no topo de `DangerScanner` (`SPOTS`...) |
 | Distância mínima e máxima do tiro de arco ao vivo | `JnpcCombat.RANGED_MIN_DISTANCE` (5) e `RANGED_MAX_DISTANCE` (20) |
 | Tempo de aproximação de graça na luta de arco longe | `FarCombat.RANGED_APPROACH_TICKS` (40 = 2 s) |

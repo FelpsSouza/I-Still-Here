@@ -957,6 +957,16 @@ public final class IStillHereCommand {
 			profile = DangerScanner.scan(jnpc, record.get().taskIndex());
 			header = "Perigo calculado agora (" + area.what() + ", raio " + area.radius() + " em volta de "
 					+ area.center().toShortString() + (area.surface() ? ", perto da superfície" : ", cubo inteiro") + "):";
+			// Estruturas que o chunk do centro guarda (ajuda a conferir a área de dragão).
+			java.util.List<String> structures = new java.util.ArrayList<>();
+			net.minecraft.core.Registry<net.minecraft.world.level.levelgen.structure.Structure> registry =
+					area.level().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+			for (net.minecraft.world.level.levelgen.structure.StructureStart start : area.level().structureManager()
+					.startsForStructure(net.minecraft.world.level.ChunkPos.containing(area.center()), structure -> true)) {
+				structures.add(registry.getKey(start.getStructure()) + " " + start.getBoundingBox());
+			}
+			String structureText = structures.isEmpty() ? "nenhuma" : String.join("; ", structures);
+			source.sendSuccess(() -> Component.literal("  estruturas no chunk do centro: " + structureText), false);
 		} else {
 			profile = record.get().danger();
 			header = "Perigo gravado na ficha quando o JNPC saiu do mundo:";
@@ -970,6 +980,10 @@ public final class IStillHereCommand {
 				+ DangerProfile.percent(profile.total(false)) + ", noite " + DangerProfile.percent(profile.total(true))), false);
 		if (profile.entries().isEmpty()) {
 			source.sendSuccess(() -> Component.literal("  nenhum monstro pode aparecer aqui"), false);
+		}
+		if (profile.dragonShare() > 0.0F) {
+			source.sendSuccess(() -> Component.literal("  área de dragão: " + DangerProfile.percent(profile.dragonShare())
+					+ " dos lugares (lutas contra dragão longe, risk.dragon_*)"), false);
 		}
 		for (DangerProfile.Entry entry : profile.entries()) {
 			source.sendSuccess(() -> Component.literal("  " + entry.mob() + ": dia " + DangerProfile.percent(entry.day())

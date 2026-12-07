@@ -1,6 +1,9 @@
 /*
  * BackpackNotice.java: o aviso da mochila nunca aberta (Fase 5, etapa 8; pedido do usuário em 2026-12-07).
  *
+ * VALE PARA QUALQUER ITEM COM ARMAZENAMENTO (mochila, cinto de ferramentas...): o aviso não diz
+ * "mochila", diz o nome do próprio item (variável %s da mensagem), pedido do usuário em 2026-12-07.
+ *
  * O PROBLEMA: algumas mochilas de outros mods (ex.: Sophisticated Backpacks) só criam o armazenamento na
  * primeira vez que o jogador as abre. Antes disso, o JNPC não consegue comer nem guardar nada nelas (ver
  * ContainerFood.isUnopenedContainer). Por isso, quando o jogador pega uma mochila assim, recebe no chat
@@ -47,7 +50,7 @@ public final class BackpackNotice {
 	 * Texto usado se o cliente não tiver a tradução (não deveria acontecer: o mod é obrigatório no
 	 * cliente). O %s é o nome da mochila.
 	 */
-	private static final String FALLBACK_TEXT = "Para o JNPC do I Still Here usar %s, abra a mochila pelo menos uma vez.";
+	private static final String FALLBACK_TEXT = "Para o JNPC do I Still Here usar o armazenamento de %s, abra-o pelo menos uma vez.";
 
 	/** De quantos em quantos ticks o inventário é olhado (20 ticks = 1 segundo). */
 	private static final int CHECK_INTERVAL_TICKS = 20;
@@ -75,7 +78,7 @@ public final class BackpackNotice {
 		if (last == null || slots.size() <= last) {
 			return; // primeira contagem da sessão, ou nenhuma mochila nova
 		}
-		// Nomeia a mochila do último espaço da lista (normalmente a que acabou de chegar; com várias, o
+		// Nomeia o item do último espaço da lista (normalmente a que acabou de chegar; com várias, o
 		// aviso vale para todas do mesmo jeito).
 		Component name = player.getInventory().getItem(slots.get(slots.size() - 1)).getHoverName();
 		MutableComponent message = Component.translatableWithFallback(MESSAGE_KEY, FALLBACK_TEXT, name);

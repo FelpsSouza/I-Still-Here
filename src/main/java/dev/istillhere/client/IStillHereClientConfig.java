@@ -25,7 +25,7 @@ public final class IStillHereClientConfig {
 	 * desligado, o aviso que o servidor manda é escondido.
 	 */
 	public static final ModConfigSpec.BooleanValue SHOW_BACKPACK_NOTICE = BUILDER
-			.comment("Mostrar o aviso de que uma mochila precisa ser aberta uma vez para o JNPC usá-la.")
+			.comment("Mostrar o aviso de que um item com armazenamento (mochila, cinto...) precisa ser aberto uma vez para o JNPC usá-lo.")
 			.define("show_backpack_notice", true);
 
 	/** A especificação pronta, registrada em IStillHereClient. */

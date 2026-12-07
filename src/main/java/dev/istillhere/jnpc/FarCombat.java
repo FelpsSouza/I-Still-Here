@@ -266,6 +266,11 @@ public final class FarCombat {
 		final double rateNight;
 		/** Variação do dano (risk.damage_variation). */
 		final double variation;
+		/**
+		 * Lutas contra dragão por tick (área de dragão: DangerProfile.dragonShare x
+		 * risk.dragon_encounters_per_hour); já somadas em {@link #rateDay} e {@link #rateNight}.
+		 */
+		final double dragonRate;
 
 		/**
 		 * @param foes         os monstros (corpo a corpo)
@@ -280,7 +285,7 @@ public final class FarCombat {
 		 * @param rateFactor   multiplicador das lutas (patrulha pacífica: risk.pacific_encounter_multiplier; senão 1)
 		 */
 		Plan(List<Foe> foes, List<@Nullable Foe> rangedFoes, int rangedSlot, long arrows, boolean unknown, int weaponSlot, long seed,
-				long clockAtStart, boolean advanceTime, double rateFactor) {
+				long clockAtStart, boolean advanceTime, double rateFactor, double dragonShare) {
 			this.foes = foes;
 			this.rangedFoes = rangedFoes;
 			this.rangedSlot = rangedSlot;
@@ -297,8 +302,9 @@ public final class FarCombat {
 				day += foe.day;
 				night += foe.night;
 			}
-			this.rateDay = day * perTick;
-			this.rateNight = night * perTick;
+			this.dragonRate = dragonShare * IStillHereConfig.RISK_DRAGON_ENCOUNTERS_PER_HOUR.get() * rateFactor / TICKS_PER_HOUR;
+			this.rateDay = day * perTick + this.dragonRate;
+			this.rateNight = night * perTick + this.dragonRate;
 			this.variation = IStillHereConfig.RISK_DAMAGE_VARIATION.get();
 		}
 
@@ -373,6 +379,11 @@ public final class FarCombat {
 		 */
 		public Fight fight(long t, Tally tally) {
 			boolean night = this.isNight(t);
+			// Área de dragão: a parte das lutas que é contra dragão (taxa do dragão / taxa total da hora).
+			double rate = night ? this.rateNight : this.rateDay;
+			if (this.dragonRate > 0.0 && this.random.nextDouble() * rate < this.dragonRate) {
+				return this.dragonFight(tally);
+			}
 			double total = 0.0;
 			for (Foe foe : this.foes) {
 				total += night ? foe.night : foe.day;
@@ -410,7 +421,35 @@ public final class FarCombat {
 			tally.xp += chosen.xp * (this.unknown ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1);
 			return new Fight(chosen, damage);
 		}
+
+		/**
+		 * Uma luta contra dragão (área de dragão). O JNPC só vence com a chance
+		 * risk.dragon_win_chance (baixa, pedido do usuário em 2026-12-07): vencendo, foge sem dano e sem
+		 * despojos (o dragão não é morto); perdendo, toma um dano que nenhuma vida aguenta e a sessão
+		 * acaba em morte (FarClock). O dragão não entra nas mortes ({@code kills}), que viram despojos.
+		 *
+		 * @param tally as somas
+		 * @return a luta
+		 */
+		private Fight dragonFight(Tally tally) {
+			boolean won = this.random.nextDouble() < IStillHereConfig.RISK_DRAGON_WIN_CHANCE.get();
+			float damage = won ? 0.0F : DRAGON_LETHAL_DAMAGE;
+			tally.fights++;
+			return new Fight(new Foe(DRAGON_KILLER, 0.0, 0.0, damage, 0.0F, 0, 0, 0), damage);
+		}
 	}
+
+	/**
+	 * ID usado como "quem matou" quando um dragão vence (não é um tipo de entidade: o aviso usa
+	 * JnpcDeath.killerName, que o traduz para "um dragão").
+	 */
+	public static final Identifier DRAGON_KILLER = Identifier.fromNamespaceAndPath(dev.istillhere.IStillHere.MOD_ID, "dragon");
+
+	/**
+	 * Dano de uma luta perdida para um dragão: mais que qualquer vida de jogador, para a luta ser a morte
+	 * do JNPC (o FarClock vê a vida chegar a zero).
+	 */
+	private static final float DRAGON_LETHAL_DAMAGE = 10_000.0F;
 
 	/**
 	 * O resultado de uma luta.
@@ -459,7 +498,8 @@ public final class FarCombat {
 				rangedFoes.add(bow.isEmpty() ? null : rangedFoe(player, level, bow, entry));
 			}
 		}
-		if (foes.isEmpty()) {
+		// Sem monstros comuns, só há luta se a área tiver dragão (todas as lutas serão contra ele).
+		if (foes.isEmpty() && profile.dragonShare() <= 0.0F) {
 			return null;
 		}
 		boolean advanceTime = level.getGameRules().get(GameRules.ADVANCE_TIME);
@@ -468,7 +508,7 @@ public final class FarCombat {
 			return null; // o host desligou as lutas da patrulha pacífica longe
 		}
 		return new Plan(List.copyOf(foes), java.util.Collections.unmodifiableList(rangedFoes), rangedSlot, arrows, unknown, weaponSlot, seed,
-				clockAtStart, advanceTime, rateFactor);
+				clockAtStart, advanceTime, rateFactor, profile.dragonShare());
 	}
 
 	/**

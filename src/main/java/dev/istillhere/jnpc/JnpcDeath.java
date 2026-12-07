@@ -359,6 +359,9 @@ public final class JnpcDeath {
 		if (id == null) {
 			return "um perigo desconhecido";
 		}
+		if (id.equals(FarCombat.DRAGON_KILLER)) {
+			return "um dragão"; // luta longe numa área de dragão (não é um tipo de entidade)
+		}
 		return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(id)
 				.map(type -> type.getDescription().getString()).orElse(id.toString());
 	}

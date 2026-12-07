@@ -112,7 +112,11 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ **Claims (FTB Chunks):** dentro do claim de outro time, o JNPC não quebra blocos, não abre o Baú de Expedição e não põe baú temporário. Ele desiste do bloco uma vez, sem ficar tentando.
 - ✅ **Armazenamentos de mods como Baú de Expedição:** baú e barril do Sophisticated Storage e gaveta do Functional Storage recebem a bolsa inteira. A "interface" do Refined Storage e do AE2 recebe 9 pilhas por vez (passa para a rede aos poucos), e o resto vai para um baú temporário, como num baú cheio.
 - ✅ **Comida dentro de mochilas (opção B):** sem comida solta no inventário, o JNPC come a de dentro de itens com inventário (mochilas de mods, caixa de shulker), ao vivo e na conta longe. Primeiro a comida solta. Testado com a mochila do Sophisticated Backpacks (depois de aberta uma vez).
-- ✅ **Aviso da mochila nunca aberta:** ao pegar uma mochila que ainda não foi aberta (o armazenamento dela só existe depois da primeira abertura), o jogador lê no chat que precisa abri-la uma vez para o JNPC usá-la. O aviso pode ser desligado em Esc > Mods > I Still Here > Config (opção do cliente de cada jogador).
+- ✅ **Baús do Lootr:** não podem ser escolhidos como Baú de Expedição (cada jogador vê um conteúdo próprio neles). Tag `jnpc_chest_refused`.
+- ✅ **ToolBelt:** o cinto já tem inventário sem ser aberto, então não recebe o aviso abaixo. (O JNPC ainda não usa as ferramentas do cinto.)
+- ✅ **FTB Quests e Apotheosis:** o JNPC não completa nem avança missões. O FTB Quests já ignora jogadores falsos (matar, coletar, dimensão, abrir baú); os níveis de mundo do Apotheosis são liberados por conquistas, que o JNPC não ganha. 🟡 As estatísticas do jogo continuam contando (decisão antiga), e missões de estatística as leem: ver `PROXIMOS_PASSOS.md`.
+- ✅ **Áreas de dragão (Ice and Fire):** perto de um ninho ou caverna de dragão, longe dos jogadores, há lutas contra dragão que o JNPC quase sempre perde (10% de vitória, configurável). Testado com uma vila no lugar do ninho (datapack de teste): morte "por um dragão" e lápide.
+- ✅ **Aviso da mochila nunca aberta:** ao pegar uma mochila que ainda não foi aberta (o armazenamento dela só existe depois da primeira abertura), o jogador lê no chat, com o nome do item, que precisa abri-lo uma vez para o JNPC usá-lo (vale para qualquer item com armazenamento). O aviso pode ser desligado em Esc > Mods > I Still Here > Config (opção do cliente de cada jogador).
 
 ---
 

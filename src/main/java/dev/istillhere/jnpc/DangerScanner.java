@@ -212,6 +212,7 @@ public final class DangerScanner {
 		boolean peaceful = level.getDifficulty() == Difficulty.PEACEFUL;
 		Map<EntityType<?>, Sum> sums = new LinkedHashMap<>();
 		int spots = 0;
+		int dragonSpots = 0;
 		for (int i = 0; i < SPOTS; i++) {
 			int x = area.center().getX() + spotRandom.nextIntBetweenInclusive(-area.radius(), area.radius());
 			int z = area.center().getZ() + spotRandom.nextIntBetweenInclusive(-area.radius(), area.radius());
@@ -227,13 +228,18 @@ public final class DangerScanner {
 				continue;
 			}
 			BlockPos pos = findFloor(area, x, z, startY);
+			// Área de dragão: olhada no chão achado ou, sem chão, na altura do centro da área.
+			if (isDragonArea(level, pos != null ? pos : new BlockPos(x, area.center().getY(), z))) {
+				dragonSpots++;
+			}
 			if (pos != null) {
 				addSpot(level, pos, random, sums);
 			}
 			// Sem chão (ex.: só pedra maciça no pedaço do cubo): o lugar conta, mas sem perigo. O jogo
 			// também "gasta" tentativas assim.
 		}
-		return toProfile(spots, sums);
+		DangerProfile profile = toProfile(spots, sums);
+		return spots == 0 ? profile : new DangerProfile(profile.spots(), profile.entries(), (float) dragonSpots / spots);
 	}
 
 	/**
@@ -446,6 +452,40 @@ public final class DangerScanner {
 		}
 		entries.sort(Comparator.comparingDouble(DangerProfile.Entry::night).reversed());
 		return new DangerProfile(spots, List.copyOf(entries));
+	}
+
+	/**
+	 * TAG de estruturas "área de dragão" (data/i_still_here/tags/worldgen/structure/jnpc_dragon_areas.json):
+	 * ninhos e cavernas de dragão (Ice and Fire, entradas opcionais). Os dragões desses mods não nascem
+	 * pelas regras de spawn: são postos no mundo junto com a estrutura. Por isso a conta comum não os vê
+	 * e esta tag marca o lugar. Pedido do usuário em 2026-12-07; o host pode pôr outras estruturas.
+	 */
+	public static final TagKey<net.minecraft.world.level.levelgen.structure.Structure> DRAGON_AREAS = TagKey.create(Registries.STRUCTURE,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_dragon_areas"));
+
+	/**
+	 * Diz se um lugar fica dentro da ÁREA de uma estrutura da tag {@link #DRAGON_AREAS}: a planta (x e z)
+	 * da caixa que envolve a estrutura inteira, não só as peças (o dragão voa em volta do ninho; um lugar entre duas
+	 * peças também é perigoso). Só chamado com o chunk carregado (as estruturas do chunk já estão na
+	 * memória). O chunk guarda "referências" das estruturas que passam por ele; daí vêm as candidatas.
+	 *
+	 * @param level a dimensão
+	 * @param pos   o lugar
+	 * @return {@code true} se é área de dragão
+	 */
+	static boolean isDragonArea(ServerLevel level, BlockPos pos) {
+		net.minecraft.core.Registry<net.minecraft.world.level.levelgen.structure.Structure> registry =
+				level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+		for (net.minecraft.world.level.levelgen.structure.StructureStart start : level.structureManager().startsForStructure(
+				net.minecraft.world.level.ChunkPos.containing(pos), structure -> registry.wrapAsHolder(structure).is(DRAGON_AREAS))) {
+			// Só a planta (x e z): o dragão voa, então a altura não importa. Sem isso, um morro acima da
+			// caixa da estrutura (que só vai até o telhado mais alto) ficaria fora da área.
+			net.minecraft.world.level.levelgen.structure.BoundingBox box = start.getBoundingBox();
+			if (pos.getX() >= box.minX() && pos.getX() <= box.maxX() && pos.getZ() >= box.minZ() && pos.getZ() <= box.maxZ()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Somas de um monstro durante a conta (só usado aqui dentro). */

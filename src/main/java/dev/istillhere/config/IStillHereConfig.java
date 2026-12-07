@@ -294,6 +294,19 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue RISK_PACIFIC_ENCOUNTER_MULTIPLIER;
 
 	/**
+	 * risk.dragon_encounters_per_hour: lutas contra dragão por hora longe numa área TODA de dragão
+	 * (estruturas da tag jnpc_dragon_areas); a área real usa a fração dela (DangerProfile.dragonShare).
+	 * Pedido do usuário em 2026-12-07. Ver FarCombat.
+	 */
+	public static final ModConfigSpec.DoubleValue RISK_DRAGON_ENCOUNTERS_PER_HOUR;
+
+	/**
+	 * risk.dragon_win_chance: chance de o JNPC sobreviver a uma luta contra dragão longe (taxa de sucesso
+	 * baixa, pedido do usuário). Perdeu = morte do JNPC.
+	 */
+	public static final ModConfigSpec.DoubleValue RISK_DRAGON_WIN_CHANCE;
+
+	/**
 	 * risk.damage_variation: quanto o dano de cada luta varia em volta da média (0,25 = de 75% a 125%).
 	 */
 	public static final ModConfigSpec.DoubleValue RISK_DAMAGE_VARIATION;
@@ -804,6 +817,13 @@ public final class IStillHereConfig {
 				.comment("Na patrulha pacífica longe, as lutas esperadas são multiplicadas por isto: ele foge das brigas, mas um encontro",
 						"raro ainda acontece (0.25 = um quarto das lutas). 0 = nenhuma luta; 1 = como as outras tarefas.")
 				.defineInRange("pacific_encounter_multiplier", 0.25, 0.0, 1.0));
+		RISK_DRAGON_ENCOUNTERS_PER_HOUR = register(builder
+				.comment("Lutas contra dragão por hora longe numa área toda de dragão (estruturas da tag i_still_here:jnpc_dragon_areas,",
+						"ex.: ninhos e cavernas do Ice and Fire). A área real usa a fração dela. 0 = nenhuma.")
+				.defineInRange("dragon_encounters_per_hour", 2.0, 0.0, 100.0));
+		RISK_DRAGON_WIN_CHANCE = register(builder
+				.comment("Chance de o JNPC sobreviver a uma luta contra dragão longe (0.1 = 10%). Perdeu = morte do JNPC.")
+				.defineInRange("dragon_win_chance", 0.1, 0.0, 1.0));
 		RISK_DAMAGE_VARIATION = register(builder
 				.comment("Variação do dano de cada luta em volta da média (0.25 = de 75% a 125%).")
 				.defineInRange("damage_variation", 0.25, 0.0, 1.0));

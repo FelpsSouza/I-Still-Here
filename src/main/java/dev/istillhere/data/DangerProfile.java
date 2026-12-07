@@ -30,11 +30,25 @@ import net.minecraft.resources.Identifier;
  *                olhada (chunks descarregados): perigo desconhecido, não "zero"
  * @param entries um item por tipo de monstro com chance maior que zero, do mais provável (de noite)
  *                para o menos
+ * @param dragonShare fração dos lugares olhados que fica dentro de uma "área de dragão" (estruturas da
+ *                tag i_still_here:jnpc_dragon_areas, ex.: ninhos e cavernas de dragão do Ice and Fire);
+ *                0 = nenhuma. Longe, aumenta as lutas contra dragão (ver FarCombat). Pedido do usuário
+ *                em 2026-12-07.
  */
-public record DangerProfile(int spots, List<Entry> entries) {
+public record DangerProfile(int spots, List<Entry> entries, float dragonShare) {
 
 	/** Perfil vazio: nada olhado ainda (fichas antigas e JNPCs no mundo). */
 	public static final DangerProfile UNKNOWN = new DangerProfile(0, List.of());
+
+	/**
+	 * Perfil sem área de dragão (fichas antigas, terras desconhecidas).
+	 *
+	 * @param spots   lugares olhados
+	 * @param entries os monstros
+	 */
+	public DangerProfile(int spots, List<Entry> entries) {
+		this(spots, entries, 0.0F);
+	}
 
 	/**
 	 * Um tipo de monstro possível na área.
@@ -62,7 +76,9 @@ public record DangerProfile(int spots, List<Entry> entries) {
 	 */
 	public static final Codec<DangerProfile> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("spots", 0).forGetter(DangerProfile::spots),
-			Entry.CODEC.listOf().lenientOptionalFieldOf("mobs", List.of()).forGetter(DangerProfile::entries)
+			Entry.CODEC.listOf().lenientOptionalFieldOf("mobs", List.of()).forGetter(DangerProfile::entries),
+			// optionalFieldOf com padrão 0: fichas gravadas antes deste campo continuam lendo.
+			Codec.FLOAT.optionalFieldOf("dragon_share", 0.0F).forGetter(DangerProfile::dragonShare)
 	).apply(instance, DangerProfile::new));
 
 	/**
@@ -113,6 +129,9 @@ public record DangerProfile(int spots, List<Entry> entries) {
 						.append(percent(entry.night())).append(" x").append(String.format(java.util.Locale.ROOT, "%.1f", entry.group()));
 			}
 			text.append(')');
+		}
+		if (this.dragonShare > 0.0F) {
+			text.append(", dragon area ").append(percent(this.dragonShare));
 		}
 		return text.toString();
 	}
