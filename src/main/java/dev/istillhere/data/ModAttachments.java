@@ -16,7 +16,8 @@
  * ExpeditionBag (bolsa de expedição, Fase 3); OWNER_NOTICES, pela OwnerNotices (avisos do JNPC ao jogador);
  * FAR_CLOCK_APPLIED, pelo FarClock (simulação longe, Fase 4); TREE_CUT, pelo GatherBehavior (árvore
  * em corte, Fase 5); WORK_SESSION_START, pelo WorkPace (rendimento decrescente, Fase 5); PILLAR_BORROWED,
- * pela PillarClimb (blocos da torre tirados do inventário, Fase 5).
+ * pela PillarClimb (blocos da torre tirados do inventário, Fase 5); EXPEDITION_PLACES e EXPEDITION_STATE,
+ * pela expedição (ExpeditionPlaces, ExpeditionBehavior; Fase 5).
  */
 package dev.istillhere.data;
 
@@ -142,6 +143,30 @@ public final class ModAttachments {
 					// unboundedMap: um mapa "id do item -> número" no arquivo (ex.: minecraft:oak_planks: 3).
 					.serialize(Codec.unboundedMap(BuiltInRegistries.ITEM.byNameCodec(), Codec.INT).fieldOf("blocks"),
 							borrowed -> !borrowed.isEmpty())
+					.build());
+
+	/**
+	 * Lugares desbloqueados para expedições (pedido do usuário em 2026-12-07): biomas e estruturas que o
+	 * jogador real já pisou, com a "foto" de cada um (ExpeditionPlace). Gravado no .dat, então o JNPC
+	 * (mesmo arquivo) os conhece. {@code copyOnDeath}: morrer não apaga o que o jogador já explorou.
+	 * Lista vazia não é gravada. Ver jnpc/ExpeditionPlaces.
+	 */
+	public static final Supplier<AttachmentType<List<ExpeditionPlace>>> EXPEDITION_PLACES = ATTACHMENT_TYPES.register(
+			"expedition_places",
+			() -> AttachmentType.<List<ExpeditionPlace>>builder(() -> List.of())
+					.serialize(ExpeditionPlace.CODEC.listOf().fieldOf("places"), places -> !places.isEmpty())
+					.copyOnDeath()
+					.build());
+
+	/**
+	 * A expedição em curso do JNPC (ExpeditionState): linha, destino e fase. Gravada no .dat para valer
+	 * entre as saídas e voltas do mundo e depois de um reinício. Sem expedição não é gravada. Sem
+	 * copyOnDeath: a morte do JNPC encerra a expedição.
+	 */
+	public static final Supplier<AttachmentType<ExpeditionState>> EXPEDITION_STATE = ATTACHMENT_TYPES.register(
+			"expedition_state",
+			() -> AttachmentType.builder(() -> ExpeditionState.NONE)
+					.serialize(ExpeditionState.CODEC.fieldOf("expedition"), state -> state.active())
 					.build());
 
 	/** Construtor privado: a classe só tem campos e métodos estáticos. */

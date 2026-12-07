@@ -190,6 +190,12 @@ public final class RadarExport {
 				entry.addProperty("state", "traveling");
 				entry.addProperty("arrivesInSeconds", Math.max(0L, (record.arrivalAtMillis() - nowMillis) / 1000L));
 				record.travel().from().ifPresent(from -> addGlobal(entry, "pos", from, hide));
+				// Destino da viagem: a base, o lugar de uma expedição ou o Baú de Expedição (a ficha guarda em
+				// farPos onde o JNPC estará ao chegar). Sem ele, a página diria sempre "chega em casa".
+				record.farPos().ifPresent(to -> {
+					entry.addProperty("destinationDimension", to.dimension().identifier().toString());
+					addPosition(entry, "destination", Vec3.atBottomCenterOf(to.pos()), hide);
+				});
 			} else if (record.isFar()) {
 				entry.addProperty("state", "far");
 				addGlobal(entry, "pos", record.farPos().orElseThrow(), hide);
@@ -260,7 +266,7 @@ public final class RadarExport {
 	 * Tipo da tarefa em uma palavra (para a cor e o ícone da página).
 	 *
 	 * @param task a tarefa
-	 * @return "patrol", "follow", "gather" ou "hunt"
+	 * @return "patrol", "follow", "gather", "hunt" ou "expedition"
 	 */
 	private static String taskType(JnpcTask task) {
 		return switch (task) {
@@ -268,6 +274,7 @@ public final class RadarExport {
 			case JnpcTask.Follow ignored -> "follow";
 			case JnpcTask.Gather ignored -> "gather";
 			case JnpcTask.Hunt ignored -> "hunt";
+			case JnpcTask.Expedition ignored -> "expedition";
 		};
 	}
 
@@ -275,7 +282,7 @@ public final class RadarExport {
 	 * Raio da tarefa em volta da base, se ela tiver um.
 	 *
 	 * @param task a tarefa
-	 * @return o raio em blocos, ou {@code null} no "seguir"
+	 * @return o raio em blocos, ou {@code null} no "seguir" e na expedição (longe da base)
 	 */
 	private static @Nullable Integer taskRadius(JnpcTask task) {
 		return switch (task) {
@@ -283,6 +290,7 @@ public final class RadarExport {
 			case JnpcTask.Gather gather -> gather.radius();
 			case JnpcTask.Hunt hunt -> hunt.radius();
 			case JnpcTask.Follow ignored -> null;
+			case JnpcTask.Expedition ignored -> null;
 		};
 	}
 

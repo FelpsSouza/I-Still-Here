@@ -12,6 +12,11 @@
  * um animal da lista e sorteia a loot table dele (FarWork). Nenhum animal real morre; o freio anti-farm
  * é o intervalo da caça longe (patrol.hunt_interval x far.hunt_interval_multiplier).
  *
+ * EXPEDIÇÃO (Fase 5, pedido do usuário em 2026-12-07): a anotação vem do lugar desbloqueado
+ * (ExpeditionPlace: blocos, animais e baús da estrutura) e leva mais três dados: os baús da estrutura
+ * (loot tables), a DIFICULDADE do lugar (multiplica as lutas longe, FarCombat) e a RECOMPENSA (divide o
+ * tempo por bloco e o intervalo da caça, e multiplica os sorteios dos baús, FarWork).
+ *
  * Este arquivo só guarda e grava os números (record + codec). A busca fica em jnpc/WorkScanner.java e o
  * uso em jnpc/FarWork.java. A ficha (JnpcRecord) leva um WorkProfile no campo "work".
  */
@@ -29,12 +34,46 @@ import net.minecraft.resources.Identifier;
  *                livro mudou e a linha não é mais do mesmo tipo, a anotação não vale
  * @param blocks  os blocos-alvo achados na área (minerar/coletar), um item por tipo de bloco, do mais
  *                comum para o menos
- * @param animals os animais que podem ser caçados (caçar, patrulha ativa), um item por tipo
+ * @param animals    os animais que podem ser caçados (caçar, patrulha ativa), um item por tipo
+ * @param chests     baús de estrutura (só na expedição): loot tables e quantos baús
+ * @param difficulty dificuldade do lugar (só na expedição; 1 = normal): multiplica as lutas longe
+ * @param reward     fator de recompensa (só na expedição; 1 = normal): mais perigo, mais recompensa
  */
-public record WorkProfile(int line, List<BlockCount> blocks, List<AnimalCount> animals) {
+public record WorkProfile(int line, List<BlockCount> blocks, List<AnimalCount> animals, List<LootCount> chests, float difficulty,
+		float reward) {
 
 	/** Nada anotado (JNPC no mundo, tarefa que não rende longe, fichas antigas). */
 	public static final WorkProfile NONE = new WorkProfile(-1, List.of(), List.of());
+
+	/**
+	 * Anotação de uma tarefa comum (minerar, coletar, caçar, patrulhar): sem baús, dificuldade e
+	 * recompensa normais (1).
+	 *
+	 * @param line    a linha do livro
+	 * @param blocks  os blocos-alvo
+	 * @param animals os animais
+	 */
+	public WorkProfile(int line, List<BlockCount> blocks, List<AnimalCount> animals) {
+		this(line, blocks, animals, List.of(), 1.0F, 1.0F);
+	}
+
+	/**
+	 * Uma loot table de baú achada numa estrutura e quantos baús ainda fechados a usavam.
+	 *
+	 * <p>LOOT TABLE: a "tabela de sorteio" do jogo que diz o que um baú de estrutura (ou um bloco, ou um
+	 * monstro) entrega. Mods de estrutura trazem as suas; por isso a expedição guarda só o ID.
+	 *
+	 * @param table o ID da loot table (ex.: minecraft:chests/simple_dungeon)
+	 * @param count quantos baús fechados a usavam
+	 */
+	public record LootCount(Identifier table, int count) {
+
+		/** Codec de um item. */
+		public static final Codec<LootCount> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+				Identifier.CODEC.fieldOf("table").forGetter(LootCount::table),
+				Codec.INT.fieldOf("count").forGetter(LootCount::count)
+		).apply(instance, LootCount::new));
+	}
 
 	/**
 	 * Um tipo de bloco-alvo e quantos existem na área.
@@ -74,7 +113,11 @@ public record WorkProfile(int line, List<BlockCount> blocks, List<AnimalCount> a
 	public static final Codec<WorkProfile> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("line", -1).forGetter(WorkProfile::line),
 			BlockCount.CODEC.listOf().lenientOptionalFieldOf("blocks", List.of()).forGetter(WorkProfile::blocks),
-			AnimalCount.CODEC.listOf().lenientOptionalFieldOf("animals", List.of()).forGetter(WorkProfile::animals)
+			AnimalCount.CODEC.listOf().lenientOptionalFieldOf("animals", List.of()).forGetter(WorkProfile::animals),
+			// Campos novos da expedição: fichas antigas não os têm (sem baús, dificuldade e recompensa 1).
+			LootCount.CODEC.listOf().lenientOptionalFieldOf("chests", List.of()).forGetter(WorkProfile::chests),
+			Codec.FLOAT.optionalFieldOf("difficulty", 1.0F).forGetter(WorkProfile::difficulty),
+			Codec.FLOAT.optionalFieldOf("reward", 1.0F).forGetter(WorkProfile::reward)
 	).apply(instance, WorkProfile::new));
 
 	/** @return quantos blocos-alvo foram achados ao todo */
@@ -118,6 +161,12 @@ public record WorkProfile(int line, List<BlockCount> blocks, List<AnimalCount> a
 				text.append(this.animals.get(i).animal()).append(" x").append(this.animals.get(i).count());
 			}
 			text.append(')');
+		}
+		if (!this.chests.isEmpty()) {
+			text.append(", chests ").append(this.chests);
+		}
+		if (this.difficulty != 1.0F || this.reward != 1.0F) {
+			text.append(String.format(java.util.Locale.ROOT, ", difficulty x%.2f, reward x%.2f", this.difficulty, this.reward));
 		}
 		return text.toString();
 	}

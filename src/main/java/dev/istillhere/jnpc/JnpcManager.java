@@ -126,6 +126,12 @@ public final class JnpcManager {
 	private static final Map<UUID, Long> DEPOSIT_TRIP_MILLIS = new LinkedHashMap<>();
 
 	/**
+	 * Viagens de ida de uma expedição (Fase 5) pedidas neste tick: UUID → destino. Um pedido aqui também
+	 * está em {@link #TRAVEL_REQUESTS}; a diferença é o destino (o lugar da expedição, não a base).
+	 */
+	private static final Map<UUID, GlobalPos> EXPEDITION_TRIPS = new LinkedHashMap<>();
+
+	/**
 	 * Pedidos de saída por fome (fim do "sem comida"), executados no fim do tick do servidor, pelo
 	 * mesmo motivo da viagem: tirar um jogador do mundo no meio do tick dele é arriscado.
 	 */
@@ -184,6 +190,7 @@ public final class JnpcManager {
 		RECENTLY_REMOVED.clear();
 		TRAVEL_REQUESTS.clear();
 		DEPOSIT_TRIP_MILLIS.clear();
+		EXPEDITION_TRIPS.clear();
 		STARVATION_LEAVES.clear();
 		FULL_BAG_LEAVES.clear();
 		INACTIVITY_DUE.clear();
@@ -237,6 +244,7 @@ public final class JnpcManager {
 		PENDING.clear();
 		TRAVEL_REQUESTS.clear();
 		DEPOSIT_TRIP_MILLIS.clear();
+		EXPEDITION_TRIPS.clear();
 		// Um JNPC que ia sair por fome no desligamento fica na lista e volta no próximo início, com o
 		// relógio gravado: sai logo depois. O mesmo vale para a saída por bolsa cheia.
 		STARVATION_LEAVES.clear();
@@ -583,6 +591,12 @@ public final class JnpcManager {
 				return false;
 			}
 			NeoForge.EVENT_BUS.post(new PlayerEvent.LoadFromFile(jnpc, playerList.getPlayerIo().getPlayerDir(), jnpc.getStringUUID()));
+			// Expedição (Fase 5): o lugar das terras desconhecidas foi sorteado sem conhecer o terreno (a
+			// altura é só um palpite). Nascendo ali, o JNPC precisa de um chão seguro, senão nasceria dentro
+			// da pedra ou no ar.
+			if (ExpeditionPlaces.state(jnpc).isPresent()) {
+				position = FarSimulation.groundForExpedition(level, position);
+			}
 			jnpc.snapTo(position, rotation.x, rotation.y);
 			// Fase 5, etapa 4: começo da sessão de trabalho (rendimento decrescente). Só no nascimento
 			// depois do logout; voltando do longe ou de um reinício, o começo gravado no .dat continua.
@@ -609,6 +623,9 @@ public final class JnpcManager {
 				if (caught.isPresent() && caught.get().end() == FarClock.End.DEATH) {
 					farKiller = JnpcDeath.killerName(caught.get().fights().killer());
 				}
+				// Expedição (Fase 5): o trabalho desta sessão soma ao total; acabado, a linha da expedição
+				// manda o JNPC para casa (ExpeditionBehavior, no resumeAt abaixo).
+				caught.ifPresent(result -> ExpeditionPlaces.addWork(jnpc, result.taskTicks(), result.end() == FarClock.End.EXPEDITION_DONE));
 				if (caught.isPresent()) {
 					starvingTicks = caught.get().starvingTicks();
 					fullBagTicks = caught.get().fullBagTicks();
@@ -983,6 +1000,20 @@ public final class JnpcManager {
 	}
 
 	/**
+	 * Pede a viagem de ida de uma expedição (Fase 5): o JNPC some e "viaja" pela conta até o lugar. É a
+	 * mesma viagem da volta para casa (ficha "viajando", fome de andar, risco depois de
+	 * far.travel_safe_minutes), com o lugar como destino. Ninguém o encontra no caminho (sem ponto de
+	 * partida na ficha): a ida não tem a volta a pé da etapa 7b.
+	 *
+	 * @param jnpc        o JNPC
+	 * @param destination o lugar da expedição
+	 */
+	public static void requestExpedition(JnpcPlayer jnpc, GlobalPos destination) {
+		EXPEDITION_TRIPS.put(jnpc.getUUID(), destination);
+		TRAVEL_REQUESTS.put(jnpc.getUUID(), jnpc);
+	}
+
+	/**
 	 * Faz as viagens pedidas neste tick.
 	 *
 	 * <p>Ordem (importa):
@@ -1010,8 +1041,20 @@ public final class JnpcManager {
 		for (JnpcPlayer jnpc : requests) {
 			Optional<JnpcRecord> record = data.get(jnpc.getUUID());
 			Long depositMillis = DEPOSIT_TRIP_MILLIS.remove(jnpc.getUUID());
+			GlobalPos expedition = EXPEDITION_TRIPS.remove(jnpc.getUUID());
 			if (jnpc.isRemoved() || record.isEmpty()) {
 				continue; // já saiu (jogador entrou, /istillhere clear...)
+			}
+			if (expedition != null) {
+				ServerLevel destinationLevel = server.getLevel(expedition.dimension());
+				if (destinationLevel != null) {
+					HomePoint destination = new HomePoint(destinationLevel, Vec3.atBottomCenterOf(expedition.pos()), jnpc.getYRot());
+					double speed = IStillHereConfig.PATROL_TRAVEL_SPEED.get(); // blocos por segundo
+					long millis = Math.max(MIN_TRAVEL_MILLIS, (long) (travelDistance(jnpc, destination) / speed * 1000.0));
+					startTrip(server, data, jnpc, record.get(), destination, millis, false);
+					continue;
+				}
+				// Dimensão do lugar removida (mod tirado): a expedição vira uma volta para casa comum.
 			}
 			if (depositMillis != null) {
 				// Viagem de depósito (etapa 7c): destino = o próprio lugar; sem partida (não é encontrável).
@@ -1072,10 +1115,14 @@ public final class JnpcManager {
 		if (meetable) {
 			IStillHere.LOGGER.info("JNPC of {} is traveling home ({} blocks, {} s)",
 					jnpc.getPlainTextName(), (long) travelDistance(jnpc, home), millis / 1000L);
+		} else if (ExpeditionPlaces.state(jnpc).filter(state -> state.phase() == dev.istillhere.data.ExpeditionState.Phase.GOING).isPresent()) {
+			IStillHere.LOGGER.info("JNPC of {} is traveling to its expedition place ({} blocks, {} s)",
+					jnpc.getPlainTextName(), (long) travelDistance(jnpc, home), millis / 1000L);
 		} else {
 			IStillHere.LOGGER.info("JNPC of {} is traveling to its expedition chest and back ({} s)", jnpc.getPlainTextName(), millis / 1000L);
 		}
-		jnpc.connection.disconnect(Component.literal("Viajando para casa"));
+		// Texto neutro: a mesma saída serve para a volta para casa, a ida da expedição e a viagem de depósito.
+		jnpc.connection.disconnect(Component.literal("Viajando"));
 	}
 
 	/**
@@ -1123,7 +1170,7 @@ public final class JnpcManager {
 				// farSince NÃO muda: a sessão continua a mesma (etapa 7).
 				data.put(arrived);
 				saveNow(server);
-				IStillHere.LOGGER.info("JNPC of {} arrived home with no real player nearby: it stays as data", record.name());
+				IStillHere.LOGGER.info("JNPC of {} arrived (home or expedition place) with no real player nearby: it stays as data", record.name());
 				continue;
 			}
 			// Ficha antiga (viagem começada antes da Fase 4, sem farPos) ou jogador perto: nasce na base.
@@ -1132,7 +1179,7 @@ public final class JnpcManager {
 			arrived = arrived.withoutFar();
 			data.put(arrived);
 			if (spawn(server, arrived, session)) {
-				IStillHere.LOGGER.info("JNPC of {} arrived home", record.name());
+				IStillHere.LOGGER.info("JNPC of {} arrived (home or expedition place)", record.name());
 			} else {
 				data.remove(record.uuid());
 			}
@@ -1178,7 +1225,7 @@ public final class JnpcManager {
 		FarSimulation.forget(jnpc.getUUID());
 		if (jnpc.isTravelingHome()) {
 			// Saiu para viajar: a ficha fica (com a hora da chegada) e o JNPC volta em checkArrivals.
-			IStillHere.LOGGER.info("JNPC of {} left the world to travel home", jnpc.getPlainTextName());
+			IStillHere.LOGGER.info("JNPC of {} left the world to travel", jnpc.getPlainTextName());
 			return;
 		}
 		if (jnpc.isLeavingForFar()) {

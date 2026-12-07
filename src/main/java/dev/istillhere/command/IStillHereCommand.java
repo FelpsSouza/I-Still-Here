@@ -286,7 +286,29 @@ public final class IStillHereCommand {
 								.then(Commands.argument(VALUE_ARGUMENT, DoubleArgumentType.doubleArg(1.0, MAX_DEBUG_FAR_MINUTES))
 										.executes(context -> debugCombat(context, false))
 										.then(Commands.literal("unknown")
-												.executes(context -> debugCombat(context, true)))))));
+												.executes(context -> debugCombat(context, true))))))
+				// Expedição (Fase 5): lugares desbloqueados e andamento de um jogador online ou de um JNPC no mundo.
+				.then(Commands.literal("places")
+						.then(Commands.argument(PLAYER_ARGUMENT, StringArgumentType.word())
+								.suggests((context, builder) -> SharedSuggestionProvider.suggest(
+										context.getSource().getServer().getPlayerList().getPlayers().stream().map(ServerPlayer::getPlainTextName), builder))
+								.executes(IStillHereCommand::debugPlaces)
+								.then(Commands.literal("clear")
+										.executes(context -> {
+											ServerPlayer target = context.getSource().getServer().getPlayerList()
+													.getPlayerByName(StringArgumentType.getString(context, PLAYER_ARGUMENT));
+											if (target == null) {
+												context.getSource().sendFailure(Component.literal("Jogador não está no servidor."));
+												return 0;
+											}
+											dev.istillhere.jnpc.ExpeditionPlaces.clear(target);
+											// O catálogo do mundo também: senão ele guardaria as fotos antigas (o catálogo só
+											// aceita um lugar novo longe dos que já tem; ver ExpeditionPlaces.unlock).
+											dev.istillhere.data.ExpeditionCatalog.get(context.getSource().getServer()).clear();
+											context.getSource().sendSuccess(() -> Component.literal("Lugares e expedição de "
+													+ target.getPlainTextName() + " apagados, e o catálogo do mundo também."), true);
+											return 1;
+										})))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
 		return root;
@@ -1037,6 +1059,42 @@ public final class IStillHereCommand {
 						foe.id(), foe.attacks(), foe.damage(), foe.armorWear())), false);
 			}
 		}
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug places &lt;jogador&gt; (Fase 5): os lugares desbloqueados para expedições
+	 * (bioma ou estrutura, onde, perigo, dificuldade, recompensa, blocos, animais e baús) e a expedição em
+	 * curso, e o tamanho do catálogo do mundo (terras desconhecidas). Lê o .dat de quem estiver no
+	 * servidor (o jogador real ou o JNPC dele, no mundo).
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se achou o jogador, 0 se não
+	 */
+	private static int debugPlaces(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		String name = StringArgumentType.getString(context, PLAYER_ARGUMENT);
+		ServerPlayer player = source.getServer().getPlayerList().getPlayerByName(name);
+		if (player == null) {
+			source.sendFailure(Component.literal(name + " não está no servidor (nem o JNPC dele no mundo)."));
+			return 0;
+		}
+		java.util.List<dev.istillhere.data.ExpeditionPlace> places = dev.istillhere.jnpc.ExpeditionPlaces.all(player);
+		source.sendSuccess(() -> Component.literal(name + ": " + places.size() + " lugar(es) desbloqueado(s) para expedições"), false);
+		for (dev.istillhere.data.ExpeditionPlace place : places) {
+			source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT, "  %s %s em %s: %s; %d tipo(s) de bloco, %d tipo(s) de animal, baús %s",
+					place.kind(), dev.istillhere.jnpc.ExpeditionPlaces.describe(player, place), place.pos().pos().toShortString(),
+					place.danger().summary(), place.blocks().size(), place.animals().size(), place.chests())), false);
+		}
+		dev.istillhere.jnpc.ExpeditionPlaces.state(player).ifPresentOrElse(
+				state -> source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+						"  expedição em curso: linha %d, %s, destino %s, fase %s, %d min de trabalho feitos",
+						state.line() + 1, (state.unknown() ? "terras desconhecidas: " : "")
+								+ state.place().map(place -> place.id().toString()).orElse("sem lugar (catálogo vazio)"),
+						state.destination().map(pos -> pos.pos().toShortString()).orElse("?"), state.phase(), state.worked() / 1200L)), false),
+				() -> source.sendSuccess(() -> Component.literal("  nenhuma expedição em curso"), false));
+		int catalog = dev.istillhere.data.ExpeditionCatalog.get(source.getServer()).size();
+		source.sendSuccess(() -> Component.literal("Catálogo do mundo (terras desconhecidas): " + catalog + " lugar(es)"), false);
 		return 1;
 	}
 

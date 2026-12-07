@@ -30,7 +30,9 @@
 package dev.istillhere.book;
 
 import dev.istillhere.IStillHere;
+import dev.istillhere.data.ExpeditionPlace;
 import dev.istillhere.data.ModAttachments;
+import dev.istillhere.jnpc.ExpeditionPlaces;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import dev.istillhere.task.TaskParser;
@@ -346,6 +348,7 @@ public final class ToDoListBook {
 			return;
 		}
 
+		checkExpeditions(player, stack);
 		TaskParser.Result result = TaskParser.parse(readPages(stack), player.getPlainTextName());
 		for (String problem : result.problems()) {
 			player.sendSystemMessage(Component.literal("To Do List, " + problem).withStyle(style -> style.withColor(ERROR_COLOR)));
@@ -357,7 +360,64 @@ public final class ToDoListBook {
 		MutableComponent summary = Component.literal("To Do List: " + result.tasks().size() + " tarefa(s), em ordem de prioridade:");
 		for (int i = 0; i < result.tasks().size(); i++) {
 			summary.append("\n " + (i + 1) + ". " + result.tasks().get(i).describe());
+			// Expedição: para onde ele iria e como é o lugar (cada lugar com a sua dificuldade).
+			if (result.tasks().get(i) instanceof JnpcTask.Expedition expedition && !expedition.isUnknown()) {
+				List<ExpeditionPlace> places = ExpeditionPlaces.find(player, expedition.target());
+				if (!places.isEmpty()) {
+					summary.append(" (" + ExpeditionPlaces.describe(player, ExpeditionPlaces.nearest(player, places)) + ")");
+				}
+			}
 		}
 		player.sendSystemMessage(summary);
+	}
+
+	/**
+	 * Confere as linhas "expedição" do livro (pedido do usuário em 2026-12-07): um bioma ou estrutura
+	 * que o jogador ainda não desbloqueou (pisando nele) não vale. O jogador lê um erro no chat e a
+	 * linha é TROCADA no livro por "expedição desconhecida" (as terras desconhecidas).
+	 *
+	 * <p>Só livros que ainda podem ser escritos (livro e pena) mudam; num livro assinado o JNPC vai às
+	 * terras desconhecidas pelo mesmo motivo (ExpeditionBehavior), e o erro avisa.
+	 *
+	 * @param player o dono do livro
+	 * @param stack  o livro
+	 */
+	private static void checkExpeditions(ServerPlayer player, ItemStack stack) {
+		List<String> pages = readPages(stack);
+		boolean changed = false;
+		List<String> newPages = new ArrayList<>();
+		for (int pageIndex = 0; pageIndex < pages.size(); pageIndex++) {
+			// split("\\R", -1): as linhas, mantendo as vazias do fim (a página volta igual, só com a troca).
+			String[] lines = pages.get(pageIndex).split("\\R", -1);
+			for (int lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+				String line = lines[lineIndex];
+				if (!TaskParser.isExpeditionLine(line)) {
+					continue;
+				}
+				String[] words = line.trim().split("\\s+");
+				String target = TaskParser.expeditionTarget(words);
+				if (target.isEmpty() || !ExpeditionPlaces.find(player, target).isEmpty()) {
+					continue; // terras desconhecidas, ou lugar desbloqueado
+				}
+				String where = "página " + (pageIndex + 1) + ", linha " + (lineIndex + 1);
+				String reason = ExpeditionPlaces.exists(player.level(), target)
+						? "você ainda não desbloqueou \"" + target + "\" para expedições (pise lá primeiro)"
+						: "\"" + target + "\" não é um bioma nem uma estrutura deste servidor (use o ID, ex.: minecraft:dark_forest)";
+				player.sendSystemMessage(Component.literal("To Do List, " + where + ": " + reason
+						+ ". A linha virou \"" + words[0] + " desconhecida\" (terras desconhecidas).")
+						.withStyle(style -> style.withColor(ERROR_COLOR)));
+				lines[lineIndex] = words[0] + " desconhecida";
+				changed = true;
+			}
+			newPages.add(String.join("\n", lines));
+		}
+		WritableBookContent writable = stack.get(DataComponents.WRITABLE_BOOK_CONTENT);
+		if (changed && writable != null) {
+			List<Filterable<String>> filtered = new ArrayList<>();
+			for (String page : newPages) {
+				filtered.add(Filterable.passThrough(page));
+			}
+			stack.set(DataComponents.WRITABLE_BOOK_CONTENT, new WritableBookContent(filtered));
+		}
 	}
 }

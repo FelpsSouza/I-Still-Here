@@ -1874,6 +1874,25 @@ public class GatherBehavior implements JnpcBehavior {
 	 * @return {@code true} se passa nas regras
 	 */
 	public static boolean passesTargetRules(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state, TagKey<Block> tag) {
+		return passesTargetRules(player, level, pos, state, tag, true);
+	}
+
+	/**
+	 * Igual a {@link #passesTargetRules(ServerPlayer, ServerLevel, BlockPos, BlockState, TagKey)}, com a
+	 * escolha de conferir ou não a ferramenta. A "foto" de um lugar de expedição (ExpeditionPlaces) é
+	 * tirada com o jogador real, que pode estar sem picareta naquele momento: a ferramenta só importa na
+	 * hora do trabalho longe (FarWork confere de novo, bloco a bloco).
+	 *
+	 * @param player    quem quebraria
+	 * @param level     o mundo
+	 * @param pos       o bloco
+	 * @param state     o estado do bloco
+	 * @param tag       a tag da tarefa
+	 * @param checkTool {@code true} = exige uma ferramenta que quebre o bloco
+	 * @return {@code true} se passa nas regras
+	 */
+	public static boolean passesTargetRules(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state, TagKey<Block> tag,
+			boolean checkTool) {
 		for (Direction direction : Direction.values()) {
 			BlockState neighbor = BlockReach.loadedState(level, pos.relative(direction));
 			if (neighbor == null) {
@@ -1898,7 +1917,7 @@ public class GatherBehavior implements JnpcBehavior {
 		if (state.is(BlockTags.WART_BLOCKS)) {
 			return false;
 		}
-		return BlockBreaker.canBreak(player, state, true);
+		return !checkTool || BlockBreaker.canBreak(player, state, true);
 	}
 
 	/**

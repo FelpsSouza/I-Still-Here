@@ -1,0 +1,6 @@
+{
+  "values": [
+    "minecraft:the_void",
+    { "id": "ae2:spatial_storage", "required": false }
+  ]
+}

@@ -491,6 +491,33 @@ public final class IStillHereConfig {
 	// radar: arquivo de dados para a página do radar (tools/radar/radar.html), fora do jogo
 	// ---------------------------------------------------------------------------------------------
 
+	/** expedition.work_minutes: minutos de trabalho no lugar da expedição (sem contar a viagem). */
+	public static final ModConfigSpec.DoubleValue EXPEDITION_WORK_MINUTES;
+	/** expedition.scan_radius: raio (blocos) olhado em volta do lugar na hora em que ele é desbloqueado. */
+	public static final ModConfigSpec.IntValue EXPEDITION_SCAN_RADIUS;
+	/** expedition.unknown_distance: terras desconhecidas sem nenhum lugar no catálogo do mundo: distância (blocos) da base até um ponto sorteado. */
+	public static final ModConfigSpec.IntValue EXPEDITION_UNKNOWN_DISTANCE;
+	/** expedition.places_per_region: quantos lugares diferentes do mesmo bioma ou estrutura são guardados. */
+	public static final ModConfigSpec.IntValue EXPEDITION_PLACES_PER_REGION;
+	/** expedition.min_place_distance: distância mínima (blocos) entre dois lugares guardados da mesma região. */
+	public static final ModConfigSpec.IntValue EXPEDITION_MIN_PLACE_DISTANCE;
+	/** expedition.max_places: limite total de lugares guardados por jogador. */
+	public static final ModConfigSpec.IntValue EXPEDITION_MAX_PLACES;
+	/** expedition.place_difficulty: multiplicador de dificuldade por bioma ou estrutura ("id=valor" ou "#tag=valor"). */
+	public static final ModConfigSpec.ConfigValue<List<? extends String>> EXPEDITION_PLACE_DIFFICULTY;
+	/** expedition.danger_reward_bonus: quanto o perigo calculado do lugar aumenta a recompensa. */
+	public static final ModConfigSpec.DoubleValue EXPEDITION_DANGER_REWARD_BONUS;
+	/** expedition.loot_cooldown_hours: horas (com o servidor ligado) até os baús da mesma estrutura renderem de novo. */
+	public static final ModConfigSpec.DoubleValue EXPEDITION_LOOT_COOLDOWN_HOURS;
+	/** expedition.check_seconds: de quantos em quantos segundos o lugar do jogador real é conferido. */
+	public static final ModConfigSpec.DoubleValue EXPEDITION_CHECK_SECONDS;
+	/** expedition.catalog_max_places: limite de lugares no catálogo do mundo (terras desconhecidas). */
+	public static final ModConfigSpec.IntValue EXPEDITION_CATALOG_MAX_PLACES;
+	/** expedition.unknown_difficulty_multiplier: quanto as terras desconhecidas multiplicam a dificuldade do lugar sorteado. */
+	public static final ModConfigSpec.DoubleValue EXPEDITION_UNKNOWN_DIFFICULTY;
+	/** expedition.unknown_reward_multiplier: quanto as terras desconhecidas multiplicam a recompensa do lugar sorteado. */
+	public static final ModConfigSpec.DoubleValue EXPEDITION_UNKNOWN_REWARD;
+
 	/** radar.enabled: grava ou não o arquivo do radar (RadarExport). Desligado por padrão (privacidade). */
 	public static final ModConfigSpec.BooleanValue RADAR_ENABLED;
 	/** radar.interval_seconds: de quantos em quantos segundos o arquivo é regravado. */
@@ -890,6 +917,55 @@ public final class IStillHereConfig {
 		BALANCE_MAX_JNPCS = register(builder
 				.comment("Quantos JNPCs podem existir ao mesmo tempo (no mundo, longe ou viajando). Quem sai do servidor com o limite cheio entra numa fila: o personagem não come nem trabalha. Quando abre uma vaga, o primeiro da fila vira JNPC. Entrar no servidor tira o jogador da fila. 0 = ninguém vira JNPC.")
 				.defineInRange("max_jnpcs", 5, 0, 1000));
+		builder.pop();
+
+		builder.comment("Expedição (tarefa \"expedição <bioma|estrutura|desconhecida>\"): o JNPC viaja pela conta até um lugar que o jogador já pisou, trabalha lá e volta para a base.").push("expedition");
+		EXPEDITION_WORK_MINUTES = register(builder
+				.comment("Minutos de trabalho no lugar (sem contar a viagem de ida e volta). Depois disso o JNPC volta para a base e segue para a próxima linha do livro.")
+				.defineInRange("work_minutes", 60.0, 1.0, 1440.0));
+		EXPEDITION_SCAN_RADIUS = register(builder
+				.comment("Raio (blocos) olhado em volta do lugar quando o jogador real o desbloqueia: blocos da tag i_still_here:jnpc_expedition_blocks, animais caçáveis e perigo.")
+				.defineInRange("scan_radius", 24, 8, 64));
+		EXPEDITION_UNKNOWN_DISTANCE = register(builder
+				.comment("Terras desconhecidas quando o catálogo do mundo ainda está vazio (nenhum jogador desbloqueou lugar algum): distância (blocos) da base até um ponto sorteado.",
+						"Lá o perigo é sorteado e só os despojos das lutas rendem, em dobro (risk.unknown_reward_multiplier). Com o catálogo cheio, vale o lugar sorteado dele.")
+				.defineInRange("unknown_distance", 1000, 64, 100000));
+		EXPEDITION_PLACES_PER_REGION = register(builder
+				.comment("Quantos lugares diferentes do mesmo bioma ou estrutura ficam guardados por jogador. A expedição vai ao mais perto da base.")
+				.defineInRange("places_per_region", 3, 1, 20));
+		EXPEDITION_MIN_PLACE_DISTANCE = register(builder
+				.comment("Distância mínima (blocos) entre dois lugares guardados da mesma região (perto disso, conta como o mesmo lugar).")
+				.defineInRange("min_place_distance", 256, 16, 100000));
+		EXPEDITION_MAX_PLACES = register(builder
+				.comment("Limite total de lugares guardados por jogador (ao passar, o mais antigo sai).")
+				.defineInRange("max_places", 300, 10, 5000));
+		EXPEDITION_PLACE_DIFFICULTY = register(builder
+				.comment("Dificuldade própria de cada lugar, somada ao perigo calculado: multiplica as lutas e as recompensas.",
+						"Formato \"id=valor\" (bioma ou estrutura) ou \"#tag=valor\" (tag de bioma ou de estrutura). Sem entrada, vale 1.",
+						"Ex.: \"minecraft:deep_dark=3\", \"#minecraft:is_nether=1.5\", \"minecraft:ancient_city=3\".")
+				.defineListAllowEmpty("place_difficulty", List.of("minecraft:deep_dark=3.0", "minecraft:ancient_city=3.0", "minecraft:stronghold=2.0",
+						"minecraft:mansion=2.5", "minecraft:fortress=2.0", "minecraft:bastion_remnant=2.5", "minecraft:end_city=2.5",
+						"#minecraft:is_nether=1.5", "#minecraft:is_end=1.5"), () -> "", value -> value instanceof String));
+		EXPEDITION_DANGER_REWARD_BONUS = register(builder
+				.comment("Quanto o perigo calculado aumenta a recompensa: recompensa = dificuldade do lugar x (1 + isto x perigo à noite).",
+						"Ex.: perigo à noite de 12,5% e 4.0 = recompensa x1,5.")
+				.defineInRange("danger_reward_bonus", 4.0, 0.0, 100.0));
+		EXPEDITION_LOOT_COOLDOWN_HOURS = register(builder
+				.comment("Baús de estrutura: horas (com o servidor ligado) até os baús do mesmo lugar renderem de novo numa expedição (o freio anti-farm: os baús de verdade continuam no mundo).")
+				.defineInRange("loot_cooldown_hours", 24.0, 0.0, 10000.0));
+		EXPEDITION_CHECK_SECONDS = register(builder
+				.comment("De quantos em quantos segundos o lugar de cada jogador real é conferido para desbloquear biomas e estruturas.")
+				.defineInRange("check_seconds", 2.0, 0.5, 60.0));
+		EXPEDITION_CATALOG_MAX_PLACES = register(builder
+				.comment("Terras desconhecidas: limite de lugares no catálogo do mundo (todos os lugares desbloqueados por qualquer jogador).",
+						"\"expedição desconhecida\" sorteia um lugar deste catálogo, mesmo que o dono do JNPC nunca tenha pisado nele. Ao passar do limite, o mais antigo sai.")
+				.defineInRange("catalog_max_places", 2000, 10, 20000));
+		EXPEDITION_UNKNOWN_DIFFICULTY = register(builder
+				.comment("Terras desconhecidas: multiplica a dificuldade do lugar sorteado (mais lutas). O JNPC não conhece o lugar.")
+				.defineInRange("unknown_difficulty_multiplier", 1.5, 1.0, 10.0));
+		EXPEDITION_UNKNOWN_REWARD = register(builder
+				.comment("Terras desconhecidas: multiplica a recompensa do lugar sorteado (blocos, caça e baús, pela foto do lugar real).")
+				.defineInRange("unknown_reward_multiplier", 2.0, 1.0, 10.0));
 		builder.pop();
 
 		builder.comment("Radar (FERRAMENTA DE DEBUG, fora do release): para ver o que os JNPCs longe dos jogadores estão fazendo. O servidor grava um arquivo com a posição e o estado dos JNPCs, lido pela página tools/radar/radar.html do repositório, fora do jogo. Arquivo: <mundo>/i_still_here/radar/radar.json.").push("radar");

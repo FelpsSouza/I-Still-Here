@@ -354,6 +354,14 @@ public class JnpcBrain {
 		this.stopBreaking();
 		this.navigator().stop();
 		this.home = null; // recalcula a base: o jogador pode ter mudado a cama de lugar
+		// Chegada em casa depois de uma expedição (Fase 5): primeiro guarda a bolsa no Baú de Expedição,
+		// depois segue o livro a partir desta linha. Sem baú, a bolsa espera o jogador no login.
+		if (ExpeditionBehavior.finishReturn(this) && !this.hunger.isStarving()
+				&& ToDoListBook.findExpeditionChest(this.jnpc).isPresent()) {
+			this.setTaskIndex(Math.max(0, index));
+			this.depositThen(null, Math.max(0, index), Math.max(0, index));
+			return;
+		}
 		if (this.hunger.isStarving()) {
 			// Sem comida, nenhuma tarefa do livro volta: só a patrulha, a parada e a saída.
 			// Acontece ao voltar de uma viagem para casa ou depois de um reinício.
@@ -366,7 +374,11 @@ public class JnpcBrain {
 			// recusa; a caça não teria onde pôr a carne). Acontece num reinício no meio do caminho até o baú. Com baú, primeiro esvazia a
 			// bolsa nele e volta a esta linha; se não der, segue para a próxima (sem laço: a linha
 			// avança). Sem baú, avisa o jogador e a tarefa é pulada logo abaixo.
-			if ((this.tasks.get(i) instanceof JnpcTask.Gather || this.tasks.get(i) instanceof JnpcTask.Hunt)
+			// Expedição (Fase 5): o mesmo antes de PARTIR; no meio dela (já no lugar, ou voltando) não, porque
+			// o baú está longe e a volta para casa já guarda a bolsa.
+			boolean expeditionStart = this.tasks.get(i) instanceof JnpcTask.Expedition
+					&& dev.istillhere.jnpc.ExpeditionPlaces.state(this.jnpc).isEmpty();
+			if ((this.tasks.get(i) instanceof JnpcTask.Gather || this.tasks.get(i) instanceof JnpcTask.Hunt || expeditionStart)
 					&& ExpeditionBag.of(this.jnpc).isFull()) {
 				if (ToDoListBook.findExpeditionChest(this.jnpc).isPresent()) {
 					this.setTaskIndex(i);
@@ -375,7 +387,7 @@ public class JnpcBrain {
 				}
 				this.noticeFullBagWithoutChest();
 			}
-			JnpcBehavior candidate = this.createBehavior(this.tasks.get(i));
+			JnpcBehavior candidate = this.createBehavior(this.tasks.get(i), i);
 			if (candidate != null) {
 				this.setTaskIndex(i);
 				this.behavior = candidate;
@@ -775,16 +787,18 @@ public class JnpcBrain {
 	/**
 	 * Monta o comportamento de uma tarefa, ou devolve {@code null} se ela não pode começar agora.
 	 *
-	 * @param task a tarefa
+	 * @param task  a tarefa
+	 * @param index a linha do livro (a expedição grava a linha no andamento)
 	 * @return o comportamento, ou {@code null}
 	 */
-	private @Nullable JnpcBehavior createBehavior(JnpcTask task) {
+	private @Nullable JnpcBehavior createBehavior(JnpcTask task, int index) {
 		// "switch" com "pattern matching": cada "case" já dá a tarefa com o tipo certo.
 		return switch (task) {
 			case JnpcTask.Patrol patrol -> new PatrolBehavior(patrol);
 			case JnpcTask.Follow follow -> FollowBehavior.tryStart(this, follow.targetName());
 			case JnpcTask.Gather gather -> GatherBehavior.tryStart(this, gather);
 			case JnpcTask.Hunt hunt -> new HuntBehavior(hunt);
+			case JnpcTask.Expedition expedition -> ExpeditionBehavior.tryStart(this, index, expedition);
 		};
 	}
 

@@ -51,6 +51,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.animal.Animal;
@@ -97,6 +98,10 @@ public final class WorkScanner {
 		List<JnpcTask> tasks = ToDoListBook.readTasksQuietly(jnpc);
 		for (int i = Math.max(0, taskIndex); i < tasks.size(); i++) {
 			JnpcTask task = tasks.get(i);
+			if (task instanceof JnpcTask.Expedition) {
+				// Expedição: o rendimento vem da "foto" do lugar, tirada quando o jogador o desbloqueou.
+				return ExpeditionPlaces.workProfile(jnpc, i);
+			}
 			if (task instanceof JnpcTask.Gather gather) {
 				return new WorkProfile(i, scanBlocks(jnpc, gather), List.of());
 			}
@@ -125,10 +130,24 @@ public final class WorkScanner {
 	 */
 	private static List<WorkProfile.BlockCount> scanBlocks(JnpcPlayer jnpc, JnpcTask.Gather task) {
 		HomePoint home = HomePoint.of(jnpc);
-		ServerLevel level = home.level();
-		BlockPos center = home.blockPos();
-		int radius = task.radius();
-		TagKey<Block> tag = task.tag();
+		return scanBlocks(jnpc, home.level(), home.blockPos(), task.radius(), task.tag(), true);
+	}
+
+	/**
+	 * Procura os blocos de uma tag num cubo em volta de um ponto qualquer (ver o método acima). Usado
+	 * pela tarefa minerar/coletar (em volta da base) e pela "foto" de um lugar de expedição
+	 * (ExpeditionPlaces, em volta de onde o jogador real pisou).
+	 *
+	 * @param player    quem quebraria (o JNPC; ou o jogador real, na foto da expedição)
+	 * @param level     o mundo
+	 * @param center    o centro do cubo
+	 * @param radius    o raio do cubo
+	 * @param tag       a tag dos blocos-alvo
+	 * @param checkTool {@code true} = só conta blocos que o inventário de agora consegue quebrar
+	 * @return um item por tipo de bloco, do mais comum para o menos
+	 */
+	public static List<WorkProfile.BlockCount> scanBlocks(ServerPlayer player, ServerLevel level, BlockPos center, int radius,
+			TagKey<Block> tag, boolean checkTool) {
 		int minY = Math.max(level.getMinY(), center.getY() - radius);
 		int maxY = Math.min(level.getMaxY(), center.getY() + radius);
 
@@ -157,7 +176,7 @@ public final class WorkScanner {
 							for (int z = Math.max(center.getZ() - radius, chunkZ << 4); z <= Math.min(center.getZ() + radius, (chunkZ << 4) + 15); z++) {
 								cursor.set(x, y, z);
 								BlockState state = chunk.getBlockState(cursor);
-								if (!state.is(tag) || !GatherBehavior.passesTargetRules(jnpc, level, cursor, state, tag)) {
+								if (!state.is(tag) || !GatherBehavior.passesTargetRules(player, level, cursor, state, tag, checkTool)) {
 									continue;
 								}
 								BlockPos pos = cursor.immutable(); // o cursor muda a cada volta: guardar uma cópia fixa
@@ -200,7 +219,7 @@ public final class WorkScanner {
 		List<WorkProfile.BlockCount> result = new ArrayList<>();
 		counts.forEach((id, count) -> result.add(new WorkProfile.BlockCount(id, count)));
 		result.sort((a, b) -> Integer.compare(b.count(), a.count()));
-		IStillHere.LOGGER.debug("Work scan of {}: {} target(s) passed the rules, {} counted", jnpc.getPlainTextName(), targets.size(), total);
+		IStillHere.LOGGER.debug("Work scan of {}: {} target(s) passed the rules, {} counted", player.getPlainTextName(), targets.size(), total);
 		return result;
 	}
 
@@ -217,15 +236,28 @@ public final class WorkScanner {
 	 */
 	private static List<WorkProfile.AnimalCount> scanAnimals(JnpcPlayer jnpc, HuntTarget target, int radius) {
 		HomePoint home = HomePoint.of(jnpc);
-		ServerLevel level = home.level();
-		AABB area = new AABB(home.blockPos()).inflate(radius, IStillHereConfig.HUNT_VERTICAL_RANGE.get(), radius);
+		return scanAnimals(home.level(), home.blockPos(), target, radius);
+	}
+
+	/**
+	 * Procura os animais caçáveis em volta de um ponto qualquer (ver o método acima). Usado também pela
+	 * "foto" de um lugar de expedição (ExpeditionPlaces).
+	 *
+	 * @param level  o mundo
+	 * @param center o centro
+	 * @param target quais animais
+	 * @param radius o raio
+	 * @return um item por espécie, da mais numerosa para a menos
+	 */
+	public static List<WorkProfile.AnimalCount> scanAnimals(ServerLevel level, BlockPos center, HuntTarget target, int radius) {
+		AABB area = new AABB(center).inflate(radius, IStillHereConfig.HUNT_VERTICAL_RANGE.get(), radius);
 		// getEntitiesOfClass só vê entidades de chunks carregados: um animal num chunk descarregado
 		// não conta (como ao vivo, onde o JNPC também não o veria).
 		List<Animal> animals = level.getEntitiesOfClass(Animal.class, area, animal ->
 				animal.isAlive()
 						&& animal.is(HuntRules.HUNTABLE)
 						&& target.matches(animal)
-						&& home.horizontalDistanceTo(animal) <= radius
+						&& Math.sqrt(animal.distanceToSqr(center.getX() + 0.5, animal.getY(), center.getZ() + 0.5)) <= radius
 						&& HuntRules.protectionReason(animal) == null);
 		Map<Identifier, Integer> free = new HashMap<>();
 		Map<Identifier, Integer> adults = new HashMap<>();

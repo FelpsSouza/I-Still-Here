@@ -28,6 +28,14 @@ public final class IStillHereClientConfig {
 			.comment("Mostrar o aviso de que um item com armazenamento (mochila, cinto...) precisa ser aberto uma vez para o JNPC usá-lo.")
 			.define("show_backpack_notice", true);
 
+	/**
+	 * Mostrar no chat o aviso "região desbloqueada para expedições" (ExpeditionPlaces), que aparece a
+	 * cada bioma ou estrutura nova que o jogador pisa. Começa ligado.
+	 */
+	public static final ModConfigSpec.BooleanValue SHOW_EXPEDITION_UNLOCK = BUILDER
+			.comment("Mostrar o aviso de bioma ou estrutura desbloqueada para a tarefa \"expedição\" do livro.")
+			.define("show_expedition_unlock", true);
+
 	/** A especificação pronta, registrada em IStillHereClient. */
 	public static final ModConfigSpec SPEC = BUILDER.build();
 

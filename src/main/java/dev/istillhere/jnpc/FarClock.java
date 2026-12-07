@@ -105,6 +105,11 @@ public final class FarClock {
 		/** Acabou por inatividade (Fase 5, etapa 5: balance.inactivity_hours de sessão; ver WorkPace). */
 		INACTIVITY,
 		/**
+		 * O trabalho da expedição acabou (Fase 5: expedition.work_minutes no lugar). Não é o fim do JNPC:
+		 * ele volta ao mundo por um instante, no lugar, e viaja para casa (ExpeditionBehavior).
+		 */
+		EXPEDITION_DONE,
+		/**
 		 * A vida acabou numa luta esperada (etapa 4). O cálculo deixa 1 de vida e a morte de verdade
 		 * (punição, JnpcDeath) é aplicada por quem chamou: JnpcManager (JNPC voltando) ou FarSimulation
 		 * (jogador entrando).
@@ -219,7 +224,13 @@ public final class FarClock {
 		// No Pacífico o jogo não tira fome, só saturação (FoodData.tick).
 		boolean peaceful = player.level().getDifficulty() == Difficulty.PEACEFUL;
 		double walkRate = rate(IStillHereConfig.HUNGER_WALK_COST.get());
-		double taskRate = taskRate(ToDoListBook.readTasksQuietly(player), record.taskIndex());
+		List<JnpcTask> bookTasks = ToDoListBook.readTasksQuietly(player);
+		double taskRate = taskRate(bookTasks, record.taskIndex());
+		// Expedição (Fase 5): o trabalho no lugar tem um limite (expedition.work_minutes, menos o que
+		// sessões anteriores da mesma expedição já fizeram). Outras tarefas não têm (MAX_VALUE).
+		int runningLine = runningLine(bookTasks, record.taskIndex());
+		long workLimit = runningLine >= 0 && bookTasks.get(runningLine) instanceof JnpcTask.Expedition
+				? ExpeditionPlaces.workLeft(player, runningLine) : Long.MAX_VALUE;
 
 		// Etapa 7: a sessão de uma viagem para casa começa na partida. Os primeiros travelTicks são a
 		// viagem: gasta a fome de andar e não conta como trabalho da linha do livro.
@@ -330,6 +341,10 @@ public final class FarClock {
 				end = End.FULL_BAG;
 				break;
 			}
+			if (!traveling && !fullBag && taskTicks >= workLimit) {
+				end = End.EXPEDITION_DONE;
+				break;
+			}
 			double rate = traveling || fullBag ? walkRate : Math.max(0.0, taskRate);
 			long dt = traveling ? Math.min(left, travelTicks - t) : left;
 			if (rate > 0.0) {
@@ -350,6 +365,9 @@ public final class FarClock {
 				dt = Math.min(dt, (long) Math.ceil(fullBagEnd - fullBagTicks));
 			}
 			dt = Math.min(dt, nextFight - t);
+			if (!traveling && !fullBag && workLimit != Long.MAX_VALUE) {
+				dt = Math.min(dt, workLimit - taskTicks); // para exatamente no fim do trabalho da expedição
+			}
 			dt = Math.max(1L, dt);
 
 			// 4. Avança até o acontecimento e o aplica.
@@ -438,7 +456,8 @@ public final class FarClock {
 	private static double taskRate(List<JnpcTask> tasks, int index) {
 		for (int i = Math.max(0, index); i < tasks.size(); i++) {
 			JnpcTask task = tasks.get(i);
-			if (task instanceof JnpcTask.Gather) {
+			if (task instanceof JnpcTask.Gather || task instanceof JnpcTask.Expedition) {
+				// A expedição trabalha (minera, corta, caça) como o minerar/coletar.
 				return rate(IStillHereConfig.HUNGER_WORK_COST.get());
 			}
 			if (task instanceof JnpcTask.Patrol) {
@@ -450,6 +469,23 @@ public final class FarClock {
 			}
 		}
 		return -1.0;
+	}
+
+	/**
+	 * A linha do livro que o JNPC faz longe: a primeira, a partir da atual, que não é "seguir" (a mesma
+	 * regra do {@link #taskRate}).
+	 *
+	 * @param tasks as tarefas do livro
+	 * @param index a linha atual
+	 * @return o número da linha, ou -1 se não sobra tarefa
+	 */
+	private static int runningLine(List<JnpcTask> tasks, int index) {
+		for (int i = Math.max(0, index); i < tasks.size(); i++) {
+			if (!(tasks.get(i) instanceof JnpcTask.Follow)) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	/**

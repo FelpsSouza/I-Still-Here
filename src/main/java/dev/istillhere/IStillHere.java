@@ -120,6 +120,8 @@ public final class IStillHere {
 		// Aviso da mochila nunca aberta (o JNPC só usa a mochila depois da primeira abertura).
 		NeoForge.EVENT_BUS.addListener(BackpackNotice::onPlayerTick);
 		NeoForge.EVENT_BUS.addListener(BackpackNotice::onPlayerLoggedOut);
+		// Expedição (Fase 5): biomas e estruturas são desbloqueados quando o jogador real pisa neles.
+		NeoForge.EVENT_BUS.addListener(dev.istillhere.jnpc.ExpeditionPlaces::onPlayerTick);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onRightClickBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onBreakBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onServerTick);

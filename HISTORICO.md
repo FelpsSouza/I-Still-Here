@@ -285,6 +285,24 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** nada é reescrito. Depois da Fase 7, uma fase própria separa um mod-biblioteca (ISH Core) com API pública, por refatoração aos poucos, sem mudar o comportamento e repetindo os testes de aceite. Até lá, código novo já nasce separado. Detalhes no `PROXIMOS_PASSOS.md`.
 **Lição:** se um mod pode virar base de outros, decida cedo o que é "público e estável" e o que é interno. Uma API mudando sem aviso quebra todos os mods que dependem dela; por isso ela só deve ser aberta quando as regras estiverem firmes.
 
+### A pirâmide sem baús
+**Problema (tarefa expedição):** a foto da pirâmide do deserto saía com zero baús, mesmo com o jogador dentro dela.
+**Causa:** eram três coisas juntas. (1) Logo depois de um teleporte, os chunks em volta ainda não existiam, e a foto era tirada vazia. (2) Um chunk recém-carregado guarda os baús numa lista "em espera" (só os dados), e `getBlockEntities()` só mostra os já montados. (3) O **Lootr** troca os baús das estruturas pelos dele (`lootr:chest`); cada jogador tem o próprio loot, então o campo do jogo com a loot table fica vazio e a tabela fica num campo do Lootr. E (4) a caixa que o jogo guarda para a pirâmide começa no chão: a sala dos baús fica uns 20 blocos abaixo dela.
+**Solução:** a foto espera os chunks em volta carregarem; os baús vêm de `getBlockEntitiesPos()` (inclui os "em espera"); a loot table do Lootr é lida pelo método `getDataLootTable` por reflexão (o Lootr não é dependência do mod); a busca desce 24 blocos além da caixa (`CHEST_SEARCH_MARGIN_BELOW`). Resultado: 4 baús e 7 blocos de areia suspeita.
+**Lição:** para descobrir o que existe num lugar, confira no próprio mundo (`clone ... filtered <bloco>` e `data get block` mostram o bloco e os dados de verdade). A caixa de uma estrutura não garante que tudo o que ela construiu está dentro.
+
+### A mansão que nunca combinava
+**Problema:** a dificuldade padrão da mansão (`minecraft:woodland_mansion=2.5`) nunca se aplicava.
+**Causa:** o ID da estrutura no jogo é `minecraft:mansion`; "woodland mansion" é só o nome em inglês.
+**Solução:** a lista dos lugares possíveis foi tirada dos próprios jars (as pastas `worldgen/biome` e `worldgen/structure`), e o padrão foi corrigido.
+**Lição:** IDs se conferem nos arquivos do jogo, não pelo nome que aparece na tela.
+
+### Terras desconhecidas na própria base
+**Problema:** a primeira `expedição desconhecida` sorteou a selva onde o JNPC morava: viagem de 0 blocos.
+**Causa:** o sorteio usava todos os lugares do catálogo do mundo, e o bioma da base é o primeiro lugar que qualquer jogador desbloqueia.
+**Solução:** o sorteio prefere as regiões que o dono ainda não desbloqueou; só se ele conhece todas vale qualquer uma.
+**Lição:** "sortear qualquer coisa" quase nunca é o que o jogador espera; pense no que dá sentido ao nome da regra ("desconhecida").
+
 ---
 
 ## Lições gerais

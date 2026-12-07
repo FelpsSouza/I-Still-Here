@@ -41,6 +41,10 @@ patrulhar 16 ativo
 | `minerar <alvo> [raio]` | `mine <target> [radius]` | Quebra os blocos do alvo em volta da base: `carvão`, `ferro`, `minérios`, `pedra`... ou uma tag com `#` (`#c:ores/iron`). Funciona com blocos de outros mods. |
 | `coletar <alvo> [raio]` | `collect <target> [radius]` | O mesmo que minerar, com nomes de "coleta": `madeira`, `carvalho`, `areia`... Só árvores naturais (casas de madeira ficam). |
 | `caçar [alvo] [raio]` | `hunt [target] [radius]` | Caça animais em volta da base: sem alvo, qualquer animal caçável; ou `vaca`, `porco`, `galinha`, `ovelha`, `coelho`, `coguvaca`, ou uma tag com `#`. |
+| `expedição <lugar>` | `expedition <place>` | Viaja até um bioma ou estrutura que você **já pisou** (`desert`, `dark_forest`, `desert_pyramid`, `ancient_city`, de mods também), trabalha lá e volta para a base: troncos, minérios, caça e os baús fechados da estrutura, pelo que o lugar real tem. Lugar ainda não desbloqueado: o livro avisa no chat e troca a linha por `expedição desconhecida`. |
+| `expedição desconhecida` | `expedition unknown` | Vai a um lugar que algum jogador do servidor já desbloqueou, de preferência um que você ainda não conhece: mais lutas e mais recompensa. |
+
+Um bioma ou estrutura fica **desbloqueado** para expedições quando você pisa nele (um aviso aparece no chat; dá para desligar em Esc > Mods > I Still Here > Config). Cada lugar tem uma dificuldade (perigo dos monstros de lá e um multiplicador por lugar), e mais perigo rende mais.
 
 Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há mais nada para minerar), o JNPC passa para a linha de baixo.
 
@@ -167,7 +171,7 @@ Ferramenta de debug (não faz parte do release): mostra num mapa em forma de rad
 
 1. No servidor: `/istillhere radar enabled true` (e `/istillhere radar history true` para gravar um replay).
 2. Abra `tools/radar/radar.html` no navegador. Não precisa de internet nem de servidor web.
-3. Clique em **Abrir radar.json** e escolha `<mundo>/i_still_here/radar/radar.json`. No Chrome e no Edge a página se atualiza sozinha; no Firefox, use **Recarregar**. **Abrir histórico** lê o `history.jsonl` da mesma pasta. **Demonstração** mostra dados inventados.
+3. Clique em **Abrir radar.json** e escolha `<mundo>/i_still_here/radar/radar.json`. No Chrome e no Edge a página se atualiza sozinha; no Firefox, use **Recarregar**. **Abrir histórico** lê o `history.jsonl` da mesma pasta. **Demonstração** mostra dados inventados. Com um servidor web local, `radar.html?src=<caminho do radar.json>` abre já ao vivo (ver `tools/radar/MANUAL.md`).
 
 O passo a passo completo, com onde fica a pasta do mundo em cada caso, está em [tools/radar/MANUAL.md](tools/radar/MANUAL.md).
 
@@ -198,6 +202,7 @@ Os operadores também podem mudar os valores no jogo, sem reiniciar:
 | `far` | `vanish_delay`, `work_time_multiplier`, `walk_seconds_per_block`, `hunt_interval_multiplier`, `blocks_per_tick`, `trees_per_tick`, `big_tree_blocks`, `big_tree_blocks_per_tick`, `travel_safe_minutes` |
 | `risk` | `encounters_per_hour`, `pacific_encounter_multiplier`, `dragon_encounters_per_hour`, `dragon_win_chance`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods`, `danger_radius`, `unknown_day_factor`, `unknown_easy_factor`, `unknown_hard_factor` |
 | `balance` | `extra_wear`, `efficiency`, `fatigue_step_hours`, `fatigue_per_step`, `min_performance`, `inactivity_hours`, `max_jnpcs` |
+| `expedition` | `work_minutes`, `scan_radius`, `unknown_distance`, `places_per_region`, `min_place_distance`, `max_places`, `place_difficulty`, `danger_reward_bonus`, `loot_cooldown_hours`, `check_seconds`, `catalog_max_places`, `unknown_difficulty_multiplier`, `unknown_reward_multiplier` |
 | `radar` | `enabled`, `interval_seconds`, `hide_coordinates`, `show_names`, `include_players`, `history` |
 
 ### Datapacks
@@ -211,6 +216,7 @@ Nenhum bloco, item ou mob está fixo no código: tudo vem de tags e arquivos em 
 | `tags/block/jnpc_crops`, `jnpc_tall_plants`, `jnpc_stem_fruits`, `jnpc_extra_plants`, `jnpc_pickable_plants`, `jnpc_food_plants` | O que a patrulha colhe, e o que vem primeiro quando ele está sem comida. |
 | `tags/block/jnpc_tree_soil`, `jnpc_hand_breakable`, `jnpc_diggable` | Solo de árvore, blocos que ele quebra com a mão e blocos que podem ser "blocos de acesso". |
 | `tags/block/jnpc_chest_refused` | Blocos que não servem de Baú de Expedição. |
+| `tags/block/jnpc_expedition_blocks`, `tags/worldgen/biome/jnpc_expedition_ignored`, `tags/worldgen/structure/jnpc_expedition_ignored` | Blocos que a expedição recolhe (padrão: troncos e minérios) e biomas ou estruturas que nunca viram lugar de expedição. |
 | `tags/item/jnpc_inedible`, `jnpc_pillar_blocks`, `jnpc_no_square_replant` | Comidas que ele nunca come, blocos da torre e das pontes, e mudas que nunca são plantadas em 2x2. |
 
 **Exemplo: mais blocos para a torre.** A torre usa a tag `i_still_here:jnpc_pillar_blocks` (padrão: terra, pedregulho, pedras, deepslate, netherrack, pedra negra, pedra do End e todas as tábuas). Para somar blocos sem mexer no mod, crie num datapack o arquivo `data/i_still_here/tags/item/jnpc_pillar_blocks.json`:

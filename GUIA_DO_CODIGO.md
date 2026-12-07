@@ -69,6 +69,8 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/tags/entity_type/jnpc_risk_own_rules.json` | Monstros com regras próprias de criação (slime, blaze, ghast, cubo de magma, piglins, hoglin): o perigo os confere com as regras normais do jogo, sem a conta de luz. |
 | `resources/data/i_still_here/tags/entity_type/jnpc_unknown_lands_mobs.json` | Monstros das "terras desconhecidas" (área que não pôde ser olhada): zumbi, esqueleto, aranha e creeper. |
 | `resources/data/i_still_here/tags/block/jnpc_chest_refused.json` | Tag dos blocos com inventário que **não** servem de Baú de Expedição (fornalhas, funil, suporte de poções, ejetor, compostor, estantes...). O host muda por datapack. |
+| `resources/data/i_still_here/tags/block/jnpc_expedition_blocks.json` | Blocos que a **expedição** recolhe no lugar (padrão: troncos e minérios `#c:ores`). |
+| `resources/data/i_still_here/tags/worldgen/biome/jnpc_expedition_ignored.json`, `.../structure/jnpc_expedition_ignored.json` | Biomas e estruturas que nunca viram lugar de expedição (padrão: `the_void` e a dimensão de armazenamento do AE2). |
 
 ### `src/main/java/dev/istillhere`
 
@@ -105,6 +107,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `jnpc/JnpcMessages.java` | Lê as falas do JNPC dos arquivos `jnpc_messages` (reload listener, também no `/reload`) e sorteia uma frase por motivo. Motivo sem frase = o JNPC fica calado. |
 | `jnpc/JnpcPresence.java` | **O JNPC "não está presente"** (Fase 5, etapa 6): nenhum Phantom por causa dele (evento `PlayerSpawnPhantomsEvent`) e a lista sem JNPCs usada pelos mixins do `/list` e do menu de servidores. |
 | `jnpc/RadarExport.java` | **O radar** (ferramenta de debug, fora do jogo e do release): com `radar.enabled`, grava a cada `radar.interval_seconds` um retrato em JSON (`<mundo>/i_still_here/radar/radar.json`, troca atômica) com jogadores, JNPCs (ao vivo, longe ou viajando), bases, tarefas e fila; opções de privacidade (coordenadas deslocadas, nomes anônimos) e histórico em `history.jsonl`. A página que desenha é `tools/radar/radar.html`. |
+| `jnpc/ExpeditionPlaces.java` | **Os lugares da expedição:** desbloqueio quando o jogador real pisa num bioma ou estrutura (a "foto": perigo, blocos, animais e baús, inclusive do Lootr), busca pelo texto do livro, lugar mais perto da base, sorteio das terras desconhecidas, dificuldade e recompensa, a ficha do trabalho e do perigo da linha "expedição", tempo de trabalho e login do dono no meio. |
 | `jnpc/JnpcXpOrbs.java` | As orbes de XP ignoram o JNPC e vão para um jogador real próximo (senão ficariam girando em volta dele). |
 
 **`data/`: o que fica salvo**
@@ -115,6 +118,9 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `data/TravelInfo.java` | A viagem para casa ou de depósito: hora da chegada, hora da partida, de onde partiu e quantos ticks dura. Campos soltos na ficha (fichas antigas continuam sendo lidas). |
 | `data/DangerProfile.java` | O perigo da área gravado na ficha: cada monstro com a chance de dia, de noite e o tamanho do grupo (ou "desconhecido"). |
 | `data/WorkProfile.java` | O que a tarefa pode render longe, gravado na ficha: os blocos-alvo e os animais caçáveis da área, com quantidades. |
+| `data/ExpeditionPlace.java` | Um lugar desbloqueado (bioma ou estrutura): onde, quando, perigo, blocos, animais, baús e a hora em que os baús rendem de novo. |
+| `data/ExpeditionState.java` | O andamento da expedição em curso (linha, lugar, destino, fase GOING/DONE/RETURNING, tempo trabalhado, se é às terras desconhecidas). Attachment `expedition_state` no `.dat`. |
+| `data/ExpeditionCatalog.java` | **Catálogo do mundo** (SavedData `expedition_catalog.dat`): todos os lugares desbloqueados por qualquer jogador; é dele que as terras desconhecidas sorteiam o destino. |
 | `data/PendingReplant.java` | Uma árvore 2x2 reservada: onde plantar as 4 mudas e de qual espécie (gravada na ficha até a bolsa ter as mudas; esquecida no login do jogador). |
 | `data/JnpcSavedData.java` | A lista de fichas, salva em `world/data/i_still_here/jnpcs.dat`. Também a **fila de JNPCs** (Fase 5, etapa 5): fichas de quem deslogou com o limite cheio, em ordem de chegada. |
 | `data/ModAttachments.java` | Os dados que o mod pendura no jogador (gravados no `.dat` dele): "livro já entregue", a bolsa de expedição, os avisos do JNPC ao jogador e a marca da última sessão longe já aplicada (`FAR_CLOCK_APPLIED`, contra cobrança dupla) a árvore em corte (`TREE_CUT`, ver `TreeCut`) e o começo da sessão de trabalho (`WORK_SESSION_START`, ver `WorkPace`). |
@@ -147,6 +153,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `ai/DepositBehavior.java` | O JNPC anda até o Baú de Expedição, guarda a bolsa e volta ao que fazia. Baú cheio, quebrado ou recusado → guarda em **baús temporários** ao lado (`OverflowChests.placeTemporary`); sem solução → próxima linha (ou modo bolsa cheia na patrulha). Baú na mesma dimensão a mais de `gather.chest_max_distance`: **viagem de depósito** (Fase 4): anda um pouco na direção dele, guarda com o clique normal e some pelo tempo de ida e volta. |
 | `ai/TreeReplantBehavior.java` | Depois de cortar uma árvore na patrulha: quebra as folhas soltas que alcança (enxada ou mão; pela torre se estiverem altas) para ganhar mudas e replanta com a muda da espécie de folha mais quebrada no lugar do tronco. Sem muda, não replanta; árvore 2x2 com menos de 4 mudas vira uma reserva (`PendingReplant`). Depois volta à patrulha. |
 | `ai/ReturnHomeBehavior.java` | Volta para casa: a pé se a base está perto; senão some longe dos jogadores e pede a viagem ao gerente. No fim de uma viagem encontrada no caminho (Fase 4), vai a pé até a base enquanto alguém o vê. |
+| `ai/ExpeditionBehavior.java` | A linha "expedição": escolhe o lugar (o mais perto da base, ou o sorteado das terras desconhecidas), pede a viagem ao gerente, volta para casa quando o trabalho acaba e encerra a expedição na chegada (com o depósito da bolsa). |
 | `ai/FarCatchUp.java` | A colheita e as árvores que a patrulha teria feito longe, aplicadas **de verdade** quando o JNPC volta ao mundo, em ritmo acelerado e sem o JNPC andar: plantas a `far.blocks_per_tick` por tick, árvores de `far.trees_per_tick` em `far.trees_per_tick` (cada bloco vai para a bolsa como se o jogador o quebrasse), e árvores com mais de `far.big_tree_blocks` blocos somem aos poucos (`far.big_tree_blocks_per_tick`), contra lag. |
 | `ai/HomePoint.java` | A base: ponto de respawn (cama, âncora) ou spawn do mundo. |
 | `ai/JnpcNavigator.java` | As "pernas": caminho calculado por um zumbi fantasma (nunca colocado no mundo) e as "teclas" de andar, pular e correr. |
@@ -482,6 +489,24 @@ JnpcManager.onServerTick → FarSimulation (a cada 1 s)
 - **Sorteio repetível:** as lutas usam uma semente fixa da sessão; a previsão do fim e o cálculo de verdade dão o mesmo resultado.
 - **Valor esperado:** longe, nenhum bloco é quebrado e nenhum animal morre. A lista anotada na saída vira sorteios das loot tables reais, com o freio anti-farm (`far.work_time_multiplier`, `far.hunt_interval_multiplier`), porque os blocos e animais reais continuam lá.
 
+### Expedição (Fase 5)
+
+```
+jogador real pisa num bioma/estrutura → ExpeditionPlaces.onPlayerTick (a cada expedition.check_seconds)
+  └─ unlock → snapshot (DangerScanner, WorkScanner, chestsIn) → lista do jogador + ExpeditionCatalog
+JNPC chega à linha "expedição" → ExpeditionBehavior.tryStart
+  ├─ lugar: ExpeditionPlaces.find + nearest, ou pickUnknown (catálogo) nas terras desconhecidas
+  ├─ ExpeditionState (GOING) → JnpcManager.requestExpedition → startTrip (pela conta, sem encontro)
+  ├─ longe no lugar: FarClock conta até expedition.work_minutes (End.EXPEDITION_DONE);
+  │    FarWork.applyExpedition = blocos + caça + baús (loot tables reais), FarCombat x dificuldade
+  ├─ DONE → ReturnHomeBehavior (viagem para casa, encontrável) → RETURNING
+  └─ chegada: JnpcBrain.resumeAt → ExpeditionBehavior.finishReturn → depósito → próxima linha
+dono entra no meio → ExpeditionPlaces.onOwnerLogin → aparece na base
+```
+
+- **Livro:** `ToDoListBook.checkExpeditions` confere cada linha "expedição <lugar>" ao editar; lugar não desbloqueado → erro no chat e a linha vira "expedição desconhecida".
+- **Baús do Lootr:** `ExpeditionPlaces.lootTableOf` lê a tabela do jogo e, se vazia, a do Lootr (`getDataLootTable`, por reflexão: o Lootr não é dependência).
+
 ### Combate e dano
 
 - **Dano no JNPC:** normal (mobs, queda, lava). `CombatEvents.onLivingDamagePre` pega o golpe que mataria (dano ≥ vida + absorção) e zera o dano; desde a Fase 4 isso é a **morte do JNPC** (`JnpcManager.requestDeath` → `JnpcDeath`: punição na bolsa e nos itens, saída do servidor, o jogador volta na base). Um totem nunca é gasto.
@@ -528,6 +553,7 @@ JnpcManager.onServerTick → FarSimulation (a cada 1 s)
 | Máximo de JNPCs ao mesmo tempo (o resto espera na fila) | config `balance.max_jnpcs` (5) |
 | Monstros que não contam no perigo / com regras próprias / das terras desconhecidas | datapack: tags de entidade `jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` |
 | Áreas de dragão e a chance de vencer um dragão | datapack: tag de estrutura `jnpc_dragon_areas`; config `risk.dragon_encounters_per_hour` e `risk.dragon_win_chance` |
+| Expedição: tempo no lugar, dificuldade por lugar, recompensa, cooldown dos baús, terras desconhecidas | config área `expedition` (`work_minutes`, `place_difficulty`, `danger_reward_bonus`, `loot_cooldown_hours`, `unknown_difficulty_multiplier`, `unknown_reward_multiplier`, `catalog_max_places`...); datapack: tags `jnpc_expedition_blocks` e `jnpc_expedition_ignored` |
 | Blocos recusados como Baú de Expedição (fornalhas, funil, baús do Lootr) | datapack: tag de bloco `jnpc_chest_refused` |
 | Quantos lugares o perigo olha e o tamanho da área | constantes no topo de `DangerScanner` (`SPOTS`...) |
 | Distância mínima e máxima do tiro de arco ao vivo | `JnpcCombat.RANGED_MIN_DISTANCE` (5) e `RANGED_MAX_DISTANCE` (20) |

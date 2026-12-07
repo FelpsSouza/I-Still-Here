@@ -14,6 +14,7 @@ package dev.istillhere.client;
 
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.BackpackNotice;
+import dev.istillhere.jnpc.ExpeditionPlaces;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
@@ -47,7 +48,8 @@ public final class IStillHereClient {
 
 	/**
 	 * Evento do cliente "chegou uma mensagem do sistema no chat". Se for o aviso da mochila nunca aberta
-	 * e o jogador desligou o aviso, cancela o evento: a mensagem não aparece.
+	 * ou o de região desbloqueada para expedições, e o jogador desligou esse aviso, cancela o evento: a
+	 * mensagem não aparece.
 	 *
 	 * <p>A mensagem é reconhecida pela chave de tradução (BackpackNotice.MESSAGE_KEY), não pelo texto,
 	 * que muda com o idioma do jogo.
@@ -55,9 +57,14 @@ public final class IStillHereClient {
 	 * @param event evento do NeoForge
 	 */
 	private static void onSystemChat(ClientChatReceivedEvent.System event) {
-		if (!IStillHereClientConfig.SHOW_BACKPACK_NOTICE.get()
-				&& event.getMessage().getContents() instanceof TranslatableContents contents
-				&& contents.getKey().equals(BackpackNotice.MESSAGE_KEY)) {
+		if (!(event.getMessage().getContents() instanceof TranslatableContents contents)) {
+			return;
+		}
+		boolean hiddenBackpack = !IStillHereClientConfig.SHOW_BACKPACK_NOTICE.get() && contents.getKey().equals(BackpackNotice.MESSAGE_KEY);
+		// Aviso de região desbloqueada para expedições (ExpeditionPlaces), com a opção própria.
+		boolean hiddenUnlock = !IStillHereClientConfig.SHOW_EXPEDITION_UNLOCK.get()
+				&& contents.getKey().equals(ExpeditionPlaces.UNLOCK_MESSAGE_KEY);
+		if (hiddenBackpack || hiddenUnlock) {
 			event.setCanceled(true);
 		}
 	}

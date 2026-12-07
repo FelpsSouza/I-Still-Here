@@ -1,0 +1,6 @@
+{
+  "values": [
+    "#minecraft:logs",
+    { "id": "#c:ores", "required": false }
+  ]
+}

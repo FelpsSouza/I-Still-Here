@@ -94,3 +94,17 @@ Mouse: **roda** = zoom, **arrastar** = mover, **duplo clique** = enquadrar tudo 
 | A pasta `i_still_here/radar` não existe | O radar ainda não gravou nada: confira se está ligado e espere alguns segundos. |
 | "formato N desconhecido" | A página é de uma versão diferente do mod: use o `radar.html` da mesma versão. |
 | Nada se mexe no Firefox | É o esperado: use **Recarregar**, ou abra no Chrome ou no Edge. |
+
+---
+
+## Abrir já ao vivo, sem escolher o arquivo (`?src=`)
+
+Com um servidor web local na raiz do repositório, a página lê o `radar.json` sozinha a cada segundo:
+
+```
+python -m http.server 8765 --bind 127.0.0.1
+```
+
+Depois abra `http://localhost:8765/tools/radar/radar.html?src=/run/world/i_still_here/radar/radar.json`. Aberta com dois cliques (`file://`), o navegador bloqueia essa leitura: use o botão **Abrir radar.json**.
+
+Viagens: o cartão diz "chega ao destino (x, z)" e o mapa liga o JNPC ao destino com uma linha tracejada. Na ida de uma expedição e na viagem de depósito a ficha não guarda o ponto de partida (ninguém encontra o JNPC no caminho), então ele aparece no destino.

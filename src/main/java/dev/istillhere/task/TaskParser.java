@@ -58,6 +58,18 @@ public final class TaskParser {
 	private static final Set<String> HUNT_WORDS = Set.of("cacar", "hunt");
 
 	/** Palavras do modo pacífico da patrulha. */
+	/** Palavras que iniciam a tarefa "expedição" (sem acento, como o normalize deixa). */
+	private static final Set<String> EXPEDITION_WORDS = Set.of("expedicao", "expedition");
+
+	/**
+	 * Palavras do alvo que querem dizer "terras desconhecidas" (sem acento). "areas desconhecidas" e
+	 * "terras desconhecidas" também valem: a primeira palavra é ignorada quando a segunda está aqui.
+	 */
+	private static final Set<String> UNKNOWN_WORDS = Set.of("desconhecida", "desconhecidas", "unknown");
+
+	/** Primeiras palavras aceitas antes de "desconhecida(s)" (ex.: "areas desconhecidas"). */
+	private static final Set<String> UNKNOWN_PREFIXES = Set.of("area", "areas", "terra", "terras", "lands", "land");
+
 	private static final Set<String> PEACEFUL_WORDS = Set.of("pacifico", "peaceful");
 
 	/** Palavras do modo ativo da patrulha. */
@@ -112,10 +124,12 @@ public final class TaskParser {
 					parseGather(words, where, tasks, problems);
 				} else if (HUNT_WORDS.contains(keyword)) {
 					parseHunt(words, where, tasks, problems);
+				} else if (EXPEDITION_WORDS.contains(keyword)) {
+					tasks.add(parseExpedition(words));
 				} else {
 					problems.add(where + ": tarefa desconhecida \"" + words[0]
 							+ "\". Use \"patrulhar [raio] [pacifico|ativo]\", \"seguir <jogador>\", "
-							+ "\"minerar <alvo> [raio]\", \"coletar <alvo> [raio]\" ou \"caçar [alvo] [raio]\".");
+							+ "\"minerar <alvo> [raio]\", \"coletar <alvo> [raio]\", \"caçar [alvo] [raio]\" ou \"expedição <bioma|estrutura|desconhecida>\".");
 				}
 			}
 		}
@@ -327,6 +341,55 @@ public final class TaskParser {
 			return;
 		}
 		tasks.add(new JnpcTask.Hunt(verb, target, filter, finalRadius));
+	}
+
+	/**
+	 * Lê uma linha "expedição &lt;lugar&gt;". Nunca recusa: sem lugar, ou com "desconhecida(s)", é uma
+	 * expedição às terras desconhecidas. Se o lugar existe e foi desbloqueado, quem confere é o
+	 * ToDoListBook (precisa do jogador e dos registros do mundo).
+	 *
+	 * @param words as palavras da linha (a primeira é "expedição")
+	 * @return a tarefa
+	 */
+	static JnpcTask.Expedition parseExpedition(String[] words) {
+		String verb = words[0].toLowerCase(Locale.ROOT);
+		return new JnpcTask.Expedition(verb, expeditionTarget(words));
+	}
+
+	/**
+	 * O alvo de uma linha de expedição, no formato guardado na tarefa: minúsculas, sem acento, com "_"
+	 * entre as palavras ("floresta escura" vira "floresta_escura"; "minecraft:dark_forest" fica igual).
+	 *
+	 * @param words as palavras da linha
+	 * @return o alvo, ou "" para as terras desconhecidas
+	 */
+	public static String expeditionTarget(String[] words) {
+		if (words.length < 2) {
+			return "";
+		}
+		String last = normalize(words[words.length - 1]);
+		if (UNKNOWN_WORDS.contains(last) && (words.length == 2 || (words.length == 3 && UNKNOWN_PREFIXES.contains(normalize(words[1]))))) {
+			return "";
+		}
+		StringBuilder target = new StringBuilder();
+		for (int i = 1; i < words.length; i++) {
+			if (i > 1) {
+				target.append('_');
+			}
+			target.append(normalize(words[i]));
+		}
+		return target.toString();
+	}
+
+	/**
+	 * Diz se uma linha do livro é uma expedição (para o ToDoListBook trocar o alvo de uma linha).
+	 *
+	 * @param line a linha
+	 * @return {@code true} se a primeira palavra é "expedição" ou "expedition"
+	 */
+	public static boolean isExpeditionLine(String line) {
+		String[] words = line.trim().split("\\s+");
+		return words.length > 0 && EXPEDITION_WORDS.contains(normalize(words[0]));
 	}
 
 	/**

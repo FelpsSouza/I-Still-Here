@@ -96,13 +96,22 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - 🟡 Nenhum Phantom nasce por causa do JNPC; o livro avisa que não é possível caçar Phantoms (o aviso foi testado; o nascimento, não).
 - 🟡 Desgaste a mais da arma, do arco e da armadura nas lutas longe (mesma função, sem teste em jogo).
 
+### Cena 12b. Expedição (Fase 5)
+- ✅ Pisar num bioma ou estrutura (do jogo ou de mods) desbloqueia o lugar para expedições, com um aviso no chat que cada jogador pode desligar. O mod guarda uma "foto" do lugar: o perigo dos monstros de lá, os troncos e minérios, os animais e os baús fechados da estrutura.
+- ✅ `expedição <lugar>`: o JNPC viaja pela conta até o lugar desbloqueado mais perto da base, trabalha lá (`expedition.work_minutes`), volta e guarda a bolsa no Baú de Expedição, seguindo para a próxima linha do livro.
+- ✅ Recompensa pelo lugar real: troncos, minérios e caça pela foto, e os baús da estrutura sorteados pelas loot tables deles (inclusive baús e areia suspeita do Lootr). Mais perigo e lugares difíceis (`expedition.place_difficulty`) rendem mais. Os baús só rendem de novo depois de `expedition.loot_cooldown_hours`.
+- ✅ `expedição desconhecida`: um lugar já gerado do mundo, desbloqueado por qualquer jogador, de preferência um que o dono ainda não conhece; mais lutas (x1,5) e mais recompensa (x2). Sem nenhum lugar no servidor, vai a um ponto sorteado longe da base, só com lutas.
+- ✅ Livro com lugar ainda não desbloqueado: erro no chat e a linha vira `expedição desconhecida`.
+- ✅ Entrar no servidor no meio de uma expedição: o jogador aparece na base.
+- 🟡 Correção do livro e login no meio da expedição: falta o teste com o cliente editando o livro.
+
 ### Cena 13. Para o host do servidor
 - ✅ `/ish list` mostra os JNPCs pelo nome (sem o UUID). `/ish debug tools <jogador>` dá ferramentas de teste inquebráveis (itens do jogo com o nome "Debug ...").
 - ✅ `/istillhere <área> <chave> [valor]` muda as regras sem reiniciar. As áreas são follow, potions, patrol, raids, combat, hunt, hunger, gather, far, risk, balance e radar.
 - ✅ Configuração completa: distâncias de combate, creeper, arco e escudo, fuga dos pillagers, alcance das poções, regras da caça, escada caracol, folhas do replantio, terras desconhecidas e outros 41 valores saíram do código para a config.
 - ✅ `/istillhere list` e `/istillhere clear <jogador>`. Todos os comandos têm a forma curta `/ish`.
 - ✅ `/ish debug tp <jogador> <x y z>` (ou `here`) traz o JNPC de volta à área de testes.
-- ✅ **Radar dos JNPCs** (ferramenta de debug, fora do release; para ver o que os JNPCs longe dos jogadores fazem): com `/istillhere radar enabled true`, o servidor grava `radar.json` na pasta do mundo e a página `tools/radar/radar.html` mostra os JNPCs (trabalhando, longe ou viajando), a base, o raio da tarefa, os jogadores e a fila, com rastros, replay do histórico e modo demonstração. Privacidade: coordenadas deslocadas por padrão, nomes anônimos e jogadores de fora são opcionais.
+- ✅ **Radar dos JNPCs** (ferramenta de debug, fora do release; para ver o que os JNPCs longe dos jogadores fazem): com `/istillhere radar enabled true`, o servidor grava `radar.json` na pasta do mundo e a página `tools/radar/radar.html` mostra os JNPCs (trabalhando, longe ou viajando), a base, o raio da tarefa, os jogadores e a fila, com rastros, replay do histórico e modo demonstração. Privacidade: coordenadas deslocadas por padrão, nomes anônimos e jogadores de fora são opcionais. Viagens mostram o destino (casa, lugar da expedição ou baú), e `radar.html?src=...` abre já ao vivo por um servidor web local.
 - ✅ Apelidos de alvo, falas do JNPC, comidas proibidas e blocos da torre podem ser trocados por datapack.
 
 ### Compatibilidade com o All The Mods 11 (Fase 5, etapa 8; testado com os mods do pack)
@@ -156,7 +165,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ **Safe Zones:** áreas em que o JNPC nunca quebra nada, mesmo com tarefa no livro.
 - ⬜ **Tarefas cotidianas de base**, primeiro só visual: assar na fornalha, olhar os animais, brincar com os pets, ler perto das estantes, tomar leite com biscoitos.
 - ⬜ Comportamento próprio perto do Warden.
-- ⬜ Tarefa "expedição": explorar longe da base atrás de recursos raros.
+- ✅ ~~Tarefa "expedição": explorar longe da base atrás de recursos raros.~~ Feita na Fase 5 (Cena 12b).
 - ⬜ Reconhecer blocos de fungo e verruga do Nether naturais.
 - ⬜ Replantio das plantas extras (cacau, frutas, flor-tocha, jarro).
 - ⬜ O JNPC dormindo na cama enquanto espera na fila.

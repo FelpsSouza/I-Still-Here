@@ -318,6 +318,26 @@ public final class FarSimulation {
 	}
 
 	/**
+	 * Chão para o JNPC nascer no lugar de uma expedição (Fase 5): o próprio ponto, se for seguro (o lugar
+	 * que o jogador pisou costuma ser); senão o chão seguro mais perto (o das terras desconhecidas foi
+	 * sorteado sem conhecer o terreno). Sem chão achado, fica o ponto (o mesmo que antes).
+	 *
+	 * <p>Chamado pelo JnpcManager.spawn, depois de o chunk do ponto ser carregado.
+	 *
+	 * @param level    a dimensão
+	 * @param position o ponto gravado no .dat
+	 * @return onde nascer
+	 */
+	static Vec3 groundForExpedition(ServerLevel level, Vec3 position) {
+		BlockPos feet = BlockPos.containing(position);
+		if (isSafeFeet(level, feet)) {
+			return position;
+		}
+		BlockPos ground = safeGround(level, feet);
+		return ground == null ? position : Vec3.atBottomCenterOf(ground);
+	}
+
+	/**
 	 * Diz se dá para ficar de pé com os pés neste bloco: chão firme embaixo, pés e cabeça sem colisão e
 	 * sem líquido. Limitação: não olha blocos que machucam por cima (ex.: bloco de magma).
 	 *
@@ -462,6 +482,9 @@ public final class FarSimulation {
 					JnpcDeath.reviveLikeRespawn(player);
 					JnpcDeath.sendHome(player);
 				});
+		// Expedição em curso (Fase 5): ela acaba e o jogador vai para a base (o .dat dele diz "no lugar da
+		// expedição"). Depois do cálculo acima, que já aplicou o tempo longe.
+		ExpeditionPlaces.onOwnerLogin(player);
 	}
 
 	/**

@@ -21,9 +21,9 @@ import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Uma tarefa do JNPC: patrulhar, seguir, minerar, coletar ou caçar.
+ * Uma tarefa do JNPC: patrulhar, seguir, minerar, coletar, caçar ou expedição.
  */
-public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcTask.Gather, JnpcTask.Hunt {
+public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcTask.Gather, JnpcTask.Hunt, JnpcTask.Expedition {
 
 	/**
 	 * Texto curto da tarefa para o chat (ex.: "patrulhar 16 ativo").
@@ -156,6 +156,32 @@ public sealed interface JnpcTask permits JnpcTask.Patrol, JnpcTask.Follow, JnpcT
 		@Override
 		public String describe() {
 			return this.verb + (this.target.isEmpty() ? "" : " " + this.target) + " " + this.radius;
+		}
+	}
+	/**
+	 * "expedição &lt;bioma|estrutura|desconhecida&gt;" (Fase 5, pedido do usuário em 2026-12-07): o JNPC
+	 * vira só dados, viaja pela conta até um lugar que o jogador real já pisou, trabalha lá por
+	 * expedition.work_minutes (rendimento por valor esperado) e volta para a base.
+	 *
+	 * <p>O alvo é só o texto: biomas e estruturas são registros "dinâmicos" (vêm dos dados do mundo e dos
+	 * datapacks), que o TaskParser não enxerga. Quem confere se o jogador desbloqueou o lugar é o
+	 * ToDoListBook, ao editar o livro (e troca a linha por "expedição desconhecida" se não), e o
+	 * ExpeditionBehavior, na hora de sair.
+	 *
+	 * @param verb   a palavra usada no livro ("expedição" ou "expedition"), só para mostrar de volta
+	 * @param target o lugar em minúsculas, com "_" no lugar dos espaços (ex.: "minecraft:plains", "dark_forest"),
+	 *               ou "" para as terras desconhecidas
+	 */
+	record Expedition(String verb, String target) implements JnpcTask {
+
+		/** @return {@code true} se é uma expedição às terras desconhecidas */
+		public boolean isUnknown() {
+			return this.target.isEmpty();
+		}
+
+		@Override
+		public String describe() {
+			return this.verb + " " + (this.isUnknown() ? "desconhecida" : this.target);
 		}
 	}
 }

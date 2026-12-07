@@ -113,7 +113,7 @@
   <div id="legend">
     <div><i style="background:var(--live)"></i>JNPC trabalhando</div>
     <div><i style="background:var(--far)"></i>JNPC longe (só dados)</div>
-    <div><i style="background:var(--travel)"></i>JNPC viajando para casa</div>
+    <div><i style="background:var(--travel)"></i>JNPC viajando</div>
     <div><i style="background:var(--player)"></i>Jogador</div>
   </div>
   <div id="scale"><span id="scaleText"></span><div id="scaleBar"></div></div>
@@ -186,6 +186,11 @@ function apply(data, keepTrails) {
   }
   if (data.time === lastTime && keepTrails) return; // o servidor ainda não regravou
   lastTime = data.time;
+  for (const j of data.jnpcs) {
+    // Viagem sem ponto de partida (ida de expedição e viagem de depósito: ninguém encontra o JNPC no
+    // caminho, então a ficha não guarda de onde ele saiu): desenha o JNPC no destino.
+    if (!j.pos && j.destination) { j.pos = j.destination; j.dimension = j.destinationDimension; }
+  }
   snapshot = data;
   for (const j of data.jnpcs) {
     if (!j.pos) continue;
@@ -388,7 +393,11 @@ function renderSide() {
       body = `<div class="meta">só dados, longe dos jogadores há ${j.farMinutes} min`
         + (j.farEndsInMinutes !== undefined ? ` · fim previsto em ${j.farEndsInMinutes} min` : "") + `</div>`;
     } else if (j.state === "traveling") {
-      body = `<div class="meta">chega em casa em ${j.arrivesInSeconds} s</div>`;
+      // "destination" (Fase 5): a base, o lugar de uma expedição ou o Baú de Expedição. Arquivos antigos
+      // não têm o campo: aí a viagem era sempre para casa.
+      body = j.destination
+        ? `<div class="meta">chega ao destino (${Math.round(j.destination.x)}, ${Math.round(j.destination.z)}) em ${j.arrivesInSeconds} s</div>`
+        : `<div class="meta">chega em casa em ${j.arrivesInSeconds} s</div>`;
     }
     const other = j.dimension && j.dimension !== document.getElementById("dimension").value
       ? ` <small style="color:var(--muted)">(${j.dimension.replace("minecraft:", "")})</small>` : "";
@@ -425,6 +434,7 @@ function visiblePoints(dimension) {
   const pts = [];
   for (const j of snapshot.jnpcs) {
     if (j.pos && j.dimension === dimension) pts.push(j.pos);
+    if (j.destination && j.destinationDimension === dimension) pts.push(j.destination);
     if (j.base && j.base.dimension === dimension) {
       const r = j.radius || 8;
       pts.push({ x: j.base.pos.x - r, z: j.base.pos.z - r }, { x: j.base.pos.x + r, z: j.base.pos.z + r });
@@ -574,7 +584,15 @@ function draw(now) {
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(px, pz, 5 + 2 * f, 0, Math.PI * 2);
       if (j.state === "far") { ctx.globalAlpha = 0.6 + 0.4 * pulse; ctx.stroke(); } else ctx.fill();
-      if (j.state === "traveling") { ctx.beginPath(); ctx.arc(px, pz, 10 + 4 * Math.sin(now / 250), 0, Math.PI * 2); ctx.stroke(); }
+      if (j.state === "traveling") {
+        ctx.beginPath(); ctx.arc(px, pz, 10 + 4 * Math.sin(now / 250), 0, Math.PI * 2); ctx.stroke();
+        // Linha tracejada até o destino da viagem (se for na mesma dimensão do mapa).
+        if (j.destination && j.destinationDimension === dimension) {
+          ctx.save(); ctx.shadowBlur = 0; ctx.globalAlpha = 0.6; ctx.setLineDash([6, 6]);
+          ctx.beginPath(); ctx.moveTo(px, pz); ctx.lineTo(sx(j.destination.x), sz(j.destination.z)); ctx.stroke();
+          ctx.restore();
+        }
+      }
       ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.lineWidth = 1;
       ctx.fillStyle = "#d6e6ee";
       ctx.font = "600 12px Segoe UI, system-ui, sans-serif";
@@ -629,6 +647,29 @@ window.addEventListener("mousemove", (e) => {
   drag = { x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener("dblclick", () => { camera.auto = true; });
+
+// ---------------------------------------------------------------------------------------------
+// Ao vivo por endereço: radar.html?src=<caminho do radar.json>
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Com "?src=..." no endereço, a página lê o radar.json por esse caminho a cada segundo, sem pedir o
+ * arquivo. Serve quando a página é aberta por um servidor web local (ex.: "python -m http.server" na
+ * raiz do repositório, e o endereço http://localhost:8765/tools/radar/radar.html?src=/run/world/i_still_here/radar/radar.json).
+ * ARMADILHA: aberta com dois cliques (file://), o navegador bloqueia esta leitura; aí use o botão.
+ */
+const liveSrc = new URLSearchParams(location.search).get("src");
+if (liveSrc) {
+  trails = new Map(); lastTime = 0; camera.auto = true;
+  const readSrc = async () => {
+    try {
+      const response = await fetch(liveSrc, { cache: "no-store" }); // no-store: sempre a versão nova
+      if (response.ok) apply(await response.json(), true);
+    } catch (e) { /* arquivo no meio da troca ou servidor fora do ar: tenta no próximo segundo */ }
+  };
+  readSrc();
+  liveTimer = setInterval(readSrc, 1000);
+}
 
 resize();
 requestAnimationFrame(draw);

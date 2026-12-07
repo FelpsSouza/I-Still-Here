@@ -62,6 +62,8 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -75,6 +77,10 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -143,6 +149,9 @@ public final class FarWork {
 			return null;
 		}
 		JnpcTask task = tasks.get(work.line());
+		if (task instanceof JnpcTask.Expedition) {
+			return applyExpedition(player, record, work, taskTicks);
+		}
 		if (task instanceof JnpcTask.Gather && !work.blocks().isEmpty()) {
 			return applyBlocks(player, record, work, taskTicks);
 		}
@@ -159,6 +168,101 @@ public final class FarWork {
 	}
 
 	/**
+	 * Expedição longe (Fase 5): o JNPC trabalha no lugar como numa patrulha ativa que também minera e
+	 * corta. No MESMO tempo de trabalho: os blocos da foto do lugar (bloco a bloco, como o minerar), a
+	 * caça (um animal a cada intervalo, como a patrulha ativa) e, uma vez, os baús fechados da estrutura
+	 * (cada baú sorteia a loot table dele; a recompensa do lugar arredondada é o número de sorteios). Os
+	 * baús só rendem de novo depois de expedition.loot_cooldown_hours (ExpeditionPlaces.markLootUsed).
+	 *
+	 * @param player    quem recebe
+	 * @param record    a ficha
+	 * @param work      a anotação da expedição
+	 * @param taskTicks ticks de trabalho
+	 * @return o resumo (somado)
+	 */
+	private static Summary applyExpedition(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
+		Map<Identifier, Integer> done = new LinkedHashMap<>();
+		int items = 0;
+		int xp = 0;
+		List<String> reasons = new ArrayList<>();
+		if (!work.blocks().isEmpty()) {
+			Summary blocks = applyBlocks(player, record, work, taskTicks);
+			blocks.mined().forEach((id, count) -> done.merge(id, count, Integer::sum));
+			items += blocks.items();
+			xp += blocks.xp();
+			reasons.add("blocks: " + blocks.reason());
+		}
+		if (!work.animals().isEmpty()) {
+			Summary hunts = applyHunts(player, record, work, taskTicks);
+			hunts.mined().forEach((id, count) -> done.merge(id, count, Integer::sum));
+			items += hunts.items();
+			xp += hunts.xp();
+			reasons.add("hunt: " + hunts.reason());
+		}
+		if (!work.chests().isEmpty()) {
+			int rolls = Math.max(1, Math.round(work.reward()));
+			int chestItems = 0;
+			for (WorkProfile.LootCount chest : work.chests()) {
+				chestItems += rollChest(player, record, chest.table(), chest.count() * rolls);
+				done.merge(chest.table(), chest.count(), Integer::sum);
+			}
+			items += chestItems;
+			ExpeditionPlaces.markLootUsed(player);
+			reasons.add("chests: " + chestItems + " item(s) in " + rolls + " roll(s) each");
+		}
+		Summary summary = new Summary(done, items, xp, reasons.isEmpty() ? "nothing to do in this place" : String.join("; ", reasons));
+		IStillHere.LOGGER.info("Far expedition of {}: {} -> {} item(s) and {} XP in the bag ({}); difficulty x{}, reward x{}",
+				player.getPlainTextName(), done, items, xp, summary.reason(), work.difficulty(), work.reward());
+		return summary;
+	}
+
+	/**
+	 * Sorteia a loot table de um baú de estrutura e põe o resultado na bolsa (o que não couber vai ao
+	 * Baú de Expedição pela ida e volta longe, como nos blocos; sem baú, se perde).
+	 *
+	 * <p>Os parâmetros são os do jogo ao abrir um baú de estrutura (RandomizableContainer.unpackLootTable):
+	 * o lugar e quem abriu, com a sorte dele.
+	 *
+	 * @param player quem recebe
+	 * @param record a ficha (depósito)
+	 * @param table  o ID da loot table
+	 * @param rolls  quantos sorteios
+	 * @return quantos itens entraram na bolsa (ou no baú)
+	 */
+	private static int rollChest(ServerPlayer player, JnpcRecord record, Identifier table, int rolls) {
+		ServerLevel level = player.level();
+		LootTable loot = level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, table));
+		if (loot == LootTable.EMPTY) {
+			return 0; // loot table de um mod removido
+		}
+		int items = 0;
+		for (int i = 0; i < rolls; i++) {
+			LootParams params = new LootParams.Builder(level)
+					.withParameter(LootContextParams.ORIGIN, player.position())
+					.withParameter(LootContextParams.THIS_ENTITY, player)
+					.withLuck(player.getLuck())
+					.create(LootContextParamSets.CHEST);
+			List<ItemStack> overflow = new ArrayList<>();
+			for (ItemStack drop : loot.getRandomItems(params)) {
+				int count = drop.getCount();
+				ExpeditionBag.insert(player, drop);
+				items += count - drop.getCount();
+				if (!drop.isEmpty()) {
+					overflow.add(drop);
+				}
+			}
+			if (!overflow.isEmpty()) {
+				int before = overflow.stream().mapToInt(ItemStack::getCount).sum();
+				if (FarDeposit.depositAndInsert(player, record, overflow) == FarDeposit.NOT_DEPOSITED) {
+					break; // bolsa cheia e sem baú: o resto se perde, como drops no chão longe
+				}
+				items += before - overflow.stream().mapToInt(ItemStack::getCount).sum();
+			}
+		}
+		return items;
+	}
+
+	/**
 	 * Minerar/coletar longe: gasta o tempo bloco a bloco (ver o cabeçalho).
 	 *
 	 * @param player    quem recebe
@@ -171,7 +275,9 @@ public final class FarWork {
 		ServerLevel level = player.level();
 		BlockPos pos = player.blockPosition(); // só para a loot table (ORIGIN) e o sorteio do XP
 		RandomSource random = player.getRandom();
-		double multiplier = IStillHereConfig.FAR_WORK_TIME_MULTIPLIER.get();
+		// Expedição (Fase 5): a recompensa do lugar encurta o tempo por bloco (mais perigo, mais
+		// recompensa). Nas outras tarefas, reward = 1.
+		double multiplier = IStillHereConfig.FAR_WORK_TIME_MULTIPLIER.get() / Math.max(0.01, work.reward());
 		// Ticks de sessão quando o JNPC saiu do mundo; o trabalho longe soma a partir daí (WorkPace).
 		long sessionAtFar = WorkPace.sessionTicks(player, record.farSince());
 		double walkTicks = IStillHereConfig.FAR_WALK_SECONDS_PER_BLOCK.get() * TICKS_PER_SECOND;
@@ -295,8 +401,9 @@ public final class FarWork {
 	 */
 	private static Summary applyHunts(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
 		RandomSource random = player.getRandom();
+		// Expedição (Fase 5): a recompensa do lugar encurta o intervalo (nas outras tarefas, reward = 1).
 		long interval = Math.max((long) IStillHereConfig.ticks(IStillHereConfig.HUNT_FAR_MIN_INTERVAL_SECONDS), (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * 1200.0
-				* IStillHereConfig.FAR_HUNT_INTERVAL_MULTIPLIER.get()));
+				* IStillHereConfig.FAR_HUNT_INTERVAL_MULTIPLIER.get() / Math.max(0.01, work.reward())));
 		// A primeira caça: quando acabar o intervalo que já corria ao sair (huntReadyAt é um tick do
 		// relógio do mundo; farSince também). 0 = já podia caçar ao sair.
 		long next = record.huntReadyAt() > record.farSince() ? record.huntReadyAt() - record.farSince() : 0L;

@@ -158,7 +158,32 @@ public final class DangerScanner {
 	 * @return o perfil de perigo
 	 */
 	public static DangerProfile scan(JnpcPlayer jnpc, int taskIndex) {
+		// Expedição (Fase 5): longe do lugar (saindo de casa para a viagem de ida), o perigo é o da foto
+		// tirada quando o jogador desbloqueou o lugar; já no lugar, olha em volta dele de verdade (abaixo).
+		int line = runningLine(ToDoListBook.readTasksQuietly(jnpc), taskIndex);
+		if (line >= 0 && ToDoListBook.readTasksQuietly(jnpc).get(line) instanceof JnpcTask.Expedition) {
+			DangerProfile place = ExpeditionPlaces.danger(jnpc, line);
+			if (place != null) {
+				return place;
+			}
+		}
 		return scan(areaOf(jnpc, taskIndex), jnpc.getUUID().getLeastSignificantBits());
+	}
+
+	/**
+	 * A linha do livro que conta para o perigo: a primeira, a partir da atual, que não é "seguir".
+	 *
+	 * @param tasks as tarefas
+	 * @param index a linha atual
+	 * @return o número da linha, ou -1
+	 */
+	private static int runningLine(List<JnpcTask> tasks, int index) {
+		for (int i = Math.max(0, index); i < tasks.size(); i++) {
+			if (!(tasks.get(i) instanceof JnpcTask.Follow)) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	/**
@@ -174,6 +199,11 @@ public final class DangerScanner {
 		List<JnpcTask> tasks = ToDoListBook.readTasksQuietly(jnpc);
 		for (int i = Math.max(0, taskIndex); i < tasks.size(); i++) {
 			JnpcTask task = tasks.get(i);
+			if (task instanceof JnpcTask.Expedition) {
+				// Expedição, já no lugar: em volta do JNPC, no raio da foto do lugar.
+				return new Area(jnpc.level(), jnpc.blockPosition(), IStillHereConfig.EXPEDITION_SCAN_RADIUS.get(),
+						jnpc.level().canSeeSky(jnpc.blockPosition()), "expedição");
+			}
 			if (task instanceof JnpcTask.Patrol || task instanceof JnpcTask.Hunt || task instanceof JnpcTask.Gather) {
 				HomePoint home = HomePoint.of(jnpc);
 				int radius = switch (task) {

@@ -244,6 +244,34 @@ Jars copiados para `run/mods`, `run/watcher/mods` e `run/bob/mods`: Simple Magne
 - **Análises longas em outros chats:** `ANALISES_PENDENTES.md` (atributos e vida: Apotheosis, Apothic Attributes, AttributeFix, MaxHealthFix, Baubley Heart Canisters; Spice of Life: Carrot Edition).
 - **Ainda a testar (prioridade alta):** ímãs (Simple Magnets, Item Collectors) e Clumps com a bolsa; mochila vestida no Curios; ferramentas do Silent Gear e do Just Dire Things; JNPC usando as ferramentas do ToolBelt.
 
+### Tarefa "expedição" (2026-12-07)
+
+**Pedido e decisões do usuário:** nova linha do livro `expedição <bioma|estrutura|desconhecida>`. Cada lugar tem a sua dificuldade; biomas e estruturas (inclusive de mods) são desbloqueados quando o jogador real pisa neles. Lugar não desbloqueado: erro no chat e o livro é corrigido para `expedição desconhecida`. Viagem: "vira dados e viaja pela conta". Destino: "o lugar exato que o jogador pisou" (o mais perto da base). Recompensa: "valor esperado do lugar"; dificuldade = perigo calculado + multiplicador do lugar. **Terras desconhecidas** = explorar qualquer área, mesmo bloqueada, com mais risco e mais recompensa, e recompensas equivalentes às do local real; **só lugares já gerados** (nenhum chunk é criado para a expedição).
+
+**Como ficou:**
+- Desbloqueio (`ExpeditionPlaces.onPlayerTick`): bioma dos pés e estruturas cuja caixa contém o jogador. A foto (`ExpeditionPlace`) guarda perigo, blocos da tag `jnpc_expedition_blocks`, animais e baús fechados por loot table. Vai para a lista do jogador (attachment `expedition_places`) e para o **catálogo do mundo** (`ExpeditionCatalog`, `world/data/i_still_here/expedition_catalog.dat`).
+- Expedição: viagem de ida pela conta (não encontrável no caminho), trabalho longe até `expedition.work_minutes` (`FarClock`: `EXPEDITION_DONE`), volta para casa (encontrável), depósito no Baú de Expedição e próxima linha. Andamento no attachment `expedition_state`.
+- Rendimento longe (`FarWork.applyExpedition`): blocos e caça pela foto, com a recompensa do lugar dividindo o tempo; baús sorteados uma vez por expedição (recompensa arredondada = número de sorteios), com `expedition.loot_cooldown_hours`.
+- Terras desconhecidas: sorteio no catálogo, de preferência regiões que o dono ainda não desbloqueou; dificuldade x`expedition.unknown_difficulty_multiplier` (1,5) e recompensa x`expedition.unknown_reward_multiplier` (2). O lugar não fica desbloqueado para o dono. Catálogo vazio: ponto sorteado a `expedition.unknown_distance` blocos, só lutas.
+- Baús do Lootr lidos (`getDataLootTable`, por reflexão) e busca 24 blocos abaixo da caixa da estrutura (sala da pirâmide).
+- Tags de exclusão: `jnpc_expedition_ignored` (bioma: `the_void`, `ae2:spatial_storage`; estrutura: vazia).
+- Radar: viagens mostram o destino; `radar.html?src=...` abre ao vivo por servidor web local.
+
+**Testado (2026-12-07):** desbloqueio de selva, ninho elétrico do Ice and Fire, deserto, pirâmide (4 baús + 7 areias suspeitas) e floresta escura. `expedição desconhecida` sorteou o deserto (719 blocos): ida em 11 s, 2 min de trabalho (nada a recolher no deserto em volta; dificuldade x1,5, recompensa x3,4), volta encontrada pelo Watcher e patrulha na sequência. `expedição desert_pyramid`: 5 minérios, os 4 baús e as 7 areias sorteados 2 vezes (recompensa x1,6) = 162 itens, 1 luta (creeper); bolsa cheia e sem Baú de Expedição → segue patrulhando com a bolsa (regra da Fase 3).
+
+**Não testado:** a correção do livro ao editar (precisa do cliente escrevendo no livro); o login do dono no meio da expedição; expedição em outra dimensão.
+
+**Lugares possíveis com os mods de teste (2026-12-07):** 63 biomas do jogo (fora `the_void`), 34 estruturas do jogo, 13 do Ice and Fire (ninhos e cavernas dos três dragões, ciclope, górgona, hidra, cemitério, mausoléu, vila de pixies, ilha da sereia), 4 torres do Apotheosis e o meteorito do AE2. Mods de biomas entram sozinhos.
+
+Decisões tomadas pelo Claude (**confirmar com o usuário**):
+1. Valores padrão: `work_minutes` 60, `scan_radius` 24, `places_per_region` 3, `min_place_distance` 256, `max_places` 300 por jogador, `catalog_max_places` 2000, `danger_reward_bonus` 4, `loot_cooldown_hours` 24, dificuldades por lugar (Deep Dark e cidade ancestral 3; fortaleza do End 2; mansão, bastião e cidade do End 2,5; fortaleza do Nether 2; Nether e End 1,5).
+2. Recompensa = dificuldade x (1 + `danger_reward_bonus` x perigo à noite).
+3. Baús: sorteados uma vez por expedição, não por tempo; a hora dos baús das terras desconhecidas é do mundo todo (sem o Lootr, os baús de verdade são os mesmos para todos).
+4. Areia suspeita entra como "baú" (a tabela de arqueologia é sorteada como a de um baú; dá o mesmo resultado).
+5. Longe e sem Baú de Expedição, o loot que não cabe na bolsa não é recolhido (mesma regra dos blocos).
+6. O desbloqueio exige estar dentro da caixa da estrutura (a sala de baixo da pirâmide fica fora dela, mas a entrada desbloqueia).
+7. Terras desconhecidas usam o perigo da foto do lugar (não o perigo sorteado), vezes a dificuldade extra.
+
 ### Etapa 8 concluída (compatibilidade com o ATM11, 2026-12-07)
 
 **Permissão do usuário:** copiar só os jars de teste da instalação do ATM11 (0.11.1-beta) para `run/mods`, `run/bob/mods` e `run/watcher/mods` (pastas ignoradas pelo git): Epitaphs; FTB Chunks, Library e Teams; Architectury; Sophisticated Backpacks, Storage e Core; Functional Storage e Titanium; Refined Storage; AE2 e GuideMe; Apotheosis, Apothic Attributes/Spawners/Enchanting e Placebo; Lootr; Curios (20 jars). Servidor e clientes abriram sem erro.

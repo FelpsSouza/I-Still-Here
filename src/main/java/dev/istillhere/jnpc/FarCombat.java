@@ -519,6 +519,8 @@ public final class FarCombat {
 		if (rateFactor <= 0.0) {
 			return null; // o host desligou as lutas da patrulha pacífica longe
 		}
+		// Expedição (Fase 5): a dificuldade própria do lugar multiplica as lutas (nas outras tarefas, 1).
+		rateFactor *= Math.max(0.0F, record.work().difficulty());
 		return new Plan(List.copyOf(foes), java.util.Collections.unmodifiableList(rangedFoes), rangedSlot, arrows, unknown, weaponSlot, seed,
 				clockAtStart, advanceTime, rateFactor, profile.dragonShare());
 	}
