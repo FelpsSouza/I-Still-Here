@@ -255,6 +255,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** a escada destapa um galho escondido ao alcance quebrando até 3 folhas; a busca de folhas aceita faces que dão para folhas. Nos testes, o livro passa a ser entregue com `give`.
 **Lição:** um comando de teste que escreve num espaço fixo do inventário briga com o JNPC, que troca itens de lugar. Já tinha apagado o arco antes; agora apagou o machado.
 
+### A lápide que não aparecia na morte do JNPC
+**Problema:** com o Epitaphs instalado, o JNPC "morria" sem lápide: a regra antiga guardava os itens com o jogador. O usuário decidiu que a lápide deve aparecer onde o JNPC morreu, com os itens.
+**Causa:** o golpe que mataria o JNPC é anulado, e o mod de lápide só age numa morte de verdade (ele escuta o evento de morte do NeoForge). Além disso, com keepInventory ligado os mods de lápide não criam lápide, e o Epitaphs marca o jogador como "morto" até o evento de renascimento, que um jogador falso nunca dispara.
+**Solução:** com mod de lápide, o JNPC morre de verdade (`ServerPlayer.die`) depois do desgaste. Para o caso keepInventory (só a bolsa na lápide), o inventário é guardado à parte e a gamerule é desligada só durante a chamada. Depois, o JNPC "renasce" e o evento de renascimento é disparado, para o Epitaphs tirar a marca. Testado nos dois casos e com a morte seguinte do jogador real.
+**Lição:** para outro mod reagir a algo, faça a coisa acontecer pelo caminho do jogo, e confira nos `.class` do outro mod o que ele lê e o que ele guarda (aqui, a gamerule e uma marca de "morto").
+
 ### Nomes anônimos que trocavam de lugar no radar
 **Problema (teste do radar):** com `radar.show_names false`, o Watcher virou "Jogador 1" e o JNPC do Bob virou "JNPC 2": uma só contagem para os dois tipos, refeita a cada retrato.
 **Causa:** a lista de nomes anônimos nascia vazia a cada gravação. Se a ordem dos jogadores mudasse, os números trocariam de dono, e os rastros e o replay da página iriam ligar pontos de pessoas diferentes.

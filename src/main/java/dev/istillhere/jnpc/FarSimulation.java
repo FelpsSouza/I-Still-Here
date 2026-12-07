@@ -454,6 +454,10 @@ public final class FarSimulation {
 					// Etapa 5: o JNPC morreu longe antes de o jogador entrar. Punição no próprio jogador, vida e
 					// fome cheias e ele vai para a base (decisão do usuário: "renasce" na base, sem tela de
 					// morte). O aviso é mostrado logo depois, pelo login da bolsa (prioridade normal).
+					// LÁPIDE: este caminho é raro (normalmente o JNPC volta ao mundo na hora prevista da morte e
+					// morre lá, com lápide, pelo JnpcManager.processDeaths). Aqui quem está no servidor é o
+					// jogador real, que não pode morrer sem ver a tela de morte; por isso vale a regra "guarda os
+					// itens" (desgaste e metade do XP da bolsa), sem lápide. Ver PROXIMOS_PASSOS.md.
 					JnpcDeath.punish(player, JnpcDeath.killerName(result.fights().killer()));
 					JnpcDeath.reviveLikeRespawn(player);
 					JnpcDeath.sendHome(player);

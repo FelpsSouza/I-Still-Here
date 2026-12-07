@@ -744,7 +744,10 @@ public final class JnpcManager {
 			// ORDEM IMPORTA: a base é calculada antes de mexer no jogador, e a punição vem antes da saída
 			// (a saída grava o .dat com tudo já aplicado).
 			HomePoint home = HomePoint.of(jnpc);
-			JnpcDeath.punish(jnpc, death.getValue());
+			JnpcDeath.punish(jnpc, death.getValue(), JnpcDeath.graveModLoaded());
+			// Com mod de lápide, o JNPC morre de verdade aqui (depois do desgaste, antes da saída) e o mod
+			// cria a lápide onde ele está. Sem mod de lápide, não faz nada.
+			JnpcDeath.buryInGrave(jnpc);
 			JnpcDeath.reviveLikeRespawn(jnpc);
 			jnpc.markDead(home);
 			remove(server, jnpc.getUUID(), Component.literal("Morreu na exploração"));

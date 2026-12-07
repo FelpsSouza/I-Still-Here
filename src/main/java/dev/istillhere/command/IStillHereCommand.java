@@ -603,8 +603,10 @@ public final class IStillHereCommand {
 			transaction.commit();
 		}
 		int added = inserted;
+		// O número de espaços ajuda a ver uma mochila nunca aberta (0 espaços: o armazenamento ainda não existe).
+		int size = handler.size();
 		source.sendSuccess(() -> Component.literal(added + "x " + id + " dentro do item do espaço " + slot + " de "
-				+ player.getPlainTextName() + "."), true);
+				+ player.getPlainTextName() + " (o item tem " + size + " espaço(s))."), true);
 		return added > 0 ? 1 : 0;
 	}
 

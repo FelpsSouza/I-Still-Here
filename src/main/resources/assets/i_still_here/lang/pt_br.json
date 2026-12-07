@@ -1,0 +1,5 @@
+{
+  "i_still_here.notice.unopened_backpack": "Para o JNPC do I Still Here usar %s, abra a mochila pelo menos uma vez. (Para não ver mais este aviso: Esc > Mods > I Still Here > Config.)",
+  "i_still_here.configuration.show_backpack_notice": "Aviso da mochila nunca aberta",
+  "i_still_here.configuration.show_backpack_notice.tooltip": "Mostra no chat que uma mochila precisa ser aberta uma vez para o JNPC comer e guardar itens nela."
+}

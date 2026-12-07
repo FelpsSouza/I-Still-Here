@@ -7,13 +7,19 @@
  *  - COM keepInventory ou mod de lápide: nenhum item se perde, mas TODO item com durabilidade do
  *    inventário perde de 75% a 90% da durabilidade que resta, e o XP da bolsa cai pela metade;
  *  - o desgaste nunca quebra o item (sobra pelo menos 1 de durabilidade);
+ *  - COM mod de lápide (decisão do usuário em 2026-12-07): o JNPC morre DE VERDADE e o mod de lápide
+ *    cria a lápide onde ele morreu ({@link #buryInGrave}). Sem keepInventory vai TUDO (inventário e
+ *    bolsa); com keepInventory vão só os itens da bolsa (o inventário fica com o jogador). O desgaste
+ *    e a metade do XP da bolsa continuam valendo;
  *  - o jogador NÃO vê tela de morte: na próxima entrada ele aparece na BASE, com vida e fome cheias
  *    (como um renascimento comum), e lê um aviso de que o JNPC morreu na exploração.
  *
- * POR QUE O JNPC NÃO MORRE "PELO JOGO": se o jogador falso morresse de verdade (ServerPlayer.die), o
- * jogo soltaria o inventário no chão (ou um mod de lápide criaria uma lápide) e o jogador veria a tela de
- * morte. O golpe letal continua sendo anulado (CombatEvents) e este arquivo aplica a punição por conta
- * própria; depois o JNPC sai do servidor e a ficha é apagada.
+ * POR QUE O JNPC SÓ MORRE "PELO JOGO" COM MOD DE LÁPIDE: sem lápide, se o jogador falso morresse de
+ * verdade (ServerPlayer.die), o jogo soltaria o inventário no chão. O golpe letal é anulado
+ * (CombatEvents) e este arquivo aplica a punição por conta própria; depois o JNPC sai do servidor e a
+ * ficha é apagada. Com mod de lápide, a lápide SÓ aparece numa morte de verdade (o mod escuta o evento
+ * de morte do NeoForge), então {@link #buryInGrave} chama ServerPlayer.die no jogador falso. O dono
+ * continua sem ver tela de morte: quem morre é o JNPC, e o jogador real ainda não está no servidor.
  *
  * DOIS CAMINHOS LEVAM AQUI:
  *  - ao vivo: um golpe letal (CombatEvents -> JnpcBrain.onLethalHit -> JnpcManager.requestDeath);
@@ -67,15 +73,145 @@ public final class JnpcDeath {
 	 * @return {@code true} se os itens não se perdem
 	 */
 	public static boolean keepsItems(ServerPlayer player) {
-		if (player.level().getGameRules().get(GameRules.KEEP_INVENTORY)) {
-			return true;
-		}
+		return player.level().getGameRules().get(GameRules.KEEP_INVENTORY) || graveModLoaded();
+	}
+
+	/**
+	 * Diz se algum mod de lápide da lista risk.grave_mods está carregado.
+	 *
+	 * @return {@code true} se há mod de lápide
+	 */
+	public static boolean graveModLoaded() {
 		for (String modId : IStillHereConfig.RISK_GRAVE_MODS.get()) {
 			if (ModList.get().isLoaded(modId)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Morte DE VERDADE do JNPC, para o mod de lápide criar a lápide onde ele está (decisão do usuário em
+	 * 2026-12-07). Chamado pelo JnpcManager.processDeaths DEPOIS de {@link #punish} (os itens já vão
+	 * desgastados) e ANTES de o JNPC "renascer" e sair do servidor.
+	 *
+	 * <p>O QUE VAI PARA A LÁPIDE:
+	 * <ul>
+	 *   <li>sem keepInventory: tudo. Os itens da bolsa de expedição entram nos espaços livres do
+	 *       inventário e o mod de lápide guarda o inventário inteiro;</li>
+	 *   <li>com keepInventory: só a bolsa. O inventário do jogador é guardado à parte, esvaziado, recebe
+	 *       os itens da bolsa e volta depois da morte.</li>
+	 * </ul>
+	 * O que da bolsa não couber no inventário continua na bolsa e é entregue no login, como sempre.
+	 *
+	 * <p>ARMADILHAS:
+	 * <ul>
+	 *   <li>com keepInventory, os mods de lápide não criam lápide (o Epitaphs confere a gamerule). Por
+	 *       isso a gamerule é desligada SÓ durante a chamada de die (sem avisar os clientes) e volta no
+	 *       {@code finally}, mesmo se der erro;</li>
+	 *   <li>sem keepInventory o jogo solta o XP do jogador (regra padrão); com keepInventory o XP do
+	 *       jogador é zerado durante a morte, para não cair no chão, e volta depois;</li>
+	 *   <li>o Epitaphs marca o jogador como "morto" e só tira a marca no evento de renascimento. Como o
+	 *       JNPC não renasce pelo jogo, o evento PlayerRespawnEvent é disparado aqui, depois de a vida
+	 *       voltar; sem isso, a próxima morte do jogador real não criaria lápide;</li>
+	 *   <li>itens em espaços de outros mods (Curios, cinto de ferramentas) também vão para a lápide, como
+	 *       numa morte comum, mesmo com keepInventory (o mod de lápide os lê direto);</li>
+	 *   <li>num crash entre a morte e a gravação do .dat, a lápide pode existir e os itens também voltarem
+	 *       com o jogador. Por isso o JnpcManager grava tudo no mesmo tick.</li>
+	 * </ul>
+	 *
+	 * @param jnpc o JNPC que morreu
+	 * @return {@code true} se a morte de verdade aconteceu (havia mod de lápide)
+	 */
+	public static boolean buryInGrave(JnpcPlayer jnpc) {
+		if (!graveModLoaded()) {
+			return false;
+		}
+		GameRules rules = jnpc.level().getGameRules();
+		boolean keepInventory = rules.get(GameRules.KEEP_INVENTORY);
+		Inventory inventory = jnpc.getInventory();
+		List<ItemStack> kept = new ArrayList<>();
+		int xpLevel = jnpc.experienceLevel;
+		float xpProgress = jnpc.experienceProgress;
+		int xpTotal = jnpc.totalExperience;
+		if (keepInventory) {
+			// Guarda o inventário inteiro (inclui armadura e mão secundária) e esvazia, para a lápide
+			// receber só a bolsa.
+			for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+				kept.add(inventory.removeItemNoUpdate(slot));
+			}
+			jnpc.experienceLevel = 0;
+			jnpc.experienceProgress = 0.0F;
+			jnpc.totalExperience = 0;
+		}
+		int moved = moveBagIntoInventory(jnpc);
+		// Fonte do dano para a mensagem de morte do chat: o último monstro que o machucou, se houver.
+		net.minecraft.world.damagesource.DamageSource source = jnpc.getLastHurtByMob() != null
+				? jnpc.damageSources().mobAttack(jnpc.getLastHurtByMob())
+				: jnpc.damageSources().generic();
+		net.minecraft.core.BlockPos where = jnpc.blockPosition();
+		try {
+			if (keepInventory) {
+				rules.set(GameRules.KEEP_INVENTORY, false, null); // null: não avisa os clientes
+			}
+			jnpc.die(source);
+		} finally {
+			if (keepInventory) {
+				rules.set(GameRules.KEEP_INVENTORY, true, null);
+			}
+		}
+		if (keepInventory) {
+			// O que sobrou no inventário (o mod de lápide normalmente esvazia tudo) volta para a bolsa,
+			// para nada se perder; depois o inventário original volta.
+			for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+				ItemStack left = inventory.removeItemNoUpdate(slot);
+				if (!left.isEmpty()) {
+					ExpeditionBag.insert(jnpc, left);
+				}
+				inventory.setItem(slot, kept.get(slot));
+			}
+			jnpc.experienceLevel = xpLevel;
+			jnpc.experienceProgress = xpProgress;
+			jnpc.totalExperience = xpTotal;
+		} else {
+			// Regra padrão do jogo: o XP do jogador caiu no chão (ou foi para a lápide).
+			jnpc.experienceLevel = 0;
+			jnpc.experienceProgress = 0.0F;
+			jnpc.totalExperience = 0;
+		}
+		reviveLikeRespawn(jnpc);
+		net.neoforged.neoforge.event.EventHooks.firePlayerRespawnEvent(jnpc, false);
+		IStillHere.LOGGER.info("JNPC of {} really died at {} for the grave mod ({}): {} bag stack(s) moved into the inventory",
+				jnpc.getPlainTextName(), where.toShortString(), keepInventory ? "keepInventory: bag only" : "everything", moved);
+		OwnerNotices.add(jnpc, "Uma lápide com " + (keepInventory ? "os itens da bolsa de expedição" : "os seus itens")
+				+ " ficou onde o JNPC morreu: " + where.toShortString() + " em " + jnpc.level().dimension().identifier() + ".");
+		return true;
+	}
+
+	/**
+	 * Tira da bolsa de expedição as pilhas que cabem nos espaços livres do inventário principal e as põe
+	 * lá (para irem para a lápide). O que não couber fica na bolsa.
+	 *
+	 * @param jnpc o JNPC
+	 * @return quantas pilhas foram movidas
+	 */
+	private static int moveBagIntoInventory(JnpcPlayer jnpc) {
+		ExpeditionBag bag = ExpeditionBag.of(jnpc);
+		Inventory inventory = jnpc.getInventory();
+		List<ItemStack> rest = new ArrayList<>();
+		int moved = 0;
+		for (ItemStack stack : bag.items()) {
+			ItemStack copy = stack.copy();
+			int free = inventory.getFreeSlot();
+			if (free >= 0) {
+				inventory.setItem(free, copy);
+				moved++;
+			} else {
+				rest.add(copy);
+			}
+		}
+		ExpeditionBag.set(jnpc, new ExpeditionBag(rest, bag.xp()));
+		return moved;
 	}
 
 	/**
@@ -86,6 +222,18 @@ public final class JnpcDeath {
 	 * @param killer quem matou, já em texto (ex.: "Zombie"), para o aviso e o log
 	 */
 	public static void punish(ServerPlayer player, String killer) {
+		punish(player, killer, false);
+	}
+
+	/**
+	 * Igual a {@link #punish(ServerPlayer, String)}, dizendo se uma lápide vem logo depois
+	 * ({@link #buryInGrave}); nesse caso o aviso fala da lápide em vez de "a bolsa ficou inteira".
+	 *
+	 * @param player      o jogador
+	 * @param killer      quem matou, em texto
+	 * @param graveFollows {@code true} se o JNPC vai morrer de verdade e deixar uma lápide
+	 */
+	public static void punish(ServerPlayer player, String killer, boolean graveFollows) {
 		RandomSource random = player.getRandom();
 		boolean keep = keepsItems(player);
 		double wearMin = IStillHereConfig.RISK_DEATH_WEAR_MIN.get();
@@ -102,7 +250,8 @@ public final class JnpcDeath {
 			ExpeditionBag bag = ExpeditionBag.of(player);
 			int xp = (int) Math.floor(bag.xp() * IStillHereConfig.RISK_DEATH_KEEP_XP_FACTOR.get());
 			ExpeditionBag.set(player, new ExpeditionBag(bag.items(), xp));
-			bagText = "a bolsa ficou inteira, mas o XP dela caiu de " + bag.xp() + " para " + xp;
+			bagText = (graveFollows ? "os itens vão para a lápide" : "a bolsa ficou inteira") + ", mas o XP da bolsa caiu de "
+					+ bag.xp() + " para " + xp;
 		} else {
 			for (EquipmentSlot slot : EQUIPPED) {
 				worn += wear(player.getItemBySlot(slot), wearMin + random.nextDouble() * (wearMax - wearMin)) ? 1 : 0;

@@ -82,7 +82,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ Com arco ou besta e flechas, atira de longe; perto, usa a espada.
 - ✅ O golpe que mataria o JNPC vira a "morte do JNPC":
   - sem keepInventory e sem lápide, perde de 60% a 80% da bolsa e os equipados perdem durabilidade;
-  - com keepInventory ou lápide, nada se perde, mas tudo perde durabilidade e o XP da bolsa chega pela metade.
+  - com keepInventory e sem lápide, nada se perde, mas tudo perde durabilidade e o XP da bolsa chega pela metade;
+  - com mod de lápide, o JNPC morre de verdade e a lápide aparece onde ele morreu (longe: onde ele estava, quando volta ao mundo para morrer). Sem keepInventory vai tudo para a lápide (inventário e bolsa); com keepInventory, só os itens da bolsa. O desgaste e a metade do XP da bolsa continuam valendo.
 - ✅ O jogador volta na base, com vida e fome cheias, e recebe um aviso. Sem tela de morte.
 
 ### Cena 12. Equilíbrio (Fase 5, em andamento)
@@ -105,10 +106,13 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ Apelidos de alvo, falas do JNPC, comidas proibidas e blocos da torre podem ser trocados por datapack.
 
 ### Compatibilidade com o All The Mods 11 (Fase 5, etapa 8; testado com os mods do pack)
-- ✅ **Lápide (Epitaphs):** com o mod instalado, a morte do JNPC segue a regra da lápide (nada se perde, desgaste nos itens, metade do XP da bolsa). Não aparece lápide nem item no chão.
+- ✅ **Lápide (Epitaphs):** com o mod instalado, o JNPC morre de verdade e a lápide aparece onde ele morreu, com os itens (sem keepInventory: tudo; com keepInventory: só a bolsa). O jogador entra na base, com vida cheia, e lê onde está a lápide. A próxima morte do jogador real também gera lápide normalmente.
+- 🟡 **Lápide no login:** se o JNPC morreu longe e o jogador entra antes de o JNPC voltar ao mundo (caso raro), não há lápide: vale a regra "guarda os itens" (desgaste e metade do XP da bolsa).
+- ❌ **Waypoint de morte:** a morte do JNPC não marca waypoint (nenhum mod de mapa instalado no teste; os de mapa marcam a morte no cliente, que estava fora). O aviso do login diz as coordenadas da lápide.
 - ✅ **Claims (FTB Chunks):** dentro do claim de outro time, o JNPC não quebra blocos, não abre o Baú de Expedição e não põe baú temporário. Ele desiste do bloco uma vez, sem ficar tentando.
 - ✅ **Armazenamentos de mods como Baú de Expedição:** baú e barril do Sophisticated Storage e gaveta do Functional Storage recebem a bolsa inteira. A "interface" do Refined Storage e do AE2 recebe 9 pilhas por vez (passa para a rede aos poucos), e o resto vai para um baú temporário, como num baú cheio.
-- ✅ **Comida dentro de mochilas (opção B):** sem comida solta no inventário, o JNPC come a de dentro de itens com inventário (mochilas de mods, caixa de shulker), ao vivo e na conta longe. Primeiro a comida solta.
+- ✅ **Comida dentro de mochilas (opção B):** sem comida solta no inventário, o JNPC come a de dentro de itens com inventário (mochilas de mods, caixa de shulker), ao vivo e na conta longe. Primeiro a comida solta. Testado com a mochila do Sophisticated Backpacks (depois de aberta uma vez).
+- ✅ **Aviso da mochila nunca aberta:** ao pegar uma mochila que ainda não foi aberta (o armazenamento dela só existe depois da primeira abertura), o jogador lê no chat que precisa abri-la uma vez para o JNPC usá-la. O aviso pode ser desligado em Esc > Mods > I Still Here > Config (opção do cliente de cada jogador).
 
 ---
 

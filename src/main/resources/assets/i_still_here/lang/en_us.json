@@ -1,0 +1,5 @@
+{
+  "i_still_here.notice.unopened_backpack": "For the I Still Here JNPC to use %s, open the backpack at least once. (To hide this notice: Esc > Mods > I Still Here > Config.)",
+  "i_still_here.configuration.show_backpack_notice": "Unopened backpack notice",
+  "i_still_here.configuration.show_backpack_notice.tooltip": "Shows in chat that a backpack must be opened once before the JNPC can eat from it or store items in it."
+}

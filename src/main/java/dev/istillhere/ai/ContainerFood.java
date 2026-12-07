@@ -107,6 +107,39 @@ public final class ContainerFood {
 	}
 
 	/**
+	 * Diz se o item de um espaço é um "recipiente ainda não montado": tem inventário pela API do
+	 * NeoForge (capability de itens), mas o inventário ainda não existe. É o caso das mochilas do
+	 * Sophisticated Backpacks antes de serem abertas pela primeira vez: o armazenamento delas só é criado
+	 * na primeira abertura, e até lá a API mostra um inventário sem espaços. Usado pelo aviso da mochila
+	 * nunca aberta (BackpackNotice).
+	 *
+	 * @param player o jogador
+	 * @param slot   espaço do inventário principal (0 a 35)
+	 * @return {@code true} se o item tem inventário, mas com zero espaços
+	 */
+	public static boolean isUnopenedContainer(ServerPlayer player, int slot) {
+		ResourceHandler<ItemResource> handler = handler(player, slot);
+		return handler != null && handler.size() == 0;
+	}
+
+	/**
+	 * Os espaços do inventário principal com um recipiente ainda não montado (ver
+	 * {@link #isUnopenedContainer}).
+	 *
+	 * @param player o jogador
+	 * @return os números dos espaços, em ordem
+	 */
+	public static List<Integer> unopenedContainerSlots(ServerPlayer player) {
+		List<Integer> slots = new ArrayList<>();
+		for (int slot = 0; slot < MAIN_SLOTS; slot++) {
+			if (isUnopenedContainer(player, slot)) {
+				slots.add(slot);
+			}
+		}
+		return slots;
+	}
+
+	/**
 	 * A comida que enche MENOS dentro das mochilas (mesma ordem de consumo do inventário).
 	 *
 	 * @param player o jogador

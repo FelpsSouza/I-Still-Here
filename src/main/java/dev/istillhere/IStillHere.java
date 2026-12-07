@@ -13,6 +13,7 @@ import com.mojang.logging.LogUtils;
 import dev.istillhere.ai.CombatEvents;
 import dev.istillhere.ai.HarvestWork;
 import dev.istillhere.ai.PlantPicking;
+import dev.istillhere.bag.BackpackNotice;
 import dev.istillhere.bag.BagDelivery;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.bag.ExpeditionChest;
@@ -116,6 +117,9 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(ExpeditionBag::onLivingDrops);
 		NeoForge.EVENT_BUS.addListener(ExpeditionBag::onLivingExperienceDrop);
 		NeoForge.EVENT_BUS.addListener(BagDelivery::onPlayerLoggedIn);
+		// Aviso da mochila nunca aberta (o JNPC só usa a mochila depois da primeira abertura).
+		NeoForge.EVENT_BUS.addListener(BackpackNotice::onPlayerTick);
+		NeoForge.EVENT_BUS.addListener(BackpackNotice::onPlayerLoggedOut);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onRightClickBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onBreakBlock);
 		NeoForge.EVENT_BUS.addListener(OverflowChests::onServerTick);

@@ -154,7 +154,7 @@ O `PRIORIDADES.md` é a ordem de decisão do JNPC no jogo (o usuário reorganiza
 - Pontes agachado: **feitas e testadas** (ver a seção do modo pacífico e pontes). Falta gravar as pontes temporárias na ficha (hoje só na memória: depois de um crash, a ponte fica no mundo). `TODO(fase5)` no `BridgeBuilder`.
 - Oscilação depois da fuga (volta ao trabalho por 1 s e foge de novo) e queda de beira alta na fuga: propostas marcadas com 🆕 no `PRIORIDADES.md`.
 - Testes do fechamento da Fase 5 (baú infinito, todas as árvores e as vinhas da selva, mobs hostis e neutros, piglins e ouro, perigo longe).
-- Etapa 8 (compatibilidade ATM11): **concluída** (ver "Etapa 8 concluída"); falta só o teste da mochila Sophisticated aberta pelo jogador.
+- Etapa 8 (compatibilidade ATM11): **concluída** (ver "Etapa 8 concluída"); a mochila Sophisticated aberta pelo jogador também foi testada (comeu da mochila ao vivo); lápide e aviso da mochila em "Lápide e aviso da mochila".
 - Fechamento da Fase 5: `DESIGN.md` e `CLAUDE.md` (perguntar antes).
 - Perguntas abertas: decisões "confirmar" das árvores grandes e da etapa 5.
 - **Respostas do usuário (2026-12-07), já aplicadas:**
@@ -199,6 +199,18 @@ O usuário pediu uma visão de radar dos JNPCs fora do jogo, para acompanhamento
 ### Criativo e espectador não viram JNPC (pergunta do usuário em 2026-12-07)
 
 O usuário notou que o Bob saiu no criativo e o JNPC continuou no criativo (o modo de jogo vem do `.dat`): invencível, sem fome, sem desgaste e sem drops (bolsa vazia), e longe a conta o trataria como sobrevivência. **Decisão do usuário:** quem sai no criativo ou no espectador **não vira JNPC**. Feito em `JnpcManager.onPlayerLoggedOut` e conferido de novo no `JnpcManager.spawn` (fichas antigas, reinício, fila, volta do "longe"): a ficha é apagada e o `.dat` fica como estava. Testado: depois do reinício, a ficha do Bob (salvo no criativo) foi recusada ("saved player is in creative mode"); o Watcher saiu no criativo e nenhum JNPC foi criado.
+
+### Lápide e aviso da mochila (decisões do usuário em 2026-12-07)
+
+- **Lápide na morte do JNPC** (muda a regra da Fase 4; atualizar o `DESIGN.md` no fechamento): com mod de lápide, o JNPC morre de verdade (`JnpcDeath.buryInGrave`, chamado pelo `JnpcManager.processDeaths`) e o mod cria a lápide onde ele morreu.
+  - keepInventory **desligado**: vai tudo (inventário e bolsa; a bolsa entra nos espaços livres do inventário antes da morte, e o que não couber continua na bolsa e é entregue no login).
+  - keepInventory **ligado**: só os itens da bolsa. O inventário é guardado à parte durante a morte e volta depois; a gamerule é desligada só durante a chamada (sem avisar os clientes), porque os mods de lápide não criam lápide com keepInventory.
+  - O desgaste de 75% a 90% da durabilidade que resta e a metade do XP da bolsa continuam valendo.
+  - Morte longe: a lápide fica onde o JNPC estava, quando ele volta ao mundo na hora prevista da morte (o chunk carrega).
+  - Depois da morte, o evento de renascimento (`PlayerRespawnEvent`) é disparado: o Epitaphs só tira a marca de "morto" nele, e sem isso a próxima morte do jogador real não teria lápide (testado: tem).
+  - **Decisões do Claude (confirmar):** (1) se o jogador entra antes de o JNPC morto longe voltar ao mundo (raro), não há lápide e vale a regra "guarda os itens", porque matar o jogador real mostraria a tela de morte; (2) sem keepInventory, o XP do jogador segue a regra do jogo (cai no chão onde o JNPC morreu); (3) com mod de lápide, itens em espaços de outros mods (Curios) vão para a lápide mesmo com keepInventory, porque o mod de lápide os lê direto; (4) a mensagem de morte aparece no chat para todos ("Bob died").
+- **Waypoint:** a morte do JNPC não marca waypoint. Mods de mapa (Xaero, JourneyMap) marcam a morte no cliente do jogador, e o cliente dele não está conectado quando o JNPC morre. O aviso do login dá as coordenadas da lápide.
+- **Aviso da mochila nunca aberta** (`BackpackNotice`): ao pegar uma mochila nova que ainda não foi aberta, o jogador recebe um aviso no chat. "Nunca aberta" = o item tem inventário pela capability de itens, mas com 0 espaços (`ContainerFood.isUnopenedContainer`). A conta é feita uma vez por segundo; o aviso sai quando ela sobe (a primeira conta depois do login não avisa). O aviso pode ser desligado em Esc > Mods > I Still Here > Config: primeira config de cliente do mod (`client/IStillHereClientConfig`, arquivo `config/i_still_here-client.toml`), com a tela pronta do NeoForge. Adiantado da Fase 7 em tamanho mínimo, com a aprovação do usuário.
 
 ### Etapa 8 concluída (compatibilidade com o ATM11, 2026-12-07)
 
