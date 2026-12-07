@@ -309,6 +309,18 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** uma ação nova só entra no log depois de durar 1 s (`ACTION_LOG_STABLE_TICKS`), e a chave da ação ignora números e o que está entre parênteses (contadores que mudam a cada planta colhida).
 **Lição:** um log para pessoas lerem precisa filtrar o "ruído" do código: anote o que durou, não cada passo intermediário.
 
+### Ímã dava o XP das orbes ao JNPC
+**Problema (teste com Simple Magnets):** com um ímã ligado no inventário do JNPC, as orbes de XP em volta iam para ele e somavam no XP do jogador.
+**Causa:** o mixin `PlayerTouchMixin` só bloqueia o toque normal da orbe. O ímã puxa a orbe e chama o toque direto (`ExperienceOrb.playerTouch`), e aí o XP entra pelo caminho do jogo.
+**Solução:** o `JnpcXpOrbs.onPickupXp` cancela o evento `PlayerXpEvent.PickupXp` quando quem pega é o JNPC. O evento dispara dentro de `playerTouch`, então vale para qualquer mod que use esse caminho. Os itens soltos não eram problema: o JNPC já não pega itens do chão.
+**Lição:** bloquear "o jeito normal" de algo acontecer não basta com mods; bloqueie no evento mais perto do resultado (aqui, ganhar o XP).
+
+### Mochila vestida no Curios
+**Problema (teste com Sophisticated Backpacks):** com a mochila no espaço de costas do Curios e nenhuma comida solta, o JNPC dizia "sem comida", mesmo com bifes dentro dela.
+**Causa:** o `ContainerFood` só olhava os 36 espaços do inventário do jogador. Os espaços do Curios ficam em outro inventário, ligado à entidade.
+**Solução:** o `ContainerFood` também lê os itens do Curios pela capability de entidade `curios:item_handler`, criada só pelo nome (sem depender do Curios para compilar; sem o mod, ela volta vazia). Esses espaços recebem números a partir de 1000 (`CURIOS_SLOT_BASE`). Testado: "comeu Steak de um item no espaço 1002".
+**Lição:** capabilities por nome deixam o mod conversar com outro sem colocá-lo como dependência.
+
 ---
 
 ## Lições gerais

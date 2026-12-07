@@ -242,7 +242,11 @@ Jars copiados para `run/mods`, `run/watcher/mods` e `run/bob/mods`: Simple Magne
   - **Não contam (limite conhecido):** bônus que o mod aplica na hora do golpe, por evento de dano, e não por atributo: Power Glove (+dano), afixos de dano de fogo, raio e veneno do Apotheosis (infernal, thunderstruck, caustic), crítico. Para contá-los seria preciso simular o golpe pelo evento de dano do NeoForge; fica para a análise do grupo de atributos (`ANALISES_PENDENTES.md`).
 - **Escolher uma região para explorar (pergunta do usuário):** hoje não. As tarefas giram em volta da base, num raio. Uma tarefa com coordenadas seria funcionalidade nova (anotada no `ANALISES_PENDENTES.md`).
 - **Análises longas em outros chats:** `ANALISES_PENDENTES.md` (atributos e vida: Apotheosis, Apothic Attributes, AttributeFix, MaxHealthFix, Baubley Heart Canisters; Spice of Life: Carrot Edition).
-- **Ainda a testar (prioridade alta):** ímãs (Simple Magnets, Item Collectors) e Clumps com a bolsa; mochila vestida no Curios; ferramentas do Silent Gear e do Just Dire Things; JNPC usando as ferramentas do ToolBelt.
+- **Testes de prioridade alta (2026-12-07):**
+  - Ímãs (Simple Magnets, básico e avançado, ligados) e Clumps: o ímã não traz itens ao JNPC (ele não pega nada do chão), mas dava a ele o XP das orbes. Corrigido: `JnpcXpOrbs.onPickupXp` cancela o `PlayerXpEvent.PickupXp` do JNPC. O Item Collectors só junta itens do chão em blocos, sem passar pelo JNPC (não testado à parte).
+  - Mochila vestida no Curios: o `ContainerFood` agora lê também os itens do Curios (capability de entidade `curios:item_handler`, espaços a partir de 1000). Testado ao vivo: come do espaço 1002. A conta longe usa o mesmo `ContainerFood`.
+  - Ferramentas: picareta Ferricore (Just Dire Things) e picareta de ferro do Silent Gear usadas e gastas. Picaretas do Silent Gear de material fraco (slime, lã) são recusadas porque o próprio mod as faz mais lentas que a mão ou sem drop na pedra.
+  - **ToolBelt (decisão pendente):** o JNPC não usa as ferramentas guardadas no cinto. Perguntar ao usuário se deve usar.
 
 ### Log de ações no radar (pedido do usuário em 2026-12-07)
 

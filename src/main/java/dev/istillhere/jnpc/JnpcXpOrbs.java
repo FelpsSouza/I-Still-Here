@@ -15,6 +15,12 @@
  * conhece a classe JnpcPlayer), então nada muda. O servidor manda a posição certa da orbe e o
  * cliente a segue.
  *
+ * ÍMÃS DE MODS (Fase 5, teste do Simple Magnets): o ímã no inventário puxa as orbes e chama a coleta
+ * da orbe direto (ExperienceOrb.playerTouch), sem passar pelo Player.touch que o PlayerTouchMixin
+ * bloqueia. No teste, uma orbe de 50 pontos entrou no XP do Bob. Por isso onPickupXp cancela o
+ * PlayerXpEvent.PickupXp do JNPC: o evento é disparado dentro da própria coleta da orbe, então vale
+ * para qualquer caminho, de qualquer mod.
+ *
  * CONEXÕES: registrado em IStillHere; usa JnpcPlayer para reconhecer o JNPC. Complementa o
  * PlayerTouchMixin (que impede a coleta em si).
  */
@@ -24,6 +30,7 @@ import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.entity.XpOrbTargetingEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
 
 /**
  * Ouvinte do evento de alvo das orbes de XP. Só métodos estáticos.
@@ -53,5 +60,18 @@ public final class JnpcXpOrbs {
 		Player realPlayer = orb.level().getNearestPlayer(orb.getX(), orb.getY(), orb.getZ(), event.getScanDistance(),
 				entity -> EntitySelector.NO_SPECTATORS.test(entity) && !(entity instanceof JnpcPlayer));
 		event.setFollowingPlayer(realPlayer); // null = a orbe não segue ninguém
+	}
+
+	/**
+	 * Chamado quando um jogador vai pegar uma orbe de XP (dentro de ExperienceOrb.playerTouch). Para o
+	 * JNPC, cancela: a orbe continua no chão, para um jogador real pegar. Pega os casos que pulam o
+	 * PlayerTouchMixin, como ímãs de mods que chamam a coleta direto.
+	 *
+	 * @param event evento do NeoForge, com o jogador e a orbe
+	 */
+	public static void onPickupXp(PlayerXpEvent.PickupXp event) {
+		if (event.getEntity() instanceof JnpcPlayer) {
+			event.setCanceled(true);
+		}
 	}
 }

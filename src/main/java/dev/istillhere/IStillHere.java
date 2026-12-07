@@ -106,6 +106,8 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onEffectApplicable);
 		// Orbes de XP não voam até o JNPC (ele não as pega; ficariam girando em volta dele).
 		NeoForge.EVENT_BUS.addListener(JnpcXpOrbs::onXpOrbTargeting);
+		// ...e nenhuma coleta de orbe dá XP ao JNPC, nem a de ímãs de mods que pulam o PlayerTouchMixin.
+		NeoForge.EVENT_BUS.addListener(JnpcXpOrbs::onPickupXp);
 		// Fase 5, etapa 6: nenhum Phantom nasce por causa de um JNPC.
 		NeoForge.EVENT_BUS.addListener(JnpcPresence::onSpawnPhantoms);
 		// Primeiro login: entrega do livro To Do List.
