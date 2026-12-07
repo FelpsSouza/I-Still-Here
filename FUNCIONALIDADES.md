@@ -1,0 +1,128 @@
+# I Still Here — o que o JNPC faz e o que está planejado
+
+Lista para a **demonstração final com o Watcher** antes do primeiro grande release: cada item da parte 1 vira uma cena, na ordem em que aparece. A parte 2 lista o que ainda vai ser feito.
+
+Este arquivo é atualizado a cada etapa. Regras detalhadas: `DESIGN.md`. Andamento e decisões: `PROXIMOS_PASSOS.md`.
+
+Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planejado
+
+---
+
+## Parte 1 — O que o JNPC já faz (roteiro da demonstração)
+
+### Cena 1. Nascer e sumir (Fase 1)
+- ✅ O jogador sai do servidor e o personagem continua no mundo como JNPC, com a mesma skin, o mesmo inventário e o mesmo equipamento.
+- ✅ O JNPC não aparece no TAB nem gera "entrou/saiu do jogo" no chat, e não ocupa vaga no limite de jogadores.
+- ✅ Quando o jogador volta, o JNPC some e o jogador aparece onde o JNPC estava, sem duplicar nem perder itens.
+- ✅ O JNPC sobrevive a um reinício e a um crash do servidor e é recriado no próximo início.
+- ✅ Jogador banido ou fora da whitelist não gera JNPC; entrar e sair rápido não deixa JNPC sobrando.
+- ✅ O JNPC não pega itens, XP nem flechas do chão e não ganha conquistas em nome do jogador.
+
+### Cena 2. O livro To Do List (Fase 2)
+- ✅ O livro é entregue no primeiro login e pode ser refeito por crafting (livro + pena + carne, grade 2x2).
+- ✅ Uma tarefa por linha, em português ou inglês. A ordem das linhas é a prioridade. Linha com erro é avisada no chat e ignorada.
+- ✅ Shift + botão direito num baú com o livro escolhe o Baú de Expedição, só se o jogador puder abrir esse baú.
+
+### Cena 3. Patrulhar (Fases 2 e 3)
+- ✅ `patrulhar [raio] [pacifico|ativo]`: anda em volta da base (cama, âncora ou spawn).
+- ✅ **Colheita:** colhe só o que está maduro e replanta com a semente da própria colheita. Cana, bambu e cacto ficam com a base; melão e abóbora ficam com o caule.
+- ✅ **Árvores:** corta só árvores naturais (troncos ligados a folhas naturais, sobre solo de árvore, inclusive podzol). Quebra as folhas até ter a muda e replanta a espécie certa. Árvore 2x2 com menos de 4 mudas fica reservada.
+- ✅ **Torre de blocos:** para alcançar troncos e blocos altos, sobe colocando blocos da bolsa embaixo de si e depois desmonta a torre.
+- ✅ **Patrulha ativa:** caça animais comestíveis fora de cercados, nunca abaixo de 2 adultos por espécie, e ataca monstros dentro do raio.
+- ✅ **Patrulha pacífica:** só se defende; colhe, replanta e corta árvores, mas não caça.
+
+### Cena 4. Seguir um jogador (Fase 2)
+- ✅ `seguir <jogador>`: acompanha o alvo e atravessa portais do Nether atrás dele. Não vai para o End: avisa e volta para casa.
+- ✅ Defende o alvo: ataca o monstro que machucou o alvo ou que o alvo está atacando.
+- ✅ Contra creeper, mantém distância e usa arco se tiver.
+- ✅ Joga poções de arremesso benéficas: cura com vida baixa, resistência ao fogo, respiração aquática e buffs no início da luta. Nunca joga se houver monstro no raio do respingo.
+- ✅ Com vida baixa, para de atacar e se afasta.
+
+### Cena 5. Pillagers (Fase 2)
+- ✅ Foge de pillagers e companhia (tag `jnpc_flee_from`) e evita a área por 5 min. Encurralado, se defende.
+- ✅ Com Mau Presságio, evita áreas de vila, sem disparar raid com o jogador offline.
+
+### Cena 6. Minerar e coletar (Fase 3)
+- ✅ `minerar <alvo> [raio]` / `coletar <alvo> [raio]`: alvo por apelido ("carvão", "madeira", "pedra") ou por tag. Funciona com blocos de outros mods.
+- ✅ Só blocos à mostra, sem cavar túneis, com até 2 "blocos de acesso" para chegar a um veio já começado.
+- ✅ Escolhe a ferramenta mais rápida; não usa ferramenta quase quebrada; Fortuna e Toque Suave valem.
+- ✅ Não quebra bloco encostado em lava.
+- ✅ Quebra pelo caminho normal do jogador, então proteção de spawn, claims e logs funcionam.
+
+### Cena 7. Caçar (Fase 3)
+- ✅ `caçar [alvo] [raio]`: um animal a cada 2 min. Animal que foge 3 vezes é deixado de lado. A tarefa acaba quando não sobra animal.
+
+### Cena 8. Fome (Fase 3)
+- ✅ Come da comida que menos enche para a que mais enche, sem desperdício. Ferido, come antes para regenerar.
+- ✅ Sem comida: patrulha 10 min, fica 2 min parado, fala uma frase dramática no chat e sai de vez.
+
+### Cena 9. Bolsa e Baú de Expedição (Fase 3)
+- ✅ Tudo que o JNPC junta vai para a bolsa de expedição, separada do inventário. No login, a bolsa vai para o inventário, e o que não couber vai para um baú de sobra.
+- ✅ Bolsa cheia: o JNPC leva ao Baú de Expedição e continua a tarefa.
+- ✅ Baú cheio, quebrado ou recusado: cria um baú temporário ao lado (máx. 3), que some quando fica vazio.
+- ✅ Na patrulha, sem baú: 15 min só patrulhando e depois sai com uma fala.
+
+### Cena 10. Longe dos jogadores (Fase 4)
+- ✅ Sem jogador real por perto, o JNPC sai do mundo e vira só dados. Quando alguém chega perto, ele volta onde estaria.
+- ✅ Longe, o tempo é calculado: fome, comida, lutas esperadas pelo perigo da área (bioma, estruturas, luz, dia e noite) e rendimento.
+- ✅ Minerar e caçar longe por valor esperado: sorteio da loot table real, nada é quebrado nem morto no mundo.
+- ✅ Patrulha longe: na volta, a colheita e as árvores acontecem de verdade e aceleradas, 2 árvores por vez; as grandes somem aos poucos.
+- ✅ Viagem para casa e ida ao Baú de Expedição longe; um jogador perto do caminho encontra o JNPC a pé.
+- ✅ Terras desconhecidas (área não olhada): perigo sorteado, recompensas em dobro.
+- 🟡 O jogador entrando com a bolsa cheia de drops das lutas longe.
+
+### Cena 11. Combate e morte (Fase 4)
+- ✅ Com arco ou besta e flechas, atira de longe; perto, usa a espada.
+- ✅ O golpe que mataria o JNPC vira a "morte do JNPC":
+  - sem keepInventory e sem lápide, perde de 60% a 80% da bolsa e os equipados perdem durabilidade;
+  - com keepInventory ou lápide, nada se perde, mas tudo perde durabilidade e o XP da bolsa chega pela metade.
+- ✅ O jogador volta na base, com vida e fome cheias, e recebe um aviso. Sem tela de morte.
+
+### Cena 12. Equilíbrio (Fase 5, em andamento)
+- ✅ Itens do JNPC gastam 15% a mais, ao vivo e longe (config `balance.extra_wear`).
+- ✅ Drops das lutas longe vão ao Baú de Expedição quando a bolsa enche.
+- 🟡 Desgaste a mais da arma, do arco e da armadura nas lutas longe (mesma função, sem teste em jogo).
+
+### Cena 13. Para o host do servidor
+- ✅ `/istillhere <área> <chave> [valor]` muda as regras sem reiniciar. As áreas são follow, potions, patrol, raids, hunger, gather, far, risk e balance.
+- ✅ `/istillhere list` e `/istillhere clear <jogador>`.
+- ✅ Apelidos de alvo, falas do JNPC, comidas proibidas e blocos da torre podem ser trocados por datapack.
+
+---
+
+## Parte 2 — O que está planejado
+
+### Fase 5 — Equilíbrio (etapas que faltam)
+- ⬜ Eficiência de 70% e rendimento -15% a cada 3 h de JNPC rodando.
+- ⬜ 24 h de servidor ligado sem o jogador encerram as tarefas.
+- ⬜ Limite de JNPCs (padrão 5) com fila.
+- ⬜ Phantoms não nascem por causa do JNPC; o JNPC não conta para dormir nem aparece no `/list`.
+- ⬜ Configuração completa: as constantes de regras do jogo vão para a config.
+- ⬜ Compatibilidade com o All The Mods 11: lápide (epitaphs), FTB Chunks, armazenamentos, mochilas.
+- ⬜ **Correção:** não cavar o bloco embaixo dos próprios pés (visto no Watcher).
+
+### Fase 6 — Eventos
+- ⬜ Pedido de Socorro: o JNPC em perigo, perto de um jogador, avisa com fogos ou chifre; quem ajuda ganha recompensa.
+- ⬜ Diário de Expedição: livro com o relato da sessão ao entrar, incluindo a árvore grande que ficou pela metade.
+- ⬜ Outros eventos propostos: encontro entre JNPCs, achado de exploração, contratempos, presença na base.
+
+### Fase 7 — Cliente
+- ⬜ Tela com botões para o To Do List; itens e blocos com visual próprio.
+
+### Atualizações futuras (sem fase marcada)
+- ⬜ Espectador que sai do servidor não vira JNPC.
+- ⬜ **Safe Zones:** áreas em que o JNPC nunca quebra nada, mesmo com tarefa no livro.
+- ⬜ **Tarefas cotidianas de base**, primeiro só visual: assar na fornalha, olhar os animais, brincar com os pets, ler perto das estantes, tomar leite com biscoitos.
+- ⬜ Comportamento próprio perto do Warden.
+- ⬜ Tarefa "expedição": explorar longe da base atrás de recursos raros.
+- ⬜ Reconhecer blocos de fungo e verruga do Nether naturais.
+- ⬜ Replantio das plantas extras (cacau, frutas, flor-tocha, jarro).
+- ⬜ O JNPC dormindo na cama enquanto espera na fila.
+
+### Versão beta 0.2 (depois do primeiro grande release)
+- ⬜ Falas do JNPC na voz dele, como um ser vivo daquele mundo.
+- ⬜ Chamar o jogador de "Jogador" (nunca "dono"), com um comando para escolher como ser chamado.
+- ⬜ Blocos para chamar, invocar ou negociar com o JNPC.
+- ⬜ Ao ir embora, o JNPC para e joga uma Ender Pearl visual para justificar o sumiço.
+- ⬜ Interação jogador × JNPC: ver a bolsa e o estado atual dele.
+- ⬜ Debug no nome do JNPC: tarefa atual, espaços da bolsa, fome e vida.

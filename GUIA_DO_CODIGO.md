@@ -28,6 +28,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `gradlew` / `gradlew.bat` | Rodam o Gradle sem instalar nada (`./gradlew build`). |
 | `LICENSE` | Licença (CC0, herdada do template antigo). **Troque pela licença que você quiser** (e o `mod_license` do `gradle.properties` junto). |
 | `DESIGN.md` / `CLAUDE.md` / `PROXIMOS_PASSOS.md` | Design, instruções do projeto e notas de passagem entre conversas. |
+| `FUNCIONALIDADES.md` | Tudo o que o JNPC faz hoje e o que está planejado, em forma de roteiro para a demonstração final com o Watcher. Atualizar a cada etapa. |
 
 ### Pastas de teste (fora do git)
 

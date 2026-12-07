@@ -104,6 +104,8 @@ public class FarCatchUp {
 	/**
 	 * Blocos da árvore GRANDE em andamento que ainda faltam sair (folhas primeiro, depois troncos);
 	 * vazia = nenhuma árvore grande em andamento. Ver far.big_tree_blocks.
+	 * Fica só na memória: se o JNPC sai do mundo no meio, o resto da árvore fica de pé (decisão
+	 * confirmada pelo usuário). TODO(fase6): avisar o jogador dessa árvore pela metade no Diário de Expedição.
 	 */
 	private final ArrayDeque<BlockPos> bigTree = new ArrayDeque<>();
 

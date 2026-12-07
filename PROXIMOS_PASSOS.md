@@ -32,7 +32,22 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 ### Atualizações futuras pedidas durante a Fase 5 (levar à seção "Atualizações futuras" do `DESIGN.md` no fechamento)
 
 - **Espectador não vira JNPC (pedido do usuário em 2026-12-06):** hoje qualquer jogador que sai do servidor vira JNPC, inclusive em modo espectador (que não pode fazer tarefa nenhuma). Atualização futura: quem sai em modo espectador não gera JNPC.
+- **Safe Zones (pedido do usuário em 2026-12-06):** áreas marcadas pelo jogador em que o JNPC nunca quebra bloco nenhum, mesmo que o bloco esteja no alvo de uma tarefa do livro. Ideia surgida nos testes com o Watcher.
 - **Tarefas cotidianas de base (pedido do usuário em 2026-12-06):** o JNPC na base faz coisas do dia a dia: assar comida ou minério na fornalha, olhar os animais da fazenda, brincar e interagir com os pets, ler livros em frente às estantes, tomar um balde de leite com biscoitos. **Primeiro só estética e visual** (animações e posições, sem mexer em itens, blocos ou animais); as funções "físicas" (assar de verdade, etc.) entram depois.
+
+### Versão beta 0.2 (depois do primeiro grande release; pedidos do usuário em 2026-12-06)
+
+1. **Falas na voz do JNPC:** as mensagens do JNPC contam a perspectiva dele, como um ser vivo daquele mundo.
+2. **"Jogador", não "dono":** nas mensagens, o JNPC se refere ao jogador como "Jogador" (evitar a palavra "dono"). Um comando deixa o jogador escolher como quer ser chamado.
+3. **Blocos de interação:** blocos para chamar, invocar ou negociar com o JNPC (a ser mais elaborado).
+4. **Saída com Ender Pearl:** quando o JNPC some ao ir embora, ele para e joga uma Ender Pearl só visual (mesmo sem ter uma no inventário), para justificar o "sumiço".
+5. **Interação jogador × JNPC:** por enquanto, ver a bolsa do JNPC e o estado atual dele.
+6. **Debug no nome:** junto do nick do JNPC, mostrar a tarefa atual, os espaços do inventário ocupados/livres, a fome e a vida.
+
+### Comportamento a corrigir (visto no Watcher em 2026-12-06)
+
+- **O JNPC cava o bloco embaixo dos próprios pés** e cai, repetidamente (visto no "minerar pedra" com chão de pedra: ele desceu até a camada 111). Deve ser evitado. Proposta: na Fase 5, junto das etapas, não escolher como alvo o bloco em que o JNPC está pisando, nem abrir buraco para baixo de si (a regra "não abre buraco para baixo" hoje vale só para os blocos de acesso). **A confirmar com o usuário em qual etapa entra.**
+- Corte de árvore **ao vivo** interrompido (o JNPC sai do mundo no meio): os troncos de cima ficam flutuando e o corte não é retomado. **A decidir com o usuário.**
 
 ### Plano da Fase 5 (um commit por etapa)
 
@@ -94,9 +109,9 @@ Testado com servidor + Bob + Watcher (10 min adiantados): pinheiro gigante no po
 
 **Observação do teste (comportamento que já existia):** um pinheiro que o JNPC começou a cortar **ao vivo** ficou com troncos flutuando quando ele saiu do mundo no meio do corte (Bob se afastou). O corte ao vivo interrompido não é retomado. Fica para decidir com o usuário.
 
-Decisões tomadas pelo Claude neste ajuste (**confirmar com o usuário**):
+Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-12-06**):
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
-- Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está.
+- Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
 
 ### Etapa 3 concluída (desgaste 15% maior e área `balance`)
 
@@ -112,7 +127,7 @@ Testado com servidor + Bob + Watcher:
 
 **Não testado em jogo:** o desgaste longe da arma, do arco e da armadura nas lutas (mesma função, `ExtraWear.hurtFar`/`hurtFarArmor`).
 
-Decisões tomadas pelo Claude na etapa 3 (**confirmar com o usuário**):
+Decisões tomadas pelo Claude na etapa 3 (**confirmadas pelo usuário em 2026-12-06**):
 - A fração guardada de cada item fica só na memória: num reinício do servidor ou quando o item volta para o dono, a sobra (menos de 1 ponto) se perde, a favor do jogador.
 - O extra vale para todo item que o JNPC desgasta, não só armas e ferramentas: armadura, arco, isqueiro, tesoura, enxada.
 
