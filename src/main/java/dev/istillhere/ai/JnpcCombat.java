@@ -3,7 +3,8 @@
  * combate controla o JNPC e a tarefa (seguir, patrulhar, voltar para casa) espera.
  *
  * QUANDO O JNPC LUTA (DESIGN.md, "Seguir: defesa do alvo" e "Patrulha ativa"):
- *  - autodefesa, em qualquer tarefa (inclusive parado): um mob hostil o machucou;
+ *  - autodefesa, em qualquer tarefa (inclusive parado): um mob hostil o machucou. Na patrulha
+ *    pacífica (Fase 5), só contra quem atacou primeiro; dos outros monstros ele foge (RaiderAvoidance);
  *  - seguir: um mob hostil machucou o jogador seguido (com o JNPC a até follow.defend_range blocos
  *    dele), ou o jogador seguido está atacando um mob hostil (follow.assist_attack);
  *  - patrulha ativa: um mob hostil (invasor) dentro do raio da patrulha;
@@ -202,8 +203,8 @@ public class JnpcCombat {
 		if (!CombatTargets.isValidTarget(attacker) || attacker == this.target) {
 			return;
 		}
-		if (RaiderAvoidance.isFleeFrom(attacker) && !this.brain.raiders().isCornered()) {
-			return; // pillager: foge em vez de lutar (RaiderAvoidance), salvo se encurralado
+		if (this.brain.raiders().shouldFlee(attacker) && !this.brain.raiders().isCornered()) {
+			return; // pillager, ou monstro na patrulha pacífica: foge em vez de lutar (RaiderAvoidance), salvo se encurralado
 		}
 		if (this.target == null || this.reason != Reason.SELF_DEFENSE) {
 			this.setTarget(attacker, Reason.SELF_DEFENSE);
@@ -378,8 +379,8 @@ public class JnpcCombat {
 		if (!CombatTargets.isValidTarget(enemy) || enemy.level() != jnpc.level() || this.ticksWithoutHit > IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)) {
 			return false;
 		}
-		if (RaiderAvoidance.isFleeFrom(enemy) && !this.brain.raiders().isCornered()) {
-			return false; // o encurralamento acabou: volta a fugir
+		if (this.brain.raiders().shouldFlee(enemy) && !this.brain.raiders().isCornered()) {
+			return false; // o encurralamento acabou (ou é um monstro a evitar na patrulha pacífica): volta a fugir
 		}
 		return switch (this.reason) {
 			case SELF_DEFENSE -> jnpc.distanceToSqr(enemy) <= IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get() * IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get();

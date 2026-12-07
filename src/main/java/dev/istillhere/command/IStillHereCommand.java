@@ -1,5 +1,6 @@
 /*
- * IStillHereCommand.java: comandos do mod, só para operadores (OP):
+ * IStillHereCommand.java: comandos do mod, só para operadores (OP). Todos existem com dois nomes:
+ * /istillhere e a forma curta /ish (pedido do usuário em 2026-12-07); os exemplos abaixo usam o longo.
  *   /istillhere list             -> lista os JNPCs ativos
  *   /istillhere clear <jogador>  -> remove o JNPC de um jogador, devolvendo o estado com segurança
  *   /istillhere <área> <chave> [valor] -> mostra ou altera a configuração (ver ConfigCommand)
@@ -18,6 +19,9 @@
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *   /istillhere debug sleep <jogador> <x y z> -> um jogador real deita na cama, como num clique
  *                                       (testar que o JNPC não conta para o sono, Fase 5, etapa 6)
+ *   /istillhere debug tp <jogador> <x y z>   -> traz o JNPC (no mundo) para o bloco, na mesma dimensão
+ *   /istillhere debug tp <jogador> here      -> traz o JNPC para onde está quem digitou (teste: devolver o
+ *                                       JNPC à área de testes quando ele cai ou foge para longe)
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
  *   /istillhere debug setchest <jogador> <x y z> -> grava o Baú de Expedição no livro (sem o clique)
  *   /istillhere debug risk <jogador>    -> mostra o perigo da área da tarefa (Fase 4, etapa 3)
@@ -81,6 +85,7 @@ import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Registro e execução dos comandos /istillhere.
@@ -88,6 +93,9 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 public final class IStillHereCommand {
 
 	/** Nome do argumento do /istillhere clear (aparece na dica do comando). */
+	/** Os nomes do comando: o longo e a forma curta (pedido do usuário em 2026-12-07). */
+	private static final List<String> COMMAND_NAMES = List.of("istillhere", "ish");
+
 	private static final String PLAYER_ARGUMENT = "jogador";
 
 	/** Nome do argumento numérico dos comandos de teste (fome, velocidade). */
@@ -145,7 +153,21 @@ public final class IStillHereCommand {
 	 * @param dispatcher o "despachante" de comandos do servidor, onde os comandos são registrados
 	 */
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("istillhere")
+		// A mesma árvore com dois nomes. Não usamos "redirect" do Brigadier: um redirect na raiz não
+		// executa o comando sem argumentos e atrapalha as sugestões; montar a árvore duas vezes é simples.
+		for (String name : COMMAND_NAMES) {
+			dispatcher.register(buildRoot(name));
+		}
+	}
+
+	/**
+	 * Monta a árvore inteira de comandos com um nome de raiz.
+	 *
+	 * @param name "istillhere" ou "ish"
+	 * @return a raiz, pronta para registrar
+	 */
+	private static LiteralArgumentBuilder<CommandSourceStack> buildRoot(String name) {
+		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(name)
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.then(Commands.literal("list")
 						.executes(context -> list(context.getSource())))
@@ -204,6 +226,13 @@ public final class IStillHereCommand {
 						.then(Commands.argument(PLAYER_ARGUMENT, EntityArgument.player())
 								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
 										.executes(IStillHereCommand::debugSleep))))
+				.then(Commands.literal("tp")
+						.then(jnpcArgument()
+								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
+										.executes(context -> debugTp(context,
+												Vec3.atBottomCenterOf(BlockPosArgument.getLoadedBlockPos(context, POSITION_ARGUMENT)))))
+								.then(Commands.literal("here")
+										.executes(context -> debugTp(context, context.getSource().getPosition())))))
 				.then(Commands.literal("break")
 						.then(jnpcArgument()
 								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
@@ -230,7 +259,7 @@ public final class IStillHereCommand {
 												.executes(context -> debugCombat(context, true)))))));
 		// /istillhere <área> <chave> [valor]: as áreas da config (follow, potions, patrol, raids).
 		ConfigCommand.attach(root);
-		dispatcher.register(root);
+		return root;
 	}
 
 	/**
@@ -565,6 +594,45 @@ public final class IStillHereCommand {
 		}
 		context.getSource().sendSuccess(() -> Component.literal(player.getPlainTextName() + " deitou na cama em "
 				+ bed.toShortString() + "."), true);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug tp &lt;jogador&gt; (&lt;x y z&gt; | here): põe o JNPC no lugar, na
+	 * dimensão de quem digitou. Antes, desfaz a torre e a escada caracol (blocos de volta) e larga a
+	 * luta, a fuga e o caminho, para ele recomeçar a tarefa dali. Só para JNPCs no mundo (um JNPC
+	 * "longe" é só dados: chegue perto dele primeiro).
+	 *
+	 * <p>snapTo (e não teleportTo): o teleporte de jogador espera a confirmação de um cliente, que o
+	 * JNPC não tem (o mesmo motivo da PillarClimb ao pôr o JNPC no chão).
+	 *
+	 * @param context contexto do comando
+	 * @param target  para onde (centro do bloco, ou a posição de quem digitou)
+	 * @return 1 se moveu, 0 se não
+	 */
+	private static int debugTp(CommandContext<CommandSourceStack> context, Vec3 target) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty()) {
+			return 0;
+		}
+		JnpcPlayer jnpc = found.get();
+		if (jnpc.level() != source.getLevel()) {
+			source.sendFailure(Component.literal(jnpc.getPlainTextName() + " está em outra dimensão (" + jnpc.level().dimension().identifier() + ")."));
+			return 0;
+		}
+		JnpcBrain brain = jnpc.brain();
+		if (brain != null) {
+			brain.pillar().abort("teleporte de debug");
+			brain.spiral().abort("teleporte de debug");
+			brain.combat().clear();
+			brain.navigator().stop();
+		}
+		jnpc.snapTo(target.x, target.y, target.z);
+		jnpc.setDeltaMovement(Vec3.ZERO);
+		jnpc.resetFallDistance();
+		source.sendSuccess(() -> Component.literal(jnpc.getPlainTextName() + " trazido para "
+				+ BlockPos.containing(target).toShortString() + "."), true);
 		return 1;
 	}
 

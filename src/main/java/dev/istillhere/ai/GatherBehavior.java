@@ -368,6 +368,16 @@ public class GatherBehavior implements JnpcBehavior {
 	}
 
 	/**
+	 * No modo "árvore da patrulha", a patrulha a retomar no fim (ver JnpcBehavior.resumesTo).
+	 *
+	 * @return a patrulha, ou {@code null} no "coletar" do livro
+	 */
+	@Override
+	public @Nullable JnpcBehavior resumesTo() {
+		return this.treeReturn;
+	}
+
+	/**
 	 * Começa o corte de UMA árvore natural durante a patrulha (modo árvore). A lista começa só com o
 	 * tronco da base; os outros troncos entram conforme ficam à mostra. Não começa com a bolsa cheia.
 	 *

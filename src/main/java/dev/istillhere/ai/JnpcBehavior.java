@@ -15,6 +15,7 @@ package dev.istillhere.ai;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Um comportamento ativo do JNPC.
@@ -65,5 +66,19 @@ public interface JnpcBehavior {
 	 * @param brain o cérebro deste JNPC
 	 */
 	default void onSelfChangedDimension(JnpcBrain brain) {
+	}
+
+	/**
+	 * O comportamento que este vai retomar quando acabar, se ele é um "trabalho de dentro" de outro
+	 * (ex.: o corte de árvore e o replantio da patrulha voltam para a patrulha). Por padrão, nenhum.
+	 *
+	 * <p>Usado por JnpcBrain.currentPatrol: durante o corte de árvore, o JNPC continua "patrulhando"
+	 * para as regras da patrulha (modo pacífico ou ativo, raio). Sem isso, o corte não sabia que a
+	 * patrulha era pacífica e o JNPC lutava em vez de fugir (visto no teste de 2026-12-07).
+	 *
+	 * @return o comportamento a retomar, ou {@code null}
+	 */
+	default @Nullable JnpcBehavior resumesTo() {
+		return null;
 	}
 }

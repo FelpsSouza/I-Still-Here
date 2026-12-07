@@ -170,6 +170,16 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	private final Set<BlockPos> pillarBadLeaves = new HashSet<>();
 
 	/**
+	 * A patrulha a retomar no fim do replantio (ver JnpcBehavior.resumesTo).
+	 *
+	 * @return a patrulha
+	 */
+	@Override
+	public JnpcBehavior resumesTo() {
+		return this.returnTo;
+	}
+
+	/**
 	 * Cria o comportamento (só o GatherBehavior.finish cria, no modo árvore).
 	 *
 	 * @param cutLogs  os troncos cortados (cópia: a lista original pode mudar)

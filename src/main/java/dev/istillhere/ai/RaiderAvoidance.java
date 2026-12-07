@@ -1,5 +1,6 @@
 /*
- * RaiderAvoidance.java: o JNPC foge de pillagers e, com Mau Presságio, fica fora das vilas.
+ * RaiderAvoidance.java: o JNPC foge de pillagers e, com Mau Presságio, fica fora das vilas. Na
+ * patrulha pacífica, foge também de monstros (Fase 5).
  *
  * PILLAGERS (DESIGN.md, "Pillagers e raids"):
  *  - quem conta: entidades da tag i_still_here:jnpc_flee_from (padrão: #minecraft:illager +
@@ -14,10 +15,20 @@
  * (BadOmenMobEffect troca o efeito por "Presságio de Raid"), e ninguém quer raid com o jogador offline.
  * Rede de segurança: CombatEvents.onEffectApplicable recusa o Presságio de Raid no JNPC.
  *
+ * PATRULHA PACÍFICA (pedido do usuário em 2026-12-07): o JNPC evita a luta o máximo possível.
+ *  - Foge de um monstro hostil que o VÊ a até patrol.pacific_flee_distance blocos, e de qualquer
+ *    monstro que o tenha como ALVO (Mob.getTarget, o "foco" do mob; vale também para os neutros
+ *    bravos, como o homem do Fim). A fuga é a mesma dos pillagers, inclusive o "encurralado".
+ *  - Quem o ATACA PRIMEIRO vira o "agressor" (revengeTarget): o JNPC luta só com ele (autodefesa do
+ *    JnpcCombat, que já recua com a vida baixa) e continua fugindo dos outros.
+ *  - Atirador que ataca primeiro (esqueleto, bruxa...: RangedAttackMob): com arco ou besta e munição,
+ *    o JNPC revida; sem eles, foge e só luta encurralado.
+ *  - Não cria área a evitar (a área a evitar é só dos pillagers).
+ *
  * VILA: o jogo considera "vila" a área perto de camas, sinos e locais de trabalho de aldeões
  * (ServerLevel.isVillage). O mod usa exatamente esse teste.
  *
- * CONEXÕES: criado pelo JnpcBrain; roda antes do combate; o combate pergunta isFleeFrom/isCornered;
+ * CONEXÕES: criado pelo JnpcBrain; roda antes do combate; o combate pergunta shouldFlee/isCornered;
  * a patrulha pergunta isAvoided; o JnpcManager usa outsideVillage na viagem para casa.
  */
 package dev.istillhere.ai;
@@ -39,6 +50,8 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -89,8 +102,14 @@ public class RaiderAvoidance {
 	/** Áreas a evitar (perdidas num reinício do servidor, o que é aceitável: duram poucos minutos). */
 	private final List<AvoidZone> zones = new ArrayList<>();
 
-	/** O pillager do qual está fugindo, ou {@code null}. */
+	/** O pillager (ou, na patrulha pacífica, o monstro) do qual está fugindo, ou {@code null}. */
 	private @Nullable LivingEntity threat;
+
+	/**
+	 * Patrulha pacífica: o monstro que atacou primeiro e que o JNPC enfrenta (não foge dele). Esquecido
+	 * quando morre, some ou fica longe (combat.self_defense_range).
+	 */
+	private @Nullable LivingEntity revengeTarget;
 
 	/** Ticks que faltam do estado "encurralado". */
 	private int corneredTicks;
@@ -121,14 +140,63 @@ public class RaiderAvoidance {
 	}
 
 	/**
-	 * Avisado quando o JNPC leva dano. Um pillager que bate vira a ameaça da fuga na hora (mesmo que
-	 * o JNPC não o tenha visto, ou estivesse parado sem tarefa).
+	 * Diz se o JNPC deve fugir desta entidade AGORA: pillagers sempre; na patrulha pacífica, também
+	 * monstros, menos o agressor que ele está enfrentando. O combate usa para não lutar com quem deve
+	 * ser evitado (salvo encurralado).
+	 *
+	 * @param entity a entidade
+	 * @return {@code true} para fugir
+	 */
+	public boolean shouldFlee(LivingEntity entity) {
+		if (isFleeFrom(entity)) {
+			return true;
+		}
+		return this.isPacificPatrol() && entity != this.revengeTarget && CombatTargets.isValidTarget(entity);
+	}
+
+	/**
+	 * Diz se o JNPC está numa patrulha pacífica (a da tarefa ou a do "sem comida").
+	 *
+	 * @return {@code true} na patrulha pacífica
+	 */
+	private boolean isPacificPatrol() {
+		PatrolBehavior patrol = this.brain.currentPatrol();
+		return patrol != null && patrol.mode() == IStillHereConfig.PatrolMode.PEACEFUL;
+	}
+
+	/**
+	 * Avisado quando o JNPC leva dano, ANTES do combate (JnpcBrain.onHurtBy). Um pillager que bate vira
+	 * a ameaça da fuga na hora (mesmo que o JNPC não o tenha visto, ou estivesse parado sem tarefa).
+	 * Na patrulha pacífica, um monstro que bate vira o agressor enfrentado; um atirador, só se o JNPC
+	 * tiver arco ou besta com munição (senão, vira a ameaça da fuga).
 	 *
 	 * @param attacker quem causou o dano
 	 */
 	public void onHurtBy(LivingEntity attacker) {
-		if (isFleeFrom(attacker) && attacker.isAlive()) {
+		if (!attacker.isAlive()) {
+			return;
+		}
+		if (isFleeFrom(attacker)) {
 			this.threat = attacker;
+			return;
+		}
+		if (!this.isPacificPatrol() || !CombatTargets.isValidTarget(attacker) || attacker == this.revengeTarget) {
+			return;
+		}
+		boolean shooter = attacker instanceof RangedAttackMob;
+		if (shooter && CombatEquipment.rangedSlot(this.brain.jnpc()) == CombatEquipment.NOT_FOUND) {
+			this.threat = attacker; // atirador e o JNPC sem arco: foge (luta só encurralado)
+			return;
+		}
+		if (this.revengeTarget == null) {
+			this.revengeTarget = attacker;
+			if (this.threat == attacker) {
+				this.threat = null;
+				this.fleeTicks = 0;
+				this.closeTicks = 0;
+			}
+			IStillHere.LOGGER.info("JNPC of {} was attacked first by {} and will fight back (pacific patrol)",
+					this.brain.jnpc().getPlainTextName(), attacker.getName().getString());
 		}
 	}
 
@@ -187,8 +255,9 @@ public class RaiderAvoidance {
 		if (this.leaveVillageIfOmened()) {
 			return true;
 		}
+		this.forgetOldRevengeTarget();
 		if (this.threat == null || jnpc.tickCount % SCAN_INTERVAL_TICKS == 0) {
-			this.threat = this.findVisibleRaider();
+			this.threat = this.findThreat();
 		}
 		if (this.threat == null || !this.threat.isAlive() || this.threat.level() != jnpc.level()) {
 			this.threat = null;
@@ -196,7 +265,9 @@ public class RaiderAvoidance {
 			this.closeTicks = 0;
 			return false;
 		}
-		this.rememberZone(this.threat);
+		if (isFleeFrom(this.threat)) {
+			this.rememberZone(this.threat); // área a evitar: só para pillagers
+		}
 		if (this.isCornered()) {
 			return false; // encurralado: o combate cuida (autodefesa contra o pillager)
 		}
@@ -270,19 +341,63 @@ public class RaiderAvoidance {
 	}
 
 	/**
-	 * O pillager visível mais perto, dentro de raids.flee_distance.
+	 * A ameaça mais perto: um pillager visível a até raids.flee_distance e, na patrulha pacífica, um
+	 * monstro que o JNPC deve evitar (ver isPacificThreat). Um atirador que já é a ameaça (atacou e o
+	 * JNPC não tem arco) continua sendo, enquanto o tiver como alvo.
 	 *
-	 * @return o pillager, ou {@code null}
+	 * @return a ameaça, ou {@code null}
 	 */
-	private @Nullable LivingEntity findVisibleRaider() {
+	private @Nullable LivingEntity findThreat() {
 		JnpcPlayer jnpc = this.brain.jnpc();
-		double range = IStillHereConfig.RAIDS_FLEE_DISTANCE.get();
+		boolean pacific = this.isPacificPatrol();
+		double raidRange = IStillHereConfig.RAIDS_FLEE_DISTANCE.get();
+		// Quem tem o JNPC como alvo pode estar mais longe (o zumbi persegue de ~35 blocos): olha até o
+		// maior dos dois alcances.
+		double range = pacific ? Math.max(raidRange, IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get()) : raidRange;
 		AABB area = jnpc.getBoundingBox().inflate(range);
-		return jnpc.level().getEntitiesOfClass(LivingEntity.class, area, entity ->
-						entity.isAlive() && isFleeFrom(entity) && jnpc.distanceToSqr(entity) <= range * range && jnpc.hasLineOfSight(entity))
+		return jnpc.level().getEntitiesOfClass(LivingEntity.class, area, entity -> entity.isAlive()
+						&& ((isFleeFrom(entity) && jnpc.distanceToSqr(entity) <= raidRange * raidRange && jnpc.hasLineOfSight(entity))
+						|| (pacific && this.isPacificThreat(entity))))
 				.stream()
 				.min(Comparator.comparingDouble(jnpc::distanceToSqr))
 				.orElse(null);
+	}
+
+	/**
+	 * Patrulha pacífica: diz se o JNPC deve fugir deste monstro. Sim se ele tem o JNPC como alvo, ou se
+	 * é hostil (não um neutro calmo), está a até patrol.pacific_flee_distance e vê o JNPC. Nunca o
+	 * agressor que o JNPC está enfrentando.
+	 *
+	 * @param entity a entidade
+	 * @return {@code true} para fugir
+	 */
+	private boolean isPacificThreat(LivingEntity entity) {
+		if (entity == this.revengeTarget || !CombatTargets.isValidTarget(entity) || isFleeFrom(entity)) {
+			return false;
+		}
+		JnpcPlayer jnpc = this.brain.jnpc();
+		if (entity instanceof Mob mob && mob.getTarget() == jnpc) {
+			return true; // o JNPC é o "foco" deste mob
+		}
+		double range = IStillHereConfig.PATROL_PACIFIC_FLEE_DISTANCE.get();
+		return CombatTargets.isInvader(entity) && jnpc.distanceToSqr(entity) <= range * range && entity.hasLineOfSight(jnpc);
+	}
+
+	/**
+	 * Esquece o agressor (patrulha pacífica) que morreu, sumiu, foi para outra dimensão ou ficou longe,
+	 * ou quando a patrulha pacífica acabou. Depois disso, ele volta a ser evitado como os outros.
+	 */
+	private void forgetOldRevengeTarget() {
+		LivingEntity enemy = this.revengeTarget;
+		if (enemy == null) {
+			return;
+		}
+		JnpcPlayer jnpc = this.brain.jnpc();
+		double range = IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get();
+		if (!enemy.isAlive() || enemy.isRemoved() || enemy.level() != jnpc.level() || !this.isPacificPatrol()
+				|| jnpc.distanceToSqr(enemy) > range * range) {
+			this.revengeTarget = null;
+		}
 	}
 
 	/**
@@ -314,7 +429,10 @@ public class RaiderAvoidance {
 			this.brain.combat().clear(); // larga a luta atual: fugir vem antes
 			IStillHere.LOGGER.info("JNPC of {} is fleeing from {}", jnpc.getPlainTextName(), raider.getName().getString());
 		}
-		this.closeTicks = jnpc.distanceTo(raider) < IStillHereConfig.RAIDS_CORNERED_DISTANCE.get() ? this.closeTicks + 1 : 0;
+		// Creeper: nunca "encurralado". Parar para se defender ao lado de um creeper é o pior que há (a
+		// explosão mata): o JNPC continua se afastando (visto no teste da patrulha pacífica).
+		boolean close = jnpc.distanceTo(raider) < IStillHereConfig.RAIDS_CORNERED_DISTANCE.get() && !CombatTargets.isCreeper(raider);
+		this.closeTicks = close ? this.closeTicks + 1 : 0;
 		if (this.closeTicks > IStillHereConfig.ticks(IStillHereConfig.RAIDS_CORNERED_AFTER_SECONDS)) {
 			this.closeTicks = 0;
 			this.corneredTicks = IStillHereConfig.ticks(IStillHereConfig.RAIDS_CORNERED_SECONDS);
@@ -360,7 +478,7 @@ public class RaiderAvoidance {
 	/**
 	 * Texto para o /istillhere list.
 	 *
-	 * @return ex.: "fugindo de Pillager", ou {@code null}
+	 * @return ex.: "fugindo de Pillager" (ou de um monstro, na patrulha pacífica), ou {@code null}
 	 */
 	public @Nullable String describe() {
 		if (this.threat != null && !this.isCornered()) {

@@ -390,6 +390,9 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue PATROL_HARVEST_SCAN_SECONDS;
 	/** patrol.harvest_retry_minutes (Fase 5, etapa 7): Uma planta ou árvore que deu errado (recusada, inalcançável) só é tentada de novo depois disto (minutos). */
 	public static final ModConfigSpec.DoubleValue PATROL_HARVEST_RETRY_MINUTES;
+
+	/** Patrulha pacífica: distância (blocos) em que um monstro que vê o JNPC o faz fugir. Ver RaiderAvoidance. */
+	public static final ModConfigSpec.DoubleValue PATROL_PACIFIC_FLEE_DISTANCE;
 	/** raids.flee_step (Fase 5, etapa 7): Quantos blocos o JNPC tenta se afastar a cada passo da fuga dos pillagers. */
 	public static final ModConfigSpec.DoubleValue RAIDS_FLEE_STEP;
 	/** raids.cornered_distance (Fase 5, etapa 7): Pillager a menos que isto (blocos), durante a fuga, conta para o JNPC estar encurralado. */
@@ -578,6 +581,10 @@ public final class IStillHereConfig {
 		PATROL_HARVEST_RETRY_MINUTES = register(builder
 				.comment("Uma planta ou árvore que deu errado (recusada, inalcançável) só é tentada de novo depois disto (minutos).")
 				.defineInRange("harvest_retry_minutes", 5.0, 0.1, 60.0));
+		PATROL_PACIFIC_FLEE_DISTANCE = register(builder
+				.comment("Patrulha pacífica: um monstro hostil a esta distância (blocos) que vê o JNPC, ou qualquer monstro que o",
+						"tenha como alvo, o faz fugir. Quem o atacar primeiro é enfrentado (o atirador, só com arco ou besta).")
+				.defineInRange("pacific_flee_distance", 10.0, 2.0, 32.0));
 		builder.pop();
 
 		builder.comment("Pillagers e raids: o JNPC foge deles e só se defende se encurralado.").push("raids");

@@ -33,7 +33,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ **Corte interrompido:** se o JNPC sai do mundo no meio de uma árvore, desce para o chão antes e, na volta, termina a mesma árvore pelos mesmos degraus.
 - ✅ **Torre de blocos:** para alcançar troncos e blocos altos, sobe colocando blocos embaixo de si (da bolsa e, se ela não tiver, do inventário do jogador; terra, pedras, pedregulho e tábuas) e depois desmonta a torre. Cada bloco volta para onde saiu. Do topo, sobe mais quando um tronco revelado ainda está alto.
 - ✅ **Patrulha ativa:** caça animais comestíveis fora de cercados, nunca abaixo de 2 adultos por espécie, e ataca monstros dentro do raio.
-- ✅ **Patrulha pacífica:** só se defende; colhe, replanta e corta árvores, mas não caça.
+- ✅ **Patrulha pacífica:** evita a luta. Foge de monstros que o veem ou o têm como alvo; luta só com quem o ataca primeiro (e foge com a vida baixa). Atirador que ataca primeiro: revida se tiver arco ou besta; sem eles, foge. Creeper: sempre foge, nunca para ao lado dele. Vale também durante o corte de árvore e o replantio. Colhe, replanta e corta árvores, mas não caça.
 
 ### Cena 4. Seguir um jogador (Fase 2)
 - ✅ `seguir <jogador>`: acompanha o alvo e atravessa portais do Nether atrás dele. Não vai para o End: avisa e volta para casa.
@@ -95,7 +95,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Cena 13. Para o host do servidor
 - ✅ `/istillhere <área> <chave> [valor]` muda as regras sem reiniciar. As áreas são follow, potions, patrol, raids, combat, hunt, hunger, gather, far, risk, balance e radar.
 - ✅ Configuração completa: distâncias de combate, creeper, arco e escudo, fuga dos pillagers, alcance das poções, regras da caça, escada caracol, folhas do replantio, terras desconhecidas e outros 41 valores saíram do código para a config.
-- ✅ `/istillhere list` e `/istillhere clear <jogador>`.
+- ✅ `/istillhere list` e `/istillhere clear <jogador>`. Todos os comandos têm a forma curta `/ish`.
+- ✅ `/ish debug tp <jogador> <x y z>` (ou `here`) traz o JNPC de volta à área de testes.
 - ✅ **Radar dos JNPCs** (fora do jogo, para acompanhamento e divulgação): com `/istillhere radar enabled true`, o servidor grava `radar.json` na pasta do mundo e a página `tools/radar/radar.html` mostra os JNPCs (trabalhando, longe ou viajando), a base, o raio da tarefa, os jogadores e a fila, com rastros, replay do histórico e modo demonstração. Privacidade: coordenadas deslocadas por padrão, nomes anônimos e jogadores de fora são opcionais.
 - ✅ Apelidos de alvo, falas do JNPC, comidas proibidas e blocos da torre podem ser trocados por datapack.
 

@@ -135,6 +135,12 @@ public class JnpcBrain {
 	/** De quantos em quantos ticks o relógio da bolsa cheia é gravado na ficha. 20 ticks = 1 s. */
 	private static final int FULL_BAG_SAVE_INTERVAL = 20;
 
+	/**
+	 * Quantos passos currentPatrol segue na cadeia "trabalho de dentro -> quem ele retoma" (hoje são no
+	 * máximo 2: corte de árvore -> replantio -> patrulha). Só protege contra uma cadeia circular.
+	 */
+	private static final int MAX_RESUME_CHAIN = 8;
+
 	/** Relógio do modo bolsa cheia: ticks nesse modo, ou {@link #NOT_FULL_BAG}. */
 	private double fullBagTicks = NOT_FULL_BAG;
 
@@ -683,11 +689,17 @@ public class JnpcBrain {
 	 * @return a patrulha, ou {@code null} se o JNPC não está patrulhando
 	 */
 	public @Nullable PatrolBehavior currentPatrol() {
-		if (this.behavior instanceof PatrolBehavior patrol) {
-			return patrol;
-		}
-		if (this.behavior instanceof StarvingBehavior starving && starving.workload() != Workload.NONE) {
-			return starving.patrol();
+		// Segue a cadeia "trabalho de dentro -> quem ele retoma" (corte de árvore -> replantio ->
+		// patrulha). O limite de passos só protege contra uma cadeia circular por engano.
+		JnpcBehavior current = this.behavior;
+		for (int step = 0; current != null && step < MAX_RESUME_CHAIN; step++) {
+			if (current instanceof PatrolBehavior patrol) {
+				return patrol;
+			}
+			if (current instanceof StarvingBehavior starving) {
+				return starving.workload() != Workload.NONE ? starving.patrol() : null;
+			}
+			current = current.resumesTo();
 		}
 		return null;
 	}

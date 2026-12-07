@@ -36,7 +36,7 @@ patrulhar 16 ativo
 
 | Tarefa | Inglês | O que faz |
 |---|---|---|
-| `patrulhar [raio] [pacifico ou ativo]` | `patrol [radius] [peaceful or active]` | Anda em volta da base, dentro do raio (padrão 16 blocos), colhendo, replantando e cortando árvores. **Pacífico** só luta para se defender; **ativo** também caça e ataca monstros dentro do raio. Sem o modo, vale o padrão do servidor (ativo). |
+| `patrulhar [raio] [pacifico ou ativo]` | `patrol [radius] [peaceful or active]` | Anda em volta da base, dentro do raio (padrão 16 blocos), colhendo, replantando e cortando árvores. **Pacífico** evita a luta: foge de monstros e só enfrenta quem o atacou primeiro; **ativo** também caça e ataca monstros dentro do raio. Sem o modo, vale o padrão do servidor (ativo). |
 | `seguir <jogador>` | `follow <player>` | Anda atrás de um jogador, inclusive através de portais do Nether, e o defende. |
 | `minerar <alvo> [raio]` | `mine <target> [radius]` | Quebra os blocos do alvo em volta da base: `carvão`, `ferro`, `minérios`, `pedra`... ou uma tag com `#` (`#c:ores/iron`). Funciona com blocos de outros mods. |
 | `coletar <alvo> [raio]` | `collect <target> [radius]` | O mesmo que minerar, com nomes de "coleta": `madeira`, `carvalho`, `areia`... Só árvores naturais (casas de madeira ficam). |
@@ -154,10 +154,12 @@ O mod é **obrigatório no servidor e no cliente**: jogadores sem o mod não ent
 
 | Comando | O que faz |
 |---|---|
+Todos os comandos também existem na forma curta **`/ish`** (ex.: `/ish list`).
+
 | `/istillhere list` | Lista os JNPCs (no mundo, longe ou viajando), o que estão fazendo, a fome, a bolsa, o ritmo, quanto falta para irem embora e a fila de espera. |
 | `/istillhere clear <jogador>` | Remove o JNPC de um jogador com segurança; o estado volta ao jogador no próximo login. |
 | `/istillhere <área> [chave] [valor]` | Mostra ou muda a configuração, sem reiniciar (ver abaixo). |
-| `/istillhere debug ...` | Comandos de teste: `walk`, `restart`, `hunger`, `speed`, `starve`, `bag`, `bagitem`, `fillbag`, `pillarblocks`, `depositfail`, `overflow`, `break`, `setchest`, `sleep`, `huntcheck`, `risk`, `combat`, `farclock` e `worktime`. Cada um está descrito no cabeçalho de `IStillHereCommand.java`. |
+| `/istillhere debug ...` | Comandos de teste: `walk`, `restart`, `hunger`, `speed`, `starve`, `bag`, `bagitem`, `fillbag`, `pillarblocks`, `depositfail`, `overflow`, `break`, `setchest`, `sleep`, `tp`, `huntcheck`, `risk`, `combat`, `farclock` e `worktime`. `/ish debug tp <jogador> <x y z>` (ou `here`) traz o JNPC de volta à área de testes. Cada um está descrito no cabeçalho de `IStillHereCommand.java`. |
 
 ### Radar dos JNPCs (fora do jogo)
 
@@ -187,7 +189,7 @@ Os operadores também podem mudar os valores no jogo, sem reiniciar:
 |---|---|
 | `follow` | `defend_range`, `chase_limit`, `retreat_health`, `assist_attack`, `start_distance`, `lose_distance`, `portal_timeout`, `dimensions`, `keep_distance`, `sprint_distance` |
 | `potions` | `heal_below`, `cooldown`, `throw_max_distance`, `low_air_fraction` |
-| `patrol` | `default_mode`, `max_radius`, `default_radius`, `home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`, `full_bag_patrol_time`, `min_adults`, `pen_radius`, `hunt_interval`, `min_radius`, `pause_min_seconds`, `pause_max_seconds`, `harvest_scan_seconds`, `harvest_retry_minutes` |
+| `patrol` | `pacific_flee_distance`, `default_mode`, `max_radius`, `default_radius`, `home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`, `full_bag_patrol_time`, `min_adults`, `pen_radius`, `hunt_interval`, `min_radius`, `pause_min_seconds`, `pause_max_seconds`, `harvest_scan_seconds`, `harvest_retry_minutes` |
 | `raids` | `flee_distance`, `avoid_time`, `flee_step`, `cornered_distance`, `cornered_after_seconds`, `cornered_seconds` |
 | `combat` | `self_defense_range`, `give_up_seconds`, `creeper_safe_distance`, `ranged_min_distance`, `ranged_max_distance`, `shield_raise_distance`, `invader_vertical_range` |
 | `hunt` | `max_escapes`, `escape_retry_seconds`, `rejected_seconds`, `empty_scans_to_finish`, `vertical_range`, `far_min_interval_seconds` |

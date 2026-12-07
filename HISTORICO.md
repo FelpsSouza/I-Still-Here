@@ -225,6 +225,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Causa:** a gamerule `advance_time` estava desligada, sobra de testes anteriores. Sem ela, o jogo acorda quem dormiu, mas não pula a noite.
 **Solução:** ligar a gamerule só durante o teste (e desligar depois). A noite passou, com o JNPC presente.
 **Lição:** antes de concluir que o código falhou, confira o estado do mundo de teste; regras mudadas em testes antigos continuam valendo.
+### A patrulha pacífica que lutava cortando árvore
+**Problema:** com a patrulha pacífica pronta, o JNPC fugia dos monstros, mas no meio do corte de uma árvore levava flechadas, comia pão para se curar e não fugia.
+**Causa:** o corte de árvore da patrulha é outro comportamento (o mesmo do "coletar"), que devolve o controle à patrulha no fim. Enquanto ele rodava, o cérebro perguntava "qual é a patrulha atual?" e a resposta era "nenhuma": as regras do modo pacífico sumiam.
+**Solução:** cada comportamento diz quem ele vai retomar (`resumesTo`), e o cérebro segue essa cadeia até achar a patrulha.
+**Lição:** um "trabalho de dentro" de outra tarefa precisa herdar as regras dela. Também nesse teste: parar para se defender ao lado de um creeper matou o JNPC; para o creeper, fugir é sempre melhor que lutar encurralado.
+
 ### Troncos flutuando e a torre que não subia
 **Problema:** coletando madeira, o JNPC pulava troncos altos ("o caminho acabou antes de chegar") e não montava a torre, mesmo com tábuas no inventário.
 **Causa:** três coisas juntas. A torre só usava blocos da bolsa, e a bolsa estava vazia. A lista de blocos da torre não tinha tábuas. E, depois de corrigidas essas duas, a conta "quantos blocos a mais para alcançar aquele tronco" começava do chão: encontrava os blocos da própria torre na coluna, achava a coluna "ocupada" e respondia 0. O JNPC descia e montava outra torre baixa.
