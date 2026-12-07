@@ -655,15 +655,27 @@ public final class FarCombat {
 	 * armadura (pode quebrar, como ao vivo), e drops e XP na bolsa de expedição.
 	 *
 	 * <p>Os drops são sorteados aqui, um sorteio da loot table real por monstro derrotado (vezes o
-	 * multiplicador das terras desconhecidas). O que não couber na bolsa se perde (como itens que
-	 * ficariam no chão longe). TODO(fase5): bolsa cheia por drops ainda não liga o "modo bolsa cheia" (pendência do fechamento da Fase 4).
+	 * multiplicador das terras desconhecidas).
+	 *
+	 * <p>BOLSA CHEIA (Fase 5, etapa 2): quando os drops de um monstro não cabem, o JNPC "vai" ao Baú de
+	 * Expedição (FarDeposit, a mesma ida do minerar e da caça longe) e a sobra entra na bolsa depois do
+	 * depósito. Se não der para guardar (sem baú, baú em outra dimensão, recusado ou cheio), a sobra se
+	 * perde, como itens que ficariam no chão longe, e não se tenta mais o baú nesta conta. A bolsa
+	 * cheia segue para quem a recebe: o JNPC que volta ao mundo cuida dela ao vivo (leva ao baú ou entra
+	 * no "modo bolsa cheia" da patrulha); o dono que entra recebe a bolsa no inventário.
+	 *
+	 * <p>ARMADILHA: os drops são sorteados só aqui, no fim da conta; o relógio longe (FarClock) não sabe
+	 * em que momento a bolsa encheu. Por isso o modo bolsa cheia não começa no meio da sessão longe,
+	 * e sim quando o JNPC volta ao mundo.
 	 *
 	 * @param player  quem recebe (o JNPC que reaparece ou o dono no login)
 	 * @param summary o resumo das lutas
+	 * @param record  a ficha da sessão longe (para o depósito: mudas reservadas)
+	 * @return os ticks gastos nas idas ao baú (quem chama os tira do tempo de trabalho longe)
 	 */
-	public static void apply(ServerPlayer player, Summary summary) {
+	public static long apply(ServerPlayer player, Summary summary, JnpcRecord record) {
 		if (summary.fights() == 0) {
-			return;
+			return 0L;
 		}
 		ServerLevel level = player.level();
 		// Arma: só até o limite de durabilidade da config.
@@ -699,13 +711,40 @@ public final class FarCombat {
 		// Drops: a loot table real de cada monstro derrotado.
 		int rolls = summary.unknown() ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1;
 		int lost = 0;
+		int deposits = 0;
+		long tripTicks = 0L;
+		boolean chestUsable = true; // vira false na primeira ida ao baú que falha
+		List<ItemStack> overflow = new ArrayList<>();
 		for (Map.Entry<Identifier, Integer> kill : summary.kills().entrySet()) {
-			lost += rollLoot(player, kill.getKey(), kill.getValue() * rolls)[1];
+			// Um monstro por vez: a ida ao baú acontece logo depois do monstro que encheu a bolsa.
+			for (int i = 0; i < kill.getValue(); i++) {
+				rollLoot(player, kill.getKey(), rolls, overflow);
+				if (overflow.isEmpty()) {
+					continue;
+				}
+				if (chestUsable) {
+					long trip = FarDeposit.depositAndInsert(player, record, overflow); // a sobra entra na bolsa
+					if (trip == FarDeposit.NOT_DEPOSITED) {
+						chestUsable = false;
+					} else {
+						tripTicks += trip;
+						deposits++;
+					}
+				}
+				for (ItemStack drop : overflow) {
+					lost += drop.getCount(); // o que sobrou (sem baú, ou o baú encheu) se perde
+				}
+				overflow.clear();
+			}
 		}
 		ExpeditionBag.addXp(player, summary.xp());
+		if (deposits > 0) {
+			IStillHere.LOGGER.info("Far fights of {}: {} trip(s) to the expedition chest for the drops", player.getPlainTextName(), deposits);
+		}
 		if (lost > 0) {
 			IStillHere.LOGGER.info("Far fights of {}: {} dropped item(s) did not fit in the bag and were lost", player.getPlainTextName(), lost);
 		}
+		return tripTicks;
 	}
 
 	/**

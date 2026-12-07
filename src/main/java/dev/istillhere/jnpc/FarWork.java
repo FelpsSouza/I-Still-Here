@@ -253,18 +253,15 @@ public final class FarWork {
 			mined.merge(BuiltInRegistries.BLOCK.getKey(state.getBlock()), 1, Integer::sum);
 			if (!overflow.isEmpty()) {
 				// Bolsa cheia (etapa 7c): ida ao Baú de Expedição; sem ela, para aqui.
-				long trip = FarDeposit.tryDeposit(player, record);
+				int before = overflow.stream().mapToInt(ItemStack::getCount).sum();
+				long trip = FarDeposit.depositAndInsert(player, record, overflow); // a sobra entra na bolsa
 				if (trip == FarDeposit.NOT_DEPOSITED) {
 					reason = "bag full";
 					break;
 				}
 				budget -= trip;
 				deposits++;
-				for (ItemStack drop : overflow) {
-					int count = drop.getCount();
-					ExpeditionBag.insert(player, drop);
-					items += count - drop.getCount(); // o resto (bolsa cheia de novo de cara) se perde
-				}
+				items += before - overflow.stream().mapToInt(ItemStack::getCount).sum(); // o resto (baú cheio) se perde
 			}
 		}
 		if (deposits > 0) {
@@ -339,7 +336,8 @@ public final class FarWork {
 			if (!overflow.isEmpty()) {
 				// Bolsa cheia (etapa 7c): ida ao Baú de Expedição, que adia a próxima caça; sem ela, para
 				// aqui (o que não coube neste animal se perde, como drops no chão longe).
-				long trip = FarDeposit.tryDeposit(player, record);
+				int before = overflow.stream().mapToInt(ItemStack::getCount).sum();
+				long trip = FarDeposit.depositAndInsert(player, record, overflow);
 				if (trip == FarDeposit.NOT_DEPOSITED) {
 					reason = "bag full";
 					break;
@@ -347,12 +345,8 @@ public final class FarWork {
 				next += trip;
 				deposits++;
 				// Ajuste 7c.6 (Fase 5): a sobra deste animal entra na bolsa depois do depósito, como no
-				// minerar. Só se perde o que não couber nem na bolsa recém-esvaziada.
-				for (ItemStack drop : overflow) {
-					int count = drop.getCount();
-					ExpeditionBag.insert(player, drop);
-					items += count - drop.getCount();
-				}
+				// minerar (com quantas idas ao baú forem precisas). Só se perde o que o baú não aceitar.
+				items += before - overflow.stream().mapToInt(ItemStack::getCount).sum();
 			}
 		}
 		if (deposits > 0) {

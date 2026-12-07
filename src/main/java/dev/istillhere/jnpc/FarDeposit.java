@@ -23,18 +23,21 @@
 package dev.istillhere.jnpc;
 
 import dev.istillhere.IStillHere;
+import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.bag.ExpeditionChest;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.PendingReplant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -92,6 +95,36 @@ public final class FarDeposit {
 		IStillHere.LOGGER.info("Far deposit of {} at {}: {} item(s) stored, {} left in the bag, trip of {} s",
 				player.getPlainTextName(), chest.pos().toShortString(), result.deposited(), result.left(), tripTicks / 20L);
 		return tripTicks;
+	}
+
+	/**
+	 * Guarda a bolsa no baú e põe nela o que tinha sobrado ({@code overflow}), repetindo a ida ao baú
+	 * enquanto ainda sobrar algo e o baú aceitar (Fase 5, etapa 2). Ex.: bolsa de 1 espaço e um
+	 * esqueleto que solta ossos e flechas: depois da primeira ida, as flechas ainda não cabem; uma
+	 * segunda ida resolve. Cada ida guarda pelo menos uma pilha (senão tryDeposit devolve
+	 * NOT_DEPOSITED), então o laço sempre acaba.
+	 *
+	 * @param player   quem tem a bolsa
+	 * @param record   a ficha da sessão longe
+	 * @param overflow as pilhas que não couberam; ao voltar, fica só o que se perdeu (vazia se coube tudo)
+	 * @return os ticks gastos nas idas, ou {@link #NOT_DEPOSITED} se a primeira ida falhou (nada guardado)
+	 */
+	public static long depositAndInsert(ServerPlayer player, JnpcRecord record, List<ItemStack> overflow) {
+		long total = 0L;
+		boolean any = false;
+		while (!overflow.isEmpty()) {
+			long trip = tryDeposit(player, record);
+			if (trip == NOT_DEPOSITED) {
+				break; // o baú não aceita mais: o que sobrou fica na lista (perdido)
+			}
+			any = true;
+			total += trip;
+			for (ItemStack drop : overflow) {
+				ExpeditionBag.insert(player, drop); // diminui "drop" no que coube
+			}
+			overflow.removeIf(ItemStack::isEmpty);
+		}
+		return any ? total : NOT_DEPOSITED;
 	}
 
 	/**

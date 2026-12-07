@@ -500,9 +500,10 @@ public final class FarClock {
 		long clockAtStart = player.level().getGameRules().get(GameRules.ADVANCE_TIME) ? clockNow - elapsed : clockNow;
 		Result result = simulate(player, farRecord, elapsed, clockAtStart);
 		apply(player, result);
-		FarCombat.apply(player, result.fights());
+		// As idas ao baú por causa dos drops das lutas (Fase 5, etapa 2) saem do tempo de trabalho.
+		long fightTrips = FarCombat.apply(player, result.fights(), farRecord);
 		// Rendimento da tarefa (etapa 6): valor esperado dos blocos anotados ao sair do mundo.
-		FarWork.apply(player, farRecord, result.taskTicks());
+		FarWork.apply(player, farRecord, Math.max(0L, result.taskTicks() - fightTrips));
 		player.setData(ModAttachments.FAR_CLOCK_APPLIED, session);
 		IStillHere.LOGGER.info("Far clock of {}: {} min away, ate {} item(s) {}, hunger {}, saturation {}, health {}{}{}",
 				player.getPlainTextName(), elapsed / 1200L, result.totalEaten(), result.eaten(), result.food(),

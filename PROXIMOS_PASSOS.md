@@ -60,6 +60,24 @@ Decisões tomadas pelo Claude na etapa 1 (**confirmar com o usuário**):
 - A remoção da árvore não dispara o `BlockDropsEvent` (mods que mexem nos drops por esse evento, como ímãs, não veem a árvore) nem a animação de quebra; os modificadores globais de loot valem.
 - A permissão da árvore inteira dispara o evento de quebra de todos os blocos antes de tirar algum. Se um bloco do meio for recusado, um mod de log pode ter anotado quebras que não aconteceram (raro).
 
+**Confirmadas pelo usuário em 2026-12-06** (as três acima).
+
+### Etapa 2 concluída (drops das lutas longe enchendo a bolsa)
+
+- `FarCombat.apply` sorteia os drops monstro a monstro; quando os de um monstro não cabem, o JNPC "vai" ao Baú de Expedição (`FarDeposit`, a mesma ida do minerar e da caça longe) e a sobra entra na bolsa depois. Se a ida falha (sem baú, outra dimensão, recusado, cheio), a sobra se perde e o baú não é tentado de novo nesta conta. As idas saem do tempo de trabalho longe (o `FarClock` passa ao `FarWork` o tempo menos as idas das lutas).
+- Novo `FarDeposit.depositAndInsert`: repete a ida ao baú enquanto sobrar item e o baú aceitar (achado no teste: com a bolsa de 1 espaço, o esqueleto solta osso e flecha e a flecha não cabia nem na bolsa recém-esvaziada). Usado também pelo minerar e pela caça longe.
+- **Modo bolsa cheia:** os drops só são sorteados no fim da conta, então o relógio longe não sabe quando a bolsa encheu. A bolsa cheia segue para quem a recebe: o JNPC que volta ao mundo cuida dela ao vivo (leva ao baú, baú temporário, ou o modo bolsa cheia da patrulha); o dono que entra recebe a bolsa no inventário.
+
+Testado com servidor + cliente Bob ("patrulhar 8 pacifico", armadura e espada de diamante, meia-noite, Normal, bolsa de 1 espaço, 90 min adiantados):
+- Com o baú: 10 lutas, 4 idas ao baú (uma repetida pela flecha), nenhum item perdido.
+- Baú quebrado: "nothing stored", 21 itens perdidos, o JNPC voltou com a bolsa cheia e, ao vivo, pôs um baú temporário no lugar do baú quebrado e guardou nele (regra da Fase 3).
+
+**Não testado:** o dono entrando com a bolsa cheia de drops (mesma conta; a bolsa vai para o inventário dele).
+
+Decisões tomadas pelo Claude na etapa 2 (**confirmar com o usuário**):
+- O modo bolsa cheia não começa no meio da sessão longe por causa dos drops das lutas (o relógio não sabe quando encheu); ele começa, se for o caso, quando o JNPC volta ao mundo.
+- Sem poder guardar, os drops que não cabem se perdem (como itens no chão longe), como antes.
+
 ---
 
 ## Fase 4 em NeoForge: concluída (2026-12-06, branch `neoforge-fase4`)
