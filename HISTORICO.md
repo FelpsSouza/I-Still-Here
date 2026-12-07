@@ -180,10 +180,11 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** testar com uma tarefa controlada e medir pela estatística do próprio jogo ("picareta usada").
 **Lição:** num teste, isole o que está medindo e use um contador do jogo como referência.
 
-### O JNPC cava embaixo dos próprios pés (a corrigir)
+### O JNPC cava embaixo dos próprios pés
 **Problema (visto no Watcher):** no "minerar pedra" com chão de pedra, o JNPC quebrava o bloco em que pisava, caía e repetia, até a camada 111.
-**Causa:** a regra "não abre buraco para baixo" vale só para os blocos de acesso, não para os blocos-alvo da tarefa.
-**Solução:** pendente (ver `PROXIMOS_PASSOS.md`).
+**Causa:** num chão liso, a única face aberta de cada bloco é a de cima, e o "lugar para ficar de pé" escolhido era em cima do próprio alvo. A regra "não abre buraco para baixo" valia só para os blocos de acesso.
+**Solução:** `BlockReach.canHitSafely` recusa o bloco que segura o JNPC (pela caixa de colisão dele, que pode pisar em até 4 blocos), e o `approachPoint` nunca põe o JNPC em cima do alvo: ele fica no bloco vizinho e alcança de lado, como um jogador. Testado: 14 pedras do chão quebradas e o JNPC sempre na mesma altura.
+**Lição:** um teste visual (o Watcher) mostra o que o log não mostra; o log só dizia "bloco quebrado".
 
 ### Troncos flutuando depois de um corte ao vivo interrompido (a decidir)
 **Problema (teste):** o JNPC começou a cortar um pinheiro ao vivo e saiu do mundo no meio. Os troncos de cima ficaram flutuando, e o corte não é retomado.

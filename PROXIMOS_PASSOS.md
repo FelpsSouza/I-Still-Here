@@ -46,7 +46,7 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 
 ### Comportamento a corrigir (visto no Watcher em 2026-12-06)
 
-- **O JNPC cava o bloco embaixo dos próprios pés** e cai, repetidamente (visto no "minerar pedra" com chão de pedra: ele desceu até a camada 111). Deve ser evitado. Proposta: na Fase 5, junto das etapas, não escolher como alvo o bloco em que o JNPC está pisando, nem abrir buraco para baixo de si (a regra "não abre buraco para baixo" hoje vale só para os blocos de acesso). **A confirmar com o usuário em qual etapa entra.**
+- ~~**O JNPC cava o bloco embaixo dos próprios pés**~~ **Corrigido antes da etapa 4 (pedido do usuário):** `BlockReach.canHitSafely`/`isUnderFeet` recusam o bloco em que o JNPC pisa (a "caixa" dele pode pisar em até 4 blocos), e o `approachPoint` nunca escolhe ficar de pé em cima do alvo: com só a face de cima aberta, ele fica no bloco vizinho e alcança de lado. Vale para minerar/coletar, colheita e folhas do replantio. Testado: "minerar pedra 4" em chão de pedra quebrou 14 blocos e o JNPC ficou o tempo todo na altura 120 (antes, desceu até a 111).
 - Corte de árvore **ao vivo** interrompido (o JNPC sai do mundo no meio): os troncos de cima ficam flutuando e o corte não é retomado. **A decidir com o usuário.**
 
 ### Plano da Fase 5 (um commit por etapa)

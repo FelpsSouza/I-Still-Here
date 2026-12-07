@@ -333,7 +333,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 		}
 		this.target = next;
 		this.walkTicks = 0;
-		if (BlockReach.canHit(jnpc, next)) {
+		if (BlockReach.canHitSafely(jnpc, next)) {
 			this.startBreakingLeaf(brain, next);
 			return;
 		}
@@ -373,7 +373,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			this.phase = Phase.CHOOSING_LEAF;
 			return;
 		}
-		if (BlockReach.canHit(jnpc, pos)) {
+		if (BlockReach.canHitSafely(jnpc, pos)) {
 			navigator.stop();
 			this.startBreakingLeaf(brain, pos);
 			return;
@@ -500,7 +500,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 					if (state == null || !isLooseLeaf(state) || this.pillarBadLeaves.contains(pos) || !BlockBreaker.canBreak(jnpc, state)) {
 						continue;
 					}
-					if (BlockReach.canHit(jnpc, pos)) {
+					if (BlockReach.canHitSafely(jnpc, pos)) {
 						if (best == null || pos.distToCenterSqr(jnpc.getEyePosition()) < best.distToCenterSqr(jnpc.getEyePosition())) {
 							best = pos;
 						}

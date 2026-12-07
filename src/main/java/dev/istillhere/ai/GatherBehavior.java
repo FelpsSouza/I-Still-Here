@@ -486,7 +486,7 @@ public class GatherBehavior implements JnpcBehavior {
 			return;
 		}
 		JnpcPlayer jnpc = brain.jnpc();
-		if (BlockReach.canHit(jnpc, pos)) {
+		if (BlockReach.canHitSafely(jnpc, pos)) {
 			navigator.stop();
 			this.startBreaking(brain, pos, this.targetIsAccess);
 			return;
@@ -572,14 +572,14 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private void goTo(JnpcBrain brain, BlockPos pos, boolean access) {
 		JnpcPlayer jnpc = brain.jnpc();
-		if (BlockReach.canHit(jnpc, pos)) {
+		if (BlockReach.canHitSafely(jnpc, pos)) {
 			this.startBreaking(brain, pos, access);
 			return;
 		}
 		BlockPos standNear = BlockReach.approachPoint(jnpc.level(), pos);
 		String problem = null;
 		if (standNear == null) {
-			problem = "nenhuma face aberta para chegar perto";
+			problem = "nenhum lugar para ficar de pé perto dele (em cima do próprio bloco não vale)";
 		} else if (!brain.navigator().moveTo(standNear, APPROACH_ACCURACY, false)) {
 			problem = "sem caminho até " + standNear.toShortString();
 		}
@@ -734,7 +734,7 @@ public class GatherBehavior implements JnpcBehavior {
 		List<BlockPos> goals = this.pillarGoals(brain);
 		BlockPos best = null;
 		for (BlockPos pos : goals) {
-			if (BlockReach.canHit(jnpc, pos) && (best == null || pos.distSqr(jnpc.blockPosition()) < best.distSqr(jnpc.blockPosition()))) {
+			if (BlockReach.canHitSafely(jnpc, pos) && (best == null || pos.distSqr(jnpc.blockPosition()) < best.distSqr(jnpc.blockPosition()))) {
 				best = pos;
 			}
 		}
@@ -837,7 +837,7 @@ public class GatherBehavior implements JnpcBehavior {
 			return null;
 		}
 		BlockPos first = best.getFirst();
-		boolean ok = !this.badPillarLeaves.contains(first) && BlockReach.canHit(jnpc, first) && this.isSafeAccess(brain, first);
+		boolean ok = !this.badPillarLeaves.contains(first) && BlockReach.canHitSafely(jnpc, first) && this.isSafeAccess(brain, first);
 		return ok ? first : null;
 	}
 

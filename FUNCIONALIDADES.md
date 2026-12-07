@@ -46,7 +46,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ `minerar <alvo> [raio]` / `coletar <alvo> [raio]`: alvo por apelido ("carvão", "madeira", "pedra") ou por tag. Funciona com blocos de outros mods.
 - ✅ Só blocos à mostra, sem cavar túneis, com até 2 "blocos de acesso" para chegar a um veio já começado.
 - ✅ Escolhe a ferramenta mais rápida; não usa ferramenta quase quebrada; Fortuna e Toque Suave valem.
-- ✅ Não quebra bloco encostado em lava.
+- ✅ Não quebra bloco encostado em lava nem o bloco em que está pisando: fica ao lado e quebra de lado, sem cavar buraco para baixo de si.
 - ✅ Quebra pelo caminho normal do jogador, então proteção de spawn, claims e logs funcionam.
 
 ### Cena 7. Caçar (Fase 3)
@@ -99,7 +99,6 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ Phantoms não nascem por causa do JNPC; o JNPC não conta para dormir nem aparece no `/list`.
 - ⬜ Configuração completa: as constantes de regras do jogo vão para a config.
 - ⬜ Compatibilidade com o All The Mods 11: lápide (epitaphs), FTB Chunks, armazenamentos, mochilas.
-- ⬜ **Correção:** não cavar o bloco embaixo dos próprios pés (visto no Watcher).
 
 ### Fase 6 — Eventos
 - ⬜ Pedido de Socorro: o JNPC em perigo, perto de um jogador, avisa com fogos ou chifre; quem ajuda ganha recompensa.

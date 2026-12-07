@@ -7,7 +7,9 @@
  *  - loadedState: ler um bloco só se o chunk já estiver carregado (nunca força carregar);
  *  - isOpen / hasOpenFace: posição "aberta" (sem colisão e sem líquido), por onde o JNPC vê o bloco;
  *  - canHit: o JNPC alcança o bloco com o braço e o vê (raycast), sem parede no meio;
- *  - approachPoint / standingSpot: onde ficar de pé para quebrar um bloco.
+ *  - canHitSafely / isUnderFeet: o mesmo, recusando o bloco em que o JNPC pisa (Fase 5: ele cavava
+ *    o próprio chão e caía);
+ *  - approachPoint / standingSpot: onde ficar de pé para quebrar um bloco (nunca em cima dele).
  *
  * Saiu do GatherBehavior na etapa 6 da Fase 3 (sem mudar o comportamento), para a patrulha usar o
  * mesmo código.
@@ -25,6 +27,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -56,6 +59,18 @@ public final class BlockReach {
 	 * 0,35 = perto das quinas, mas ainda dentro da face.
 	 */
 	static final double FACE_EDGE_OFFSET = 0.35;
+
+	/**
+	 * Folga de conta para "a face de cima do bloco está na altura dos pés" (os pés nunca ficam
+	 * exatamente na altura inteira, por imprecisão das contas de física).
+	 */
+	static final double FEET_EPSILON = 0.01;
+
+	/**
+	 * Até quanto abaixo dos pés a face de cima de um bloco ainda conta como "o chão" do JNPC. 0,5 cobre
+	 * o JNPC no meio de um pulo pequeno ou descendo um degrau; mais fundo, o bloco não o segura.
+	 */
+	static final double SUPPORT_DEPTH = 0.5;
 
 	/** As faces vizinhas, com as laterais primeiro: ao escolher onde ficar, ao lado é melhor que em cima. */
 	static final Direction[] APPROACH_ORDER = {
@@ -165,6 +180,40 @@ public final class BlockReach {
 	}
 
 	/**
+	 * Como {@link #canHit}, mas recusa o bloco em que o JNPC está pisando. Use esta para decidir
+	 * "posso quebrar daqui?": quebrar o próprio chão faz o JNPC cair no buraco e, repetindo, cavar
+	 * para baixo sem parar (visto nos testes com o Watcher, Fase 5). Um jogador quebra o bloco do lado
+	 * e não o de baixo dos pés.
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  o bloco
+	 * @return {@code true} se alcança, vê e o bloco não está embaixo dos pés
+	 */
+	public static boolean canHitSafely(JnpcPlayer jnpc, BlockPos pos) {
+		return !isUnderFeet(jnpc, pos) && canHit(jnpc, pos);
+	}
+
+	/**
+	 * Diz se o bloco está segurando o JNPC: fica logo abaixo dos pés e embaixo da "caixa" dele.
+	 *
+	 * <p>CAIXA DE COLISÃO (bounding box): o retângulo invisível que ocupa o espaço da entidade. O
+	 * jogador tem 0,6 de largura, então pode estar pisando em até 4 blocos ao mesmo tempo (na quina);
+	 * todos contam.
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  o bloco
+	 * @return {@code true} se quebrá-lo deixaria o JNPC sem chão
+	 */
+	public static boolean isUnderFeet(JnpcPlayer jnpc, BlockPos pos) {
+		AABB box = jnpc.getBoundingBox();
+		double top = pos.getY() + 1.0; // a face de cima do bloco
+		if (top > box.minY + FEET_EPSILON || top < box.minY - SUPPORT_DEPTH) {
+			return false; // acima dos pés, ou fundo demais para ser o chão
+		}
+		return pos.getX() < box.maxX && pos.getX() + 1 > box.minX && pos.getZ() < box.maxZ && pos.getZ() + 1 > box.minZ;
+	}
+
+	/**
 	 * Diz se, de olhos num ponto, dá para ver o bloco por alguma face aberta, sem nada sólido no meio
 	 * (a parte "vê" de canHit, sem o alcance). Separada para a torre de blocos (PillarClimb) testar a
 	 * visão de onde os olhos do JNPC VÃO ficar no topo, antes de construir.
@@ -208,8 +257,18 @@ public final class BlockReach {
 			BlockState neighbor = loadedState(level, neighborPos);
 			if (neighbor != null && isOpen(level, neighborPos, neighbor)) {
 				BlockPos spot = standingSpot(level, neighborPos);
-				if (spot != null) {
+				if (spot != null && !spot.below().equals(pos)) {
 					return spot;
+				}
+				if (direction == Direction.UP) {
+					// Só a face de cima aberta (ex.: chão de pedra): ficar de pé EM CIMA do alvo faria o
+					// JNPC quebrar o próprio chão e cair (Fase 5). Fica ao lado, no bloco vizinho, e
+					// alcança a face de cima com o braço, como um jogador.
+					BlockPos beside = besideTopFace(level, pos);
+					if (beside != null) {
+						return beside;
+					}
+					continue; // o espaço em cima do alvo não serve nem de último recurso
 				}
 				if (fallback == null) {
 					fallback = neighborPos;
@@ -220,6 +279,30 @@ public final class BlockReach {
 		// anda até o vizinho aberto mesmo; o navegador leva o JNPC o mais perto possível e, se as
 		// folhas taparem a visão, tryClearView abre caminho.
 		return fallback;
+	}
+
+	/**
+	 * Um lugar de pé AO LADO de um bloco cuja face de cima está aberta: nos 4 vizinhos do espaço logo
+	 * acima dele, descendo até achar chão (standingSpot), sem nunca ficar em cima do próprio bloco.
+	 *
+	 * @param level o mundo
+	 * @param pos   o bloco
+	 * @return a posição dos pés, ou {@code null} se não há onde ficar ao lado
+	 */
+	private static @Nullable BlockPos besideTopFace(ServerLevel level, BlockPos pos) {
+		BlockPos above = pos.above();
+		for (Direction side : Direction.Plane.HORIZONTAL) {
+			BlockPos open = above.relative(side);
+			BlockState state = loadedState(level, open);
+			if (state == null || !isOpen(level, open, state)) {
+				continue;
+			}
+			BlockPos spot = standingSpot(level, open);
+			if (spot != null && !spot.below().equals(pos)) {
+				return spot;
+			}
+		}
+		return null;
 	}
 
 	/**

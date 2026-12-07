@@ -289,7 +289,7 @@ public class HarvestWork {
 			return;
 		}
 		JnpcPlayer jnpc = brain.jnpc();
-		if (BlockReach.canHit(jnpc, pos)) {
+		if (BlockReach.canHitSafely(jnpc, pos)) {
 			navigator.stop();
 			this.harvestNow(brain, pos);
 			return;
@@ -342,7 +342,7 @@ public class HarvestWork {
 	 */
 	private void goTo(JnpcBrain brain, BlockPos pos) {
 		JnpcPlayer jnpc = brain.jnpc();
-		if (BlockReach.canHit(jnpc, pos)) {
+		if (BlockReach.canHitSafely(jnpc, pos)) {
 			this.harvestNow(brain, pos);
 			return;
 		}
