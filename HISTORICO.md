@@ -237,6 +237,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** a torre usa a bolsa e depois o inventário, e cada bloco volta para onde saiu (a "dívida" fica gravada junto com o inventário). A tag ganhou tábuas e pedras. A conta de subir mais começa da altura atual da torre.
 **Lição:** um teste novo (bolsa vazia, inventário cheio) revelou um defeito antigo escondido: o "subir mais" nunca tinha funcionado, porque os testes anteriores sempre tinham árvores baixas.
 
+### A ponte que não começava e a ponte que sumia com o JNPC em cima
+**Problema (teste e relato do usuário):** o JNPC via a árvore do outro lado do vão, corria até a beira e desistia sem fazer a ponte. Depois de corrigido, desmontou a ponte inteira de uma vez com ele em cima, e caiu.
+**Causa:** (1) o machado de ferro do Bob estava quase quebrado (3 de durabilidade, abaixo do mínimo de 10). Sem ferramenta, o JNPC achava que não conseguiria quebrar as tábuas de volta, e um bloco que ele não consegue quebrar não serve para torre nem ponte. As tábuas não estavam na lista de blocos que saem com a mão (os troncos estavam). (2) A desmontagem considerava "chegou à beira" com o JNPC a 1,5 bloco dela, o que incluía o primeiro bloco da ponte, e tirava todos os blocos de uma vez.
+**Solução:** tábuas entraram na tag `jnpc_hand_breakable`. A desmontagem agora é como a de um jogador: em pé no bloco vizinho, agachado, tira o último bloco, recua um, tira o próximo, até a beira; nunca tira o bloco em que pisa. O log agora diz por que uma ponte foi recusada.
+**Lição:** "não começou" sem mensagem custa caro: toda recusa deve dizer o motivo no log. E uma ação que o jogador faz em passos (desmontar uma ponte) não deve ser feita de uma vez só.
+
 ### Nomes anônimos que trocavam de lugar no radar
 **Problema (teste do radar):** com `radar.show_names false`, o Watcher virou "Jogador 1" e o JNPC do Bob virou "JNPC 2": uma só contagem para os dois tipos, refeita a cada retrato.
 **Causa:** a lista de nomes anônimos nascia vazia a cada gravação. Se a ordem dos jogadores mudasse, os números trocariam de dono, e os rastros e o replay da página iriam ligar pontos de pessoas diferentes.

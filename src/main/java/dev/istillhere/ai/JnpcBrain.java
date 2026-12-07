@@ -89,6 +89,9 @@ public class JnpcBrain {
 	/** A escada caracol nos troncos 2x2 altos (Fase 5), usada por um comportamento por vez. Ver TrunkSpiral. */
 	private final TrunkSpiral spiral;
 
+	/** A ponte (Fase 5): construção, uma por vez, e as pontes temporárias a desmontar. Ver BridgeBuilder. */
+	private final BridgeBuilder bridge;
+
 	/** O combate: roda antes do comportamento e o pausa enquanto há um inimigo. */
 	private final JnpcCombat combat;
 
@@ -172,6 +175,7 @@ public class JnpcBrain {
 		this.combat = new JnpcCombat(this);
 		this.pillar = new PillarClimb(this);
 		this.spiral = new TrunkSpiral(this);
+		this.bridge = new BridgeBuilder(this);
 		this.potions = new PotionSupport(this);
 		this.raiders = new RaiderAvoidance(this);
 		this.hunger = new JnpcHunger(jnpc);
@@ -203,6 +207,15 @@ public class JnpcBrain {
 	 */
 	public TrunkSpiral spiral() {
 		return this.spiral;
+	}
+
+	/**
+	 * A ponte do JNPC (para chegar a blocos do outro lado de um buraco ou da água).
+	 *
+	 * @return a ponte
+	 */
+	public BridgeBuilder bridge() {
+		return this.bridge;
 	}
 
 	/**
@@ -807,6 +820,10 @@ public class JnpcBrain {
 		if (this.spiral.isActive() && this.spiral.owner() != this.behavior) {
 			this.spiral.abort("a tarefa mudou");
 		}
+		// A ponte só para (os blocos postos ficam: o JNPC pode estar em cima deles).
+		if (this.bridge.isActive() && this.bridge.owner() != this.behavior) {
+			this.bridge.stop("a tarefa mudou");
+		}
 		boolean handled = this.raiders.tick() || this.potions.tick() || this.combat.tick();
 		if (handled) {
 			// Luta, poção ou fuga: solta o bloco (o progresso da quebra se perde, como num jogador) e
@@ -814,6 +831,8 @@ public class JnpcBrain {
 			this.stopBreaking();
 			this.pillar.abort("luta, poção ou fuga");
 			this.spiral.abort("luta, poção ou fuga");
+			this.bridge.stop("luta, poção ou fuga");
+			this.bridge.releaseCrouch(); // também no meio da desmontagem (BridgeCleanupBehavior)
 		} else if (this.debugBreaking) {
 			this.tickDebugBreak();
 		} else if (this.behavior != null) {

@@ -117,9 +117,24 @@ public final class Planting {
 	 * @return o que sobrou do item: vazio se foi posto; o próprio item se o clique foi recusado
 	 */
 	public static ItemStack click(JnpcPlayer jnpc, BlockPos pos, ItemStack seed) {
-		BlockPos soil = pos.below();
-		// O "clique": a face de cima (UP) do solo, no centro dela.
-		BlockHitResult hit = new BlockHitResult(new Vec3(soil.getX() + 0.5, soil.getY() + 1.0, soil.getZ() + 0.5), Direction.UP, soil, false);
+		return clickFace(jnpc, pos.below(), Direction.UP, seed);
+	}
+
+	/**
+	 * O clique numa FACE qualquer de um bloco (a ponte clica na face lateral do bloco de baixo dos pés,
+	 * como o jogador agachado na beira). O bloco novo, se o jogo aceitar, fica no vizinho daquela face.
+	 *
+	 * @param jnpc    o JNPC
+	 * @param clicked o bloco clicado (já existe)
+	 * @param face    a face clicada
+	 * @param seed    o item (quantidade 1)
+	 * @return o que sobrou do item: vazio se foi posto; o próprio item se o clique foi recusado
+	 */
+	public static ItemStack clickFace(JnpcPlayer jnpc, BlockPos clicked, Direction face, ItemStack seed) {
+		BlockPos soil = clicked;
+		// O "clique": o centro da face escolhida (centro do bloco + meio bloco na direção da face).
+		Vec3 center = Vec3.atCenterOf(soil).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+		BlockHitResult hit = new BlockHitResult(center, face, soil, false);
 		ItemStack original = jnpc.getMainHandItem();
 		jnpc.setItemInHand(InteractionHand.MAIN_HAND, seed);
 		ItemStack left;

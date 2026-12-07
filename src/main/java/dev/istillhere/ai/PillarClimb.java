@@ -216,7 +216,7 @@ public final class PillarClimb {
 	 * @param stack o item
 	 * @return {@code true} se serve
 	 */
-	private static boolean isMaterial(JnpcPlayer jnpc, ItemStack stack) {
+	static boolean isMaterial(JnpcPlayer jnpc, ItemStack stack) {
 		return stack.is(PILLAR_BLOCKS) && stack.getItem() instanceof BlockItem blockItem
 				&& BlockBreaker.canBreak(jnpc, blockItem.getBlock().defaultBlockState());
 	}
@@ -298,6 +298,57 @@ public final class PillarClimb {
 			return Planting.Result.PLANTED;
 		}
 		return Planting.Result.NO_ITEM;
+	}
+
+	/**
+	 * Um bloco de material tirado para uso (pela ponte, BridgeBuilder), com a origem anotada para ele
+	 * poder voltar ao mesmo lugar.
+	 *
+	 * @param stack         o bloco (quantidade 1)
+	 * @param fromInventory {@code true} se saiu do inventário do jogador; {@code false}, da bolsa
+	 */
+	record Taken(ItemStack stack, boolean fromInventory) {
+	}
+
+	/**
+	 * Tira um bloco de material: da bolsa e, se ela não tiver, do inventário (a mesma ordem da torre).
+	 * Usado pela ponte, que guarda a origem de cada bloco ela mesma (sem a dívida PILLAR_BORROWED).
+	 *
+	 * @param jnpc o JNPC
+	 * @return o bloco e a origem, ou {@code null} se não há material
+	 */
+	static @Nullable Taken takeMaterial(JnpcPlayer jnpc) {
+		ItemStack fromBag = ExpeditionBag.takeOne(jnpc, stack -> isMaterial(jnpc, stack));
+		if (!fromBag.isEmpty()) {
+			return new Taken(fromBag, false);
+		}
+		for (ItemStack stack : jnpc.getInventory().getNonEquipmentItems()) {
+			if (isMaterial(jnpc, stack)) {
+				ItemStack one = stack.split(1);
+				jnpc.getInventory().setChanged();
+				return new Taken(one, true);
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Devolve um bloco para onde ele saiu: inventário (o que não couber vai para a bolsa e depois para
+	 * o chão) ou bolsa (o que não couber cai no chão). Nunca some.
+	 *
+	 * @param jnpc          o JNPC
+	 * @param stack         o bloco (diminui conforme entra)
+	 * @param fromInventory a origem
+	 */
+	static void giveBack(JnpcPlayer jnpc, ItemStack stack, boolean fromInventory) {
+		if (fromInventory) {
+			giveToInventory(jnpc, stack);
+			return;
+		}
+		ExpeditionBag.insert(jnpc, stack);
+		if (!stack.isEmpty()) {
+			Block.popResource(jnpc.level(), jnpc.blockPosition(), stack);
+		}
 	}
 
 	/**
@@ -461,7 +512,7 @@ public final class PillarClimb {
 	 * @param state o bloco ali
 	 * @return {@code true} se está livre
 	 */
-	private static boolean isFree(ServerLevel level, BlockPos pos, BlockState state) {
+	static boolean isFree(ServerLevel level, BlockPos pos, BlockState state) {
 		return (state.isAir() || state.canBeReplaced()) && state.getFluidState().isEmpty()
 				&& state.getCollisionShape(level, pos).isEmpty();
 	}

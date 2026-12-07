@@ -59,6 +59,12 @@
  * coluna, e desce desmontando a torre. Até gather.max_pillars torres por tarefa (ou por árvore). Para
  * troncos, a altura máxima é a de gather.max_tree_pillar_height (ver pillarLimit).
  *
+ * PONTE (Fase 5, pedido do usuário em 2026-12-07; ver BridgeBuilder): um bloco-alvo que o caminho
+ * não alcançou fica anotado em bridgeTargets, com a beira onde o JNPC parou. Depois da torre, sem
+ * mais nada alcançável, o JNPC tenta uma ponte reta (agachado, como um jogador) a partir dessa beira.
+ * Ao chegar do outro lado, os blocos que estavam fora de alcance voltam para a lista. Ponte para
+ * troncos é temporária (desmontada no fim, BridgeCleanupBehavior); as outras ficam no mundo.
+ *
  * ESCADA CARACOL (Fase 5): o tronco escolhido faz parte de um tronco 2x2 alto? Antes de andar até
  * ele, o JNPC entra no tronco e sobe por uma escada aberta nele mesmo, cortando na descida
  * (TrunkSpiral, fase SPIRAL). Até gather.max_spiral_attempts por tronco.
@@ -87,6 +93,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -195,7 +202,9 @@ public class GatherBehavior implements JnpcBehavior {
 		/** Usando a torre de blocos (indo, subindo, quebrando lá de cima ou descendo). */
 		PILLAR,
 		/** Usando a escada caracol num tronco 2x2 alto (subindo e cortando na descida). Ver TrunkSpiral. */
-		SPIRAL
+		SPIRAL,
+		/** Construindo uma ponte até um bloco do outro lado de um buraco ou da água. Ver BridgeBuilder. */
+		BRIDGE
 	}
 
 	/** A tarefa do livro (alvo, tag e raio). */
@@ -289,6 +298,18 @@ public class GatherBehavior implements JnpcBehavior {
 
 	/** Blocos que já tiveram uma torre (não ganham outra). */
 	private final Set<BlockPos> pillarTried = new HashSet<>();
+
+	/**
+	 * Blocos-alvo que o caminho não alcançou, com a beira onde o JNPC parou (de onde uma ponte pode
+	 * sair). Ordem de chegada. Ver tryStartBridge.
+	 */
+	private final Map<BlockPos, BlockPos> bridgeTargets = new LinkedHashMap<>();
+
+	/** Blocos que já tiveram uma tentativa de ponte (não ganham outra). */
+	private final Set<BlockPos> bridgeTried = new HashSet<>();
+
+	/** O bloco do outro lado que motivou a ponte atual, ou {@code null}. */
+	private @Nullable BlockPos bridgeGoal;
 
 	/** O bloco alto que motivou a torre atual, ou {@code null}. */
 	private @Nullable BlockPos pillarGoal;
@@ -481,6 +502,7 @@ public class GatherBehavior implements JnpcBehavior {
 			case CHOOSING -> this.tickChoosing(brain);
 			case PILLAR -> this.tickPillar(brain);
 			case SPIRAL -> this.tickSpiral(brain);
+			case BRIDGE -> this.tickBridge(brain);
 		}
 	}
 
@@ -637,6 +659,10 @@ public class GatherBehavior implements JnpcBehavior {
 			if (this.tryStartPillar(brain)) {
 				return;
 			}
+			// Depois da torre: uma ponte para os blocos do outro lado de um buraco ou da água.
+			if (this.tryStartBridge(brain)) {
+				return;
+			}
 			if (this.treeReturn != null) {
 				this.finish(brain, "árvore cortada"); // modo árvore: sem busca no cubo
 				return;
@@ -720,6 +746,10 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private void skipUnreachable(JnpcBrain brain, BlockPos pos, String reason) {
 		this.skip(brain, pos, reason);
+		// Candidato a ponte: anota a beira onde o JNPC está (onde o caminho acabou). Só com ele em pé.
+		if (BridgeBuilder.maxLength() > 0 && !this.bridgeTried.contains(pos) && brain.jnpc().onGround()) {
+			this.bridgeTargets.putIfAbsent(pos.immutable(), brain.jnpc().blockPosition().immutable());
+		}
 		if (!brain.pillar().isActive() && !this.pillarTried.contains(pos)
 				&& !PillarClimb.plansFor(brain.jnpc(), pos, this.needsSight(brain, pos), this.pillarLimit(brain, pos)).isEmpty()) {
 			this.highTargets.add(pos.immutable());
@@ -1075,6 +1105,77 @@ public class GatherBehavior implements JnpcBehavior {
 	}
 
 	/**
+	 * Tenta começar uma ponte para o bloco não alcançado mais perto (de bridgeTargets), a partir da
+	 * beira onde o caminho parou. Cada bloco ganha no máximo uma tentativa. Ponte para tronco =
+	 * temporária.
+	 *
+	 * @param brain o cérebro
+	 * @return {@code true} se uma ponte começou (a fase passa a ser BRIDGE)
+	 */
+	private boolean tryStartBridge(JnpcBrain brain) {
+		JnpcPlayer jnpc = brain.jnpc();
+		while (!this.bridgeTargets.isEmpty()) {
+			BlockPos goal = null;
+			for (BlockPos pos : this.bridgeTargets.keySet()) {
+				if (goal == null || pos.distSqr(jnpc.blockPosition()) < goal.distSqr(jnpc.blockPosition())) {
+					goal = pos;
+				}
+			}
+			BlockPos edge = this.bridgeTargets.remove(goal);
+			this.bridgeTried.add(goal);
+			if (!this.isTargetBlock(brain, goal, true)) {
+				continue; // já saiu ou mudou
+			}
+			BridgeBuilder.Plan plan = BridgeBuilder.plan(jnpc, edge, goal);
+			if (plan == null || !this.isInsideArea(plan.landing())) {
+				// Sem vão para cobrir dali (o bloco é inalcançável por outro motivo), ou a ponte sairia da área.
+				IStillHere.LOGGER.info("JNPC of {} found no bridge to {} from {}{}", jnpc.getPlainTextName(), goal.toShortString(),
+						edge.toShortString(), plan == null ? ": " + BridgeBuilder.lastPlanProblem()
+								: " (landing " + plan.landing().toShortString() + " is outside the area)");
+				continue;
+			}
+			boolean temporary = this.loadedIs(brain, goal, BlockTags.LOGS);
+			if (brain.bridge().begin(plan, goal, temporary, this)) {
+				this.bridgeGoal = goal;
+				this.phase = Phase.BRIDGE;
+				return true;
+			}
+			IStillHere.LOGGER.info("JNPC of {} could not start a bridge to {}: {}", jnpc.getPlainTextName(),
+					goal.toShortString(), brain.bridge().problem());
+		}
+		return false;
+	}
+
+	/**
+	 * Construindo a ponte. Do outro lado, os blocos que tinham ficado fora de alcance (e o da ponte)
+	 * voltam para a lista: dali o caminho pode chegar.
+	 *
+	 * @param brain o cérebro
+	 */
+	private void tickBridge(JnpcBrain brain) {
+		BridgeBuilder.Status status = brain.bridge().tick();
+		if (status == BridgeBuilder.Status.WORKING) {
+			return;
+		}
+		if (status == BridgeBuilder.Status.DONE) {
+			List<BlockPos> retry = new ArrayList<>(this.bridgeTargets.keySet());
+			if (this.bridgeGoal != null) {
+				retry.add(this.bridgeGoal);
+			}
+			for (BlockPos pos : retry) {
+				this.skipped.remove(pos);
+				this.bridgeTried.remove(pos);
+				if (!this.candidates.contains(pos)) {
+					this.candidates.add(pos);
+				}
+			}
+			this.bridgeTargets.clear();
+		}
+		this.bridgeGoal = null;
+		this.phase = Phase.CHOOSING;
+	}
+
+	/**
 	 * Encerra a tarefa: leva a bolsa ao Baú de Expedição (se houver) e passa para a próxima linha do
 	 * livro. No modo árvore, passa para o replantio (TreeReplantBehavior), que depois volta à patrulha.
 	 *
@@ -1095,7 +1196,13 @@ public class GatherBehavior implements JnpcBehavior {
 		}
 		IStillHere.LOGGER.info("JNPC of {} finished \"{}\" after {} block(s) and {} access block(s): {}",
 				brain.jnpc().getPlainTextName(), this.task.describe(), this.brokenCount, this.accessCount, reason);
-		brain.depositThen(null, brain.taskIndex() + 1, brain.taskIndex() + 1);
+		int next = brain.taskIndex() + 1;
+		if (brain.bridge().nextRemovalStart() != null) {
+			// Pontes temporárias (para troncos): desmonta antes de seguir para a próxima linha.
+			brain.resumeBehavior(new BridgeCleanupBehavior(null, done -> done.depositThen(null, next, next)));
+			return;
+		}
+		brain.depositThen(null, next, next);
 	}
 
 	// ------------------------------------------------------------------------------------------

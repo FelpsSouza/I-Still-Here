@@ -148,6 +148,16 @@ Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
 
+### Pendências de desenvolvimento (2026-12-07)
+
+O `PRIORIDADES.md` é a ordem de decisão do JNPC no jogo (o usuário reorganiza). O trabalho de desenvolvimento pendente fica aqui:
+- Pontes agachado: **feitas e testadas** (ver a seção do modo pacífico e pontes). Falta gravar as pontes temporárias na ficha (hoje só na memória: depois de um crash, a ponte fica no mundo). `TODO(fase5)` no `BridgeBuilder`.
+- Oscilação depois da fuga (volta ao trabalho por 1 s e foge de novo) e queda de beira alta na fuga: propostas marcadas com 🆕 no `PRIORIDADES.md`.
+- Testes do fechamento da Fase 5 (baú infinito, todas as árvores e as vinhas da selva, mobs hostis e neutros, piglins e ouro, perigo longe).
+- Etapa 8 (compatibilidade ATM11): copiar os jars para `run/mods` pede permissão do usuário.
+- Fechamento da Fase 5: `DESIGN.md` e `CLAUDE.md` (perguntar antes).
+- Perguntas abertas: modo pacífico em outras tarefas; menos lutas longe na patrulha pacífica; ponte permanente gasta os blocos do inventário; radar no release; decisões "confirmar" das árvores grandes e da etapa 5.
+
 ### Torre de blocos: inventário, tábuas e "subir mais" (relato do usuário em 2026-12-07)
 
 **Relato:** coletando madeira, o JNPC via troncos flutuando, mas não montava a torre, mesmo com blocos no inventário.
@@ -165,6 +175,9 @@ Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-
 **Feito (modo pacífico):** `RaiderAvoidance` foge também de monstros na patrulha pacífica (config nova `patrol.pacific_flee_distance`, padrão 10): de quem o vê dentro dessa distância e de quem o tem como alvo (`Mob.getTarget`). Quem ataca primeiro vira o "agressor" (`revengeTarget`) e é enfrentado pela autodefesa do `JnpcCombat`; atirador sem arco do JNPC = fuga. Creeper nunca deixa o JNPC "encurralado" (o JNPC morreu num teste por parar ao lado de um). `JnpcBrain.currentPatrol` agora enxerga a patrulha por trás do corte de árvore e do replantio (`JnpcBehavior.resumesTo`): antes, o corte "esquecia" que a patrulha era pacífica.
 **Testado:** zumbi (fuga, depois revide quando acertado), esqueleto sem arco (fuga), creeper (fuga sem parar), esqueleto com arco durante a escada caracol (larga a árvore, foge e revida quando acertado).
 **Regra geral do usuário (2026-12-07):** "o JNPC age como um ser vivo; caso haja uma agressão contra o JNPC, toda ação que ajuda a preservar sua vida é prioridade". A ordem do cérebro já é fuga → poções → combate → tarefa; a revisão caso a caso está no `PRIORIDADES.md`.
+**Feito (pontes):** `BridgeBuilder` + `BridgeCleanupBehavior`, config `gather.max_bridge_length` (12; 0 desliga). Uma ponte começa quando um bloco do "coletar"/"minerar" não foi alcançado e há vão reto (ar, água, plantas; nunca lava) até chão firme mais perto do alvo, dentro da área. Ponte para troncos = temporária, desmontada um bloco por vez do lado de lá para a beira. Tábuas agora saem com a mão (`jnpc_hand_breakable`), para um JNPC sem machado poder usar tábuas na torre e na ponte.
+**Testado:** duas plataformas no ar com vão de 5 e uma árvore do outro lado: ponte de 5 tábuas, travessia, 4 troncos cortados, desmontagem a pé (3 s), JNPC na beira, as 256 tábuas de volta ao inventário e o vão vazio.
+**A confirmar:** ponte permanente gasta os blocos do inventário (hoje gasta).
 **`/ish` e `/ish debug tp` (pedido do usuário em 2026-12-07):** forma curta de todos os comandos e um teleporte de debug para trazer o JNPC de volta à área de testes (desfaz torre e escada, larga luta e caminho). Testado pelo usuário no Watcher.
 
 ### Radar dos JNPCs, caminho 1 (pedido do usuário em 2026-12-07)

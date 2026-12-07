@@ -192,6 +192,14 @@ public class PatrolBehavior implements JnpcBehavior {
 		}
 		this.returningInside = false;
 
+		// Pontes temporárias (feitas para alcançar troncos, BridgeBuilder): desmonta antes do resto, com
+		// o corte e o replantio já terminados. Só a patrulha comum: a do "sem comida" não troca de
+		// comportamento (sairia do "sem comida").
+		if (brain.behavior() == this && brain.bridge().nextRemovalStart() != null) {
+			brain.resumeBehavior(new BridgeCleanupBehavior(this, done -> done.resumeBehavior(this)));
+			return;
+		}
+
 		FullBag fullBag = this.checkFullBag(brain);
 		if (fullBag == FullBag.HANDED_OFF) {
 			return;

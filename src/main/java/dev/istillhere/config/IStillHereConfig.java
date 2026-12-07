@@ -214,6 +214,9 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.IntValue GATHER_MAX_TREE_PILLAR_HEIGHT;
 
+	/** gather.max_bridge_length: maior ponte (blocos postos) que o JNPC constrói. Ver BridgeBuilder. */
+	public static final ModConfigSpec.IntValue GATHER_MAX_BRIDGE_LENGTH;
+
 	/**
 	 * far.vanish_delay: segundos seguidos sem jogador real perto (na distância de simulação do
 	 * servidor) antes de o JNPC sair do mundo e virar "só dados" (Fase 4, ver FarSimulation).
@@ -705,6 +708,11 @@ public final class IStillHereConfig {
 		GATHER_MAX_TREE_PILLAR_HEIGHT = register(builder
 				.comment("Altura máxima (blocos) da torre para alcançar troncos de árvore. Reserva da escada caracol: árvores 2x2 altas são cortadas subindo uma escada dentro do tronco; quando a escada não serve (tronco fino alto, 2x2 sem entrada), o JNPC sobe a torre até o topo. 0 = sem torre para troncos.")
 				.defineInRange("max_tree_pillar_height", 24, 0, 64));
+		GATHER_MAX_BRIDGE_LENGTH = register(builder
+				.comment("Maior ponte (em blocos postos) que o JNPC constrói, agachado na beira como um jogador, para chegar a um",
+						"bloco do outro lado de um buraco ou da água. Ponte feita para troncos é desmontada depois; as outras ficam",
+						"no mundo (os blocos são gastos). Usa os blocos da torre (tag jnpc_pillar_blocks). 0 = sem pontes.")
+				.defineInRange("max_bridge_length", 12, 0, 32));
 		GATHER_MIN_RADIUS = register(builder
 				.comment("Menor raio (blocos) aceito numa linha \"minerar\", \"coletar\" ou \"caçar\" do livro.")
 				.defineInRange("min_radius", 2, 1, 16));
