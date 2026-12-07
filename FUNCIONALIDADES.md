@@ -31,7 +31,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ **Árvores altas 2x2:** sobe por uma escada caracol aberta dentro do tronco e corta tudo na descida, como um jogador. Tronco fino alto: torre de blocos de até 24 (`gather.max_tree_pillar_height`).
 - ✅ **Replantio da selva gigante:** testado numa plataforma de arenito e grama; com as 4 mudas, para as folhas e planta o 2x2.
 - ✅ **Corte interrompido:** se o JNPC sai do mundo no meio de uma árvore, desce para o chão antes e, na volta, termina a mesma árvore pelos mesmos degraus.
-- ✅ **Torre de blocos:** para alcançar troncos e blocos altos, sobe colocando blocos da bolsa embaixo de si e depois desmonta a torre.
+- ✅ **Torre de blocos:** para alcançar troncos e blocos altos, sobe colocando blocos embaixo de si (da bolsa e, se ela não tiver, do inventário do jogador; terra, pedras, pedregulho e tábuas) e depois desmonta a torre. Cada bloco volta para onde saiu. Do topo, sobe mais quando um tronco revelado ainda está alto.
 - ✅ **Patrulha ativa:** caça animais comestíveis fora de cercados, nunca abaixo de 2 adultos por espécie, e ataca monstros dentro do raio.
 - ✅ **Patrulha pacífica:** só se defende; colhe, replanta e corta árvores, mas não caça.
 

@@ -53,7 +53,7 @@
  *
  * TORRE DE BLOCOS (fechamento da Fase 3, etapa 9e; ver PillarClimb): um bloco-alvo que o JNPC
  * não alcança do chão (tronco alto, minério num paredão) fica guardado em highTargets. Quando não
- * há mais nada ao alcance do chão, o JNPC constrói uma torre embaixo de si com blocos da bolsa, sobe,
+ * há mais nada ao alcance do chão, o JNPC constrói uma torre embaixo de si com blocos da bolsa ou do inventário, sobe,
  * quebra tudo o que alcança lá de cima (inclusive folhas naturais na frente de um tronco, até o
  * limite gather.access_blocks por torre), sobe mais se um bloco revelado estiver ao alcance da mesma
  * coluna, e desce desmontando a torre. Até gather.max_pillars torres por tarefa (ou por árvore). Para

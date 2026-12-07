@@ -2,13 +2,16 @@
  * PillarClimb.java: a TORRE DE BLOCOS do JNPC (fechamento da Fase 3, etapa 9e). Quando um tronco,
  * uma folha ou um bloco pedido pelo "coletar" está alto demais para o braço, o JNPC faz o que um
  * jogador faz: pula e põe um bloco embaixo de si, de novo e de novo, até alcançar. Depois desce
- * quebrando a torre, e os blocos voltam para a bolsa.
+ * quebrando a torre, e cada bloco volta para onde saiu (bolsa ou inventário).
  *
  * REGRAS (decisões do usuário no fechamento da Fase 3):
- *  - Os blocos saem SÓ da bolsa de expedição (nunca do inventário do jogador), e só os da tag de item
- *    i_still_here:jnpc_pillar_blocks (terra, pedregulho, netherrack...). Sem bloco na bolsa, sem torre.
- *  - A torre é sempre desmontada depois (pelo caminho normal de quebrar, BlockBreaker), e os blocos
- *    voltam para a bolsa.
+ *  - Os blocos saem da bolsa de expedição e, quando ela não tem, do inventário do jogador (decisão do
+ *    usuário na Fase 5; antes era só a bolsa). Só os da tag de item i_still_here:jnpc_pillar_blocks
+ *    (terra, pedregulho, pedras, tábuas...). Sem bloco em nenhum dos dois, sem torre.
+ *  - A torre é sempre desmontada depois (pelo caminho normal de quebrar, BlockBreaker), e cada bloco
+ *    volta para onde saiu: os do inventário voltam ao inventário (dívida gravada no attachment
+ *    PILLAR_BORROWED, no mesmo .dat do inventário), os da bolsa voltam à bolsa. Assim um bloco do
+ *    inventário nunca vira item da bolsa (que sofre a punição da morte) nem se duplica.
  *  - Altura máxima: gather.max_pillar_height (padrão 8; 0 desliga a torre).
  *  - Vale na patrulha (corte de árvore e folhas para mudas) e no "coletar".
  *  - Mods que mudam as árvores (ex.: Tree Capitator, que derruba a árvore inteira de uma vez): se a
@@ -36,14 +39,18 @@ package dev.istillhere.ai;
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -162,6 +169,9 @@ public final class PillarClimb {
 	/** {@code true} enquanto o BlockBreaker quebra o bloco de cima da torre (descida). */
 	private boolean breakingTop;
 
+	/** O item do bloco de cima que está sendo quebrado na descida (para devolvê-lo ao inventário, se era de lá). */
+	private @Nullable Item breakingItem;
+
 	/** Por que a última torre falhou (para o log do jogador). */
 	private String problem = "";
 
@@ -212,12 +222,22 @@ public final class PillarClimb {
 	}
 
 	/**
-	 * Quantos blocos de torre a bolsa tem.
+	 * Quantos blocos de torre o JNPC tem: os da bolsa mais os do inventário do jogador.
 	 *
 	 * @param jnpc o JNPC
 	 * @return a quantidade
 	 */
 	public static int materialCount(JnpcPlayer jnpc) {
+		return bagMaterialCount(jnpc) + inventoryMaterialCount(jnpc);
+	}
+
+	/**
+	 * Quantos blocos de torre a bolsa tem.
+	 *
+	 * @param jnpc o JNPC
+	 * @return a quantidade
+	 */
+	private static int bagMaterialCount(JnpcPlayer jnpc) {
 		int count = 0;
 		for (ItemStack stack : ExpeditionBag.of(jnpc).items()) {
 			if (isMaterial(jnpc, stack)) {
@@ -225,6 +245,126 @@ public final class PillarClimb {
 			}
 		}
 		return count;
+	}
+
+	/**
+	 * Quantos blocos de torre o inventário do jogador tem (só as 36 casas comuns: armadura e a mão
+	 * secundária ficam de fora).
+	 *
+	 * @param jnpc o JNPC
+	 * @return a quantidade
+	 */
+	private static int inventoryMaterialCount(JnpcPlayer jnpc) {
+		int count = 0;
+		for (ItemStack stack : jnpc.getInventory().getNonEquipmentItems()) {
+			if (isMaterial(jnpc, stack)) {
+				count += stack.getCount();
+			}
+		}
+		return count;
+	}
+
+	/**
+	 * Põe um bloco de torre em {@code pos}: da bolsa, se ela tiver; senão, do inventário, anotando a
+	 * dívida (PILLAR_BORROWED) para o bloco voltar ao inventário depois.
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  onde o bloco vai ficar
+	 * @return o resultado (NO_ITEM = sem bloco nos dois lugares)
+	 */
+	private static Planting.Result placeMaterial(JnpcPlayer jnpc, BlockPos pos) {
+		if (bagMaterialCount(jnpc) > 0) {
+			return Planting.placeFromBag(jnpc, pos, stack -> isMaterial(jnpc, stack));
+		}
+		BlockState state = jnpc.level().getBlockState(pos);
+		if (!state.isAir() && !state.canBeReplaced()) {
+			return Planting.Result.REFUSED;
+		}
+		NonNullList<ItemStack> items = jnpc.getInventory().getNonEquipmentItems();
+		for (ItemStack stack : items) {
+			if (!isMaterial(jnpc, stack)) {
+				continue;
+			}
+			Item item = stack.getItem();
+			// split tira 1 da pilha do inventário (a pilha que fica vazia é tratada pelo jogo como casa vazia).
+			ItemStack one = stack.split(1);
+			jnpc.getInventory().setChanged();
+			ItemStack left = Planting.click(jnpc, pos, one);
+			if (!left.isEmpty()) {
+				giveToInventory(jnpc, left); // recusado (claim, lugar ocupado): volta ao inventário
+				return Planting.Result.REFUSED;
+			}
+			changeBorrowed(jnpc, item, 1);
+			return Planting.Result.PLANTED;
+		}
+		return Planting.Result.NO_ITEM;
+	}
+
+	/**
+	 * Põe uma pilha no inventário do jogador; o que não couber vai para a bolsa e, por último, para o
+	 * chão (nunca some).
+	 *
+	 * @param jnpc  o JNPC
+	 * @param stack a pilha (diminui conforme entra)
+	 */
+	private static void giveToInventory(JnpcPlayer jnpc, ItemStack stack) {
+		jnpc.getInventory().add(stack);
+		ExpeditionBag.insert(jnpc, stack);
+		if (!stack.isEmpty()) {
+			Block.popResource(jnpc.level(), jnpc.blockPosition(), stack);
+		}
+	}
+
+	/**
+	 * Muda a dívida de um item com o inventário (ver PILLAR_BORROWED). O mapa do attachment é
+	 * imutável: cada mudança grava um mapa novo.
+	 *
+	 * @param jnpc  o JNPC
+	 * @param item  o item
+	 * @param delta +1 (pegou do inventário) ou -1 (devolveu)
+	 */
+	private static void changeBorrowed(JnpcPlayer jnpc, Item item, int delta) {
+		Map<Item, Integer> borrowed = new HashMap<>(jnpc.getData(ModAttachments.PILLAR_BORROWED));
+		int count = borrowed.getOrDefault(item, 0) + delta;
+		if (count > 0) {
+			borrowed.put(item, count);
+		} else {
+			borrowed.remove(item);
+		}
+		jnpc.setData(ModAttachments.PILLAR_BORROWED, Map.copyOf(borrowed));
+	}
+
+	/**
+	 * Um bloco da torre acabou de voltar para a BOLSA (quebrado pelo caminho normal ou tirado na hora).
+	 * Se aquele item foi emprestado do inventário, passa um dele da bolsa para o inventário e baixa a
+	 * dívida. Se o bloco não chegou à bolsa (bolsa cheia: caiu no chão), a dívida fica como está.
+	 *
+	 * @param jnpc o JNPC
+	 * @param item o item do bloco
+	 */
+	private static void repay(JnpcPlayer jnpc, Item item) {
+		if (jnpc.getData(ModAttachments.PILLAR_BORROWED).getOrDefault(item, 0) <= 0) {
+			return;
+		}
+		ItemStack one = ExpeditionBag.takeOne(jnpc, stack -> stack.is(item));
+		if (one.isEmpty()) {
+			return;
+		}
+		changeBorrowed(jnpc, item, -1);
+		giveToInventory(jnpc, one);
+	}
+
+	/**
+	 * Esquece a dívida com o inventário. Chamado quando a torre acabou: o que ainda constar é de bloco
+	 * que outro jogador quebrou (o item caiu no mundo), e uma dívida velha mandaria para o inventário
+	 * blocos da bolsa de uma torre futura.
+	 *
+	 * @param jnpc o JNPC
+	 */
+	private static void clearBorrowed(JnpcPlayer jnpc) {
+		if (!jnpc.getData(ModAttachments.PILLAR_BORROWED).isEmpty()) {
+			jnpc.setData(ModAttachments.PILLAR_BORROWED, Map.of());
+		}
 	}
 
 	/**
@@ -270,7 +410,7 @@ public final class PillarClimb {
 				if (feet == null) {
 					continue;
 				}
-				int height = heightFor(level, feet, target, max, reach, needSight ? CollisionContext.of(jnpc) : null);
+				int height = heightFor(level, feet, target, 0, max, reach, needSight ? CollisionContext.of(jnpc) : null);
 				if (height > 0) {
 					plans.add(new Plan(feet, height, limit));
 				}
@@ -334,16 +474,18 @@ public final class PillarClimb {
 	 * @param level  o mundo
 	 * @param feet   o pé da coluna
 	 * @param target o bloco alto
+	 * @param from   a primeira altura a testar: 0 para uma torre nova; a altura atual para subir mais
+	 *               (abaixo dela a coluna está ocupada pela própria torre, e o teste de "livre" falharia)
 	 * @param max    altura máxima
 	 * @param reach    alcance do braço (já com a folga)
 	 * @param collider o contexto de colisão do JNPC (para o teste de visão), ou {@code null} para não
 	 *                 testar a visão
 	 * @return a altura (1 ou mais), ou 0 se do chão já alcança ou se nenhuma altura serve
 	 */
-	private static int heightFor(ServerLevel level, BlockPos feet, BlockPos target, int max, double reach,
+	private static int heightFor(ServerLevel level, BlockPos feet, BlockPos target, int from, int max, double reach,
 			@Nullable CollisionContext collider) {
 		AABB box = new AABB(target);
-		for (int height = 0; height <= max; height++) {
+		for (int height = from; height <= max; height++) {
 			// O corpo no topo ocupa os 2 lugares acima da torre: eles precisam estar livres.
 			BlockPos body = feet.above(height);
 			for (BlockPos cell : List.of(body, body.above())) {
@@ -374,7 +516,8 @@ public final class PillarClimb {
 		}
 		JnpcPlayer jnpc = this.brain.jnpc();
 		int max = Math.min(this.limit, this.placed.size() + materialCount(jnpc));
-		int height = heightFor(jnpc.level(), this.column, target, max, jnpc.blockInteractionRange() - REACH_MARGIN,
+		// Começa da altura atual: os lugares abaixo são os blocos da própria torre (ver heightFor).
+		int height = heightFor(jnpc.level(), this.column, target, this.placed.size(), max, jnpc.blockInteractionRange() - REACH_MARGIN,
 				CollisionContext.of(jnpc));
 		return height > this.placed.size() ? height : 0;
 	}
@@ -396,7 +539,7 @@ public final class PillarClimb {
 		}
 		JnpcPlayer jnpc = this.brain.jnpc();
 		if (materialCount(jnpc) <= 0) {
-			this.problem = "sem blocos de torre na bolsa";
+			this.problem = "sem blocos de torre na bolsa nem no inventário";
 			return false;
 		}
 		this.owner = owner;
@@ -547,7 +690,7 @@ public final class PillarClimb {
 		if (jnpc.getY() < next.getY() + 1.0) {
 			return Status.WORKING; // ainda subindo no pulo
 		}
-		Planting.Result result = Planting.placeFromBag(jnpc, next, stack -> isMaterial(jnpc, stack));
+		Planting.Result result = placeMaterial(jnpc, next);
 		if (result != Planting.Result.PLANTED) {
 			return this.stopClimbing(result == Planting.Result.NO_ITEM ? "acabaram os blocos de torre" : "o bloco foi recusado (área protegida?)");
 		}
@@ -578,7 +721,7 @@ public final class PillarClimb {
 
 	/**
 	 * Descendo: espera o JNPC pisar no bloco de cima da torre e o quebra (caminho normal: o bloco cai
-	 * na bolsa). Repete até o chão.
+	 * na bolsa; se era do inventário, repay o passa de volta para lá). Repete até o chão.
 	 *
 	 * <p>ARMADILHA: com a bolsa totalmente cheia, o bloco quebrado cai no chão (é a regra da bolsa).
 	 * Os jogadores descem antes de a bolsa encher de vez, mas um tronco grande pode lotá-la no último golpe.
@@ -595,6 +738,9 @@ public final class PillarClimb {
 			this.breakingTop = false;
 			BlockPos top = this.placed.getLast();
 			if (jnpc.level().getBlockState(top).isAir()) {
+				if (this.breakingItem != null) {
+					repay(jnpc, this.breakingItem);
+				}
 				this.placed.removeLast();
 				this.save();
 				this.ticks = 0;
@@ -620,6 +766,8 @@ public final class PillarClimb {
 			this.removeAll(); // empurrado para fora da torre: desfaz o resto
 			return Status.DONE;
 		}
+		// Anota o item ANTES de quebrar: depois o bloco já virou ar.
+		this.breakingItem = jnpc.level().getBlockState(top).getBlock().asItem();
 		if (!breaker.start(top)) {
 			IStillHere.LOGGER.info("JNPC of {} could not start breaking pillar block at {} ({}): removing the rest directly",
 					jnpc.getPlainTextName(), top.toShortString(), breaker.problem());
@@ -682,10 +830,12 @@ public final class PillarClimb {
 		this.reset();
 	}
 
-	/** Volta ao estado "sem torre" e limpa a lista gravada na ficha. */
+	/** Volta ao estado "sem torre", limpa a lista gravada na ficha e a dívida com o inventário. */
 	private void reset() {
 		boolean hadBlocks = !this.placed.isEmpty();
 		this.placed.clear();
+		this.breakingItem = null;
+		clearBorrowed(this.brain.jnpc());
 		this.state = State.IDLE;
 		this.owner = null;
 		this.breakingTop = false;
@@ -721,13 +871,15 @@ public final class PillarClimb {
 		if (lowest != null && jnpc.getBlockX() == lowest.getX() && jnpc.getBlockZ() == lowest.getZ() && jnpc.getY() > lowest.getY()) {
 			dropToGround(jnpc, lowest);
 		}
+		clearBorrowed(jnpc);
 		IStillHere.LOGGER.info("JNPC of {} undid a pillar of {} block(s) left by a crash", jnpc.getPlainTextName(), blocks.size());
 		JnpcManager.savePillarBlocks(jnpc, List.of());
 	}
 
 	/**
-	 * Tira um bloco de torre do mundo direto (sem animação) e o devolve à bolsa. O que não couber na
-	 * bolsa cai no chão ali mesmo (nunca some). Um bloco que já não é de torre (alguém trocou) fica.
+	 * Tira um bloco de torre do mundo direto (sem animação) e o devolve para onde saiu: à bolsa e, se
+	 * era do inventário, de lá para o inventário (repay). O que não couber cai no chão ali mesmo (nunca
+	 * some). Um bloco que já não é de torre (alguém trocou) fica.
 	 *
 	 * @param jnpc  o JNPC
 	 * @param level o mundo
@@ -740,10 +892,12 @@ public final class PillarClimb {
 			return;
 		}
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+		Item kind = item.getItem();
 		ExpeditionBag.insert(jnpc, item);
 		if (!item.isEmpty()) {
 			Block.popResource(level, pos, item);
 		}
+		repay(jnpc, kind);
 	}
 
 	/**

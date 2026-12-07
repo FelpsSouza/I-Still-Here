@@ -148,6 +148,20 @@ Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
 
+### Torre de blocos: inventário, tábuas e "subir mais" (relato do usuário em 2026-12-07)
+
+**Relato:** coletando madeira, o JNPC via troncos flutuando, mas não montava a torre, mesmo com blocos no inventário.
+**Causas:** (1) a torre só usava blocos da BOLSA (regra da Fase 3), e a bolsa estava vazia; (2) a tag não tinha tábuas nem pedra lisa; (3) defeito: a conta de "subir mais" do topo da torre começava do chão e esbarrava nos próprios blocos da torre, então ele nunca subia mais (descia e montava outra, e os troncos mais altos ficavam).
+**Decisões do usuário:** a torre usa a bolsa e depois o inventário, e cada bloco volta para onde saiu (dívida no attachment `pillar_borrowed`, no mesmo `.dat` do inventário); a tag ganha `#minecraft:planks`, pedra, deepslate, andesito, diorito e granito (troncos fora), com o caminho do datapack mostrado no README.
+**Testado:** Bob com 256 tábuas e bolsa vazia: antes, 32 troncos e 40 deixados; depois da correção, torres de até 10 blocos, 92 troncos, 0 deixados; as 256 tábuas voltaram ao inventário e nenhuma foi para a bolsa.
+**Sobre a escada caracol nesse teste:** os troncos eram restos flutuantes de testes antigos (sem a base no chão). A escada só vale para tronco 2x2 inteiro com entrada no chão (`TrunkSpiral.plan`), então a torre era o caminho certo.
+
+### Modo pacífico e pontes (pedido do usuário em 2026-12-07; plano a confirmar)
+
+**Respostas do usuário:**
+- **Patrulha pacífica:** foge de monstros que o veem ou o têm como alvo. Se um monstro o atacar primeiro, luta só com quem atacou e foge se a vida cair (como no seguir); depois volta a evitar os outros. Se quem atacou foi um esqueleto (ou outro atirador): com arco e flechas, revida; sem eles, foge e só luta encurralado.
+- **Pontes:** o JNPC põe blocos agachado na beira, como um jogador. Ponte feita só para quebrar troncos de árvore é desmontada depois; ponte para chegar a outro lugar (ex.: o outro lado de uma ravina) fica no mundo.
+
 ### Radar dos JNPCs, caminho 1 (pedido do usuário em 2026-12-07)
 
 O usuário pediu uma visão de radar dos JNPCs fora do jogo, para acompanhamento e material de divulgação; se o público gostar, vira funcionalidade com configurações de privacidade. **Caminho 1 (feito):** o servidor grava `<mundo>/i_still_here/radar/radar.json` (`jnpc/RadarExport.java`, troca atômica do arquivo) e a página `tools/radar/radar.html` desenha o radar sem internet e sem servidor web (ao vivo no Chrome/Edge, replay do `history.jsonl`, modo demonstração). Área nova `radar`: `enabled` (padrão desligado), `interval_seconds`, `hide_coordinates` (padrão ligado: desloca tudo por um valor sorteado a cada início do servidor, guardado só na memória), `show_names`, `include_players` e `history`. Nomes anônimos têm contagem separada por tipo e ficam iguais enquanto o servidor estiver ligado; o jogador e o JNPC dele recebem números sem relação.

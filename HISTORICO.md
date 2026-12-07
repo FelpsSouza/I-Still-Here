@@ -225,6 +225,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Causa:** a gamerule `advance_time` estava desligada, sobra de testes anteriores. Sem ela, o jogo acorda quem dormiu, mas não pula a noite.
 **Solução:** ligar a gamerule só durante o teste (e desligar depois). A noite passou, com o JNPC presente.
 **Lição:** antes de concluir que o código falhou, confira o estado do mundo de teste; regras mudadas em testes antigos continuam valendo.
+### Troncos flutuando e a torre que não subia
+**Problema:** coletando madeira, o JNPC pulava troncos altos ("o caminho acabou antes de chegar") e não montava a torre, mesmo com tábuas no inventário.
+**Causa:** três coisas juntas. A torre só usava blocos da bolsa, e a bolsa estava vazia. A lista de blocos da torre não tinha tábuas. E, depois de corrigidas essas duas, a conta "quantos blocos a mais para alcançar aquele tronco" começava do chão: encontrava os blocos da própria torre na coluna, achava a coluna "ocupada" e respondia 0. O JNPC descia e montava outra torre baixa.
+**Solução:** a torre usa a bolsa e depois o inventário, e cada bloco volta para onde saiu (a "dívida" fica gravada junto com o inventário). A tag ganhou tábuas e pedras. A conta de subir mais começa da altura atual da torre.
+**Lição:** um teste novo (bolsa vazia, inventário cheio) revelou um defeito antigo escondido: o "subir mais" nunca tinha funcionado, porque os testes anteriores sempre tinham árvores baixas.
+
 ### Nomes anônimos que trocavam de lugar no radar
 **Problema (teste do radar):** com `radar.show_names false`, o Watcher virou "Jogador 1" e o JNPC do Bob virou "JNPC 2": uma só contagem para os dois tipos, refeita a cada retrato.
 **Causa:** a lista de nomes anônimos nascia vazia a cada gravação. Se a ordem dos jogadores mudasse, os números trocariam de dono, e os rastros e o replay da página iriam ligar pontos de pessoas diferentes.

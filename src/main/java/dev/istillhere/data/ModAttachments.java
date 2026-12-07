@@ -15,7 +15,8 @@
  * CONEXÕES: registrado por IStillHere; BOOK_RECEIVED é usado pelo ToDoListBook; EXPEDITION_BAG, pela
  * ExpeditionBag (bolsa de expedição, Fase 3); OWNER_NOTICES, pela OwnerNotices (avisos do JNPC ao jogador);
  * FAR_CLOCK_APPLIED, pelo FarClock (simulação longe, Fase 4); TREE_CUT, pelo GatherBehavior (árvore
- * em corte, Fase 5); WORK_SESSION_START, pelo WorkPace (rendimento decrescente, Fase 5).
+ * em corte, Fase 5); WORK_SESSION_START, pelo WorkPace (rendimento decrescente, Fase 5); PILLAR_BORROWED,
+ * pela PillarClimb (blocos da torre tirados do inventário, Fase 5).
  */
 package dev.istillhere.data;
 
@@ -23,7 +24,10 @@ import com.mojang.serialization.Codec;
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -121,6 +125,23 @@ public final class ModAttachments {
 			"work_session_start",
 			() -> AttachmentType.builder(() -> 0L)
 					.serialize(Codec.LONG.fieldOf("tick"), tick -> tick != 0L)
+					.build());
+
+	/**
+	 * Blocos que a torre do JNPC pegou EMPRESTADOS do inventário do jogador (Fase 5; a torre usa a bolsa
+	 * primeiro e depois o inventário): quantos de cada item ainda estão na torre. Quando um bloco da
+	 * torre volta, ele vai para o inventário enquanto houver "dívida" daquele item; senão, para a bolsa.
+	 *
+	 * <p>POR QUE NO .dat (e não na ficha do JNPC): é o mesmo arquivo do inventário. Se o servidor cair,
+	 * o inventário e a dívida voltam juntos, e o bloco nunca é devolvido duas vezes nem para o lugar
+	 * errado. Vazio não é gravado. Sem copyOnDeath. Ver PillarClimb.
+	 */
+	public static final Supplier<AttachmentType<Map<Item, Integer>>> PILLAR_BORROWED = ATTACHMENT_TYPES.register(
+			"pillar_borrowed",
+			() -> AttachmentType.<Map<Item, Integer>>builder(() -> Map.of())
+					// unboundedMap: um mapa "id do item -> número" no arquivo (ex.: minecraft:oak_planks: 3).
+					.serialize(Codec.unboundedMap(BuiltInRegistries.ITEM.byNameCodec(), Codec.INT).fieldOf("blocks"),
+							borrowed -> !borrowed.isEmpty())
 					.build());
 
 	/** Construtor privado: a classe só tem campos e métodos estáticos. */

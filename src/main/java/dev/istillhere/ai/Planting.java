@@ -14,7 +14,7 @@
  * assim e nada some.
  *
  * O MESMO CLIQUE PÕE BLOCOS: a torre de blocos (PillarClimb) usa placeFromBag para pôr um bloco da
- * bolsa embaixo dos pés do JNPC.
+ * bolsa embaixo dos pés do JNPC, e click (o clique sozinho) para pôr um bloco tirado do inventário.
  *
  * CONEXÕES: usa ExpeditionBag (takeOne, insert); chamado por HarvestWork, TreeReplantBehavior e
  * PillarClimb.
@@ -99,6 +99,24 @@ public final class Planting {
 		if (seed.isEmpty()) {
 			return Result.NO_ITEM;
 		}
+		ItemStack left = click(jnpc, pos, seed);
+		if (!left.isEmpty()) {
+			ExpeditionBag.insert(jnpc, left);
+			return Result.REFUSED;
+		}
+		return Result.PLANTED;
+	}
+
+	/**
+	 * Só o clique: põe o item na mão, clica na face de cima de {@code pos.below()} e devolve a mão ao
+	 * que era. Quem chama decide de onde o item veio e para onde vai o que sobrar.
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  onde a planta ou o bloco vai ficar
+	 * @param seed o item (quantidade 1)
+	 * @return o que sobrou do item: vazio se foi posto; o próprio item se o clique foi recusado
+	 */
+	public static ItemStack click(JnpcPlayer jnpc, BlockPos pos, ItemStack seed) {
 		BlockPos soil = pos.below();
 		// O "clique": a face de cima (UP) do solo, no centro dela.
 		BlockHitResult hit = new BlockHitResult(new Vec3(soil.getX() + 0.5, soil.getY() + 1.0, soil.getZ() + 0.5), Direction.UP, soil, false);
@@ -108,14 +126,10 @@ public final class Planting {
 		try {
 			jnpc.gameMode.useItemOn(jnpc, jnpc.level(), seed, InteractionHand.MAIN_HAND, hit);
 		} finally {
-			// Aconteça o que acontecer, a mão volta ao que era; o que sobrou do item volta à bolsa.
+			// Aconteça o que acontecer, a mão volta ao que era; o que sobrou do item vai para quem chamou.
 			left = jnpc.getMainHandItem();
 			jnpc.setItemInHand(InteractionHand.MAIN_HAND, original);
 		}
-		if (!left.isEmpty()) {
-			ExpeditionBag.insert(jnpc, left.copy());
-			return Result.REFUSED;
-		}
-		return Result.PLANTED;
+		return left.isEmpty() ? ItemStack.EMPTY : left.copy();
 	}
 }

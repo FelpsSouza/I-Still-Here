@@ -7,6 +7,12 @@
     "minecraft:cobbled_deepslate",
     "minecraft:netherrack",
     "minecraft:blackstone",
-    "minecraft:end_stone"
+    "minecraft:end_stone",
+    "#minecraft:planks",
+    "minecraft:stone",
+    "minecraft:deepslate",
+    "minecraft:andesite",
+    "minecraft:diorite",
+    "minecraft:granite"
   ]
 }

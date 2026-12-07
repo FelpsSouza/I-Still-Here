@@ -208,6 +208,14 @@ Nenhum bloco, item ou mob está fixo no código: tudo vem de tags e arquivos em 
 | `tags/block/jnpc_tree_soil`, `jnpc_hand_breakable`, `jnpc_diggable` | Solo de árvore, blocos que ele quebra com a mão e blocos que podem ser "blocos de acesso". |
 | `tags/block/jnpc_chest_refused` | Blocos que não servem de Baú de Expedição. |
 | `tags/item/jnpc_inedible`, `jnpc_pillar_blocks`, `jnpc_no_square_replant` | Comidas que ele nunca come, blocos da torre e mudas que nunca são plantadas em 2x2. |
+
+**Exemplo: mais blocos para a torre.** A torre usa a tag `i_still_here:jnpc_pillar_blocks` (padrão: terra, pedregulho, pedras, deepslate, netherrack, pedra negra, pedra do End e todas as tábuas). Para somar blocos sem mexer no mod, crie num datapack o arquivo `data/i_still_here/tags/item/jnpc_pillar_blocks.json`:
+
+```json
+{ "replace": false, "values": ["minecraft:sandstone", "#minecraft:wool"] }
+```
+
+`"replace": false` soma à lista do mod; `true` a substitui. Use só blocos que não caem (areia e cascalho cairiam) e que o JNPC consegue quebrar de volta. Depois, `/reload`.
 | `tags/entity_type/jnpc_flee_from`, `jnpc_huntable` | Mobs dos quais ele foge e animais que ele pode caçar. |
 | `tags/entity_type/jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` | Ajustes do cálculo de perigo. |
 | `tags/entity_type/jnpc_hunt_unavailable` | Mobs que o livro recusa com "não é possível caçar ... no momento" (padrão: Phantom). |
