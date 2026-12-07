@@ -1,0 +1,200 @@
+# I Still Here — histórico de problemas e soluções
+
+Registro, para estudo, dos problemas encontrados desde a Fase 1, com a causa e a solução aplicada. Cada entrada segue o formato:
+
+- **Problema:** o que deu errado ou o que travava o caminho.
+- **Causa:** por que acontecia.
+- **Solução:** o que foi feito.
+- **Lição:** o que levar para os próximos mods ou fases.
+
+Onde ver mais: `PROXIMOS_PASSOS.md` (achados de cada etapa), `GUIA_DO_CODIGO.md` (onde está cada coisa no código) e o próprio código (comentários em português).
+
+Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em andamento.
+
+---
+
+## 0. O começo: versão e loader errados
+
+**Problema:** as Fases 1 a 3 foram feitas em **Fabric** na **Minecraft 1.21.11**, mas o modpack alvo (All The Mods) roda em **NeoForge** na **26.1.2**. O erro só foi descoberto depois.
+**Causa:** a versão e o loader não foram conferidos com o modpack antes de começar.
+**Solução:** o código Fabric ficou guardado na tag `v0.3.0-mc1.21.11`, como referência de lógica. O mod foi reconstruído em NeoForge 26.1.2, fase por fase, com os mesmos critérios de aceite. O Sinytra Connector (ponte Fabric → NeoForge) foi descartado: o mod mexe a fundo no jogador, na conexão e no salvamento.
+**Lição:** antes da primeira linha de código, confira a versão exata do jogo e o loader **do modpack alvo** e fixe os dois no `CLAUDE.md`. Uma API de mod não roda em outro loader.
+
+---
+
+## Fase 1 — JNPC no logout e no login
+
+### Ordem do logout
+**Problema:** criar o JNPC no evento de logout fazia ele existir ao mesmo tempo que o jogador real.
+**Causa:** o evento de logout dispara **antes** de o jogo gravar o arquivo do jogador (`.dat`) e tirá-lo da lista. Na Fabric, às vezes fora da thread principal.
+**Solução:** o JNPC é criado no **tick seguinte**, quando o jogador real já sumiu (`JnpcManager.onServerTick`). No NeoForge, `PlayerLoggedOutEvent` dispara no começo de `PlayerList.remove`, e a mesma solução vale.
+**Lição:** num evento, descubra em que momento exato ele roda (antes ou depois de quê) lendo os fontes. "Logout" não quer dizer "já saiu".
+
+### Copiar o estado do jogador
+**Problema:** copiar inventário, vida, efeitos etc. à mão perderia dados (e dados de outros mods).
+**Solução:** o JNPC **lê e grava o próprio `playerdata/<uuid>.dat`**. No login, o caminho do jogo para "logado de outro lugar" faz a troca. Nunca existem duas entidades com o mesmo UUID.
+**Lição:** use o caminho de salvamento do próprio jogo em vez de copiar campo por campo. Assim os dados de outros mods vêm junto.
+
+### JNPC aparecendo no TAB
+**Problema:** o JNPC aparecia na lista de jogadores (TAB).
+**Causa:** na 1.21.11, `allowsListing()` só esconde da lista de servidores. O campo `listed` do pacote de informações do jogador é sempre verdadeiro.
+**Solução:** mixin no pacote (`ClientboundPlayerInfoUpdatePacketMixin`). O limite de jogadores e as mensagens de entrar e sair também precisaram de mixin, porque não há evento equivalente.
+**Lição:** um método com nome promissor pode não fazer o que parece; confira nos fontes. Mixin só quando não existe evento.
+
+### Conexão falsa
+**Problema 1 (Fabric):** sem canal de rede, a conexão original nunca terminava a desconexão.
+**Solução:** `JnpcConnection.handleDisconnection` faz a limpeza direto.
+**Problema 2 (NeoForge):** o NeoForge confere todo pacote de mod lendo `connection.channel()`, e o JNPC não tem canal.
+**Solução:** sem mixin, com `new EmbeddedChannel(connection)` (como faz o `GameTestHelper` do NeoForge) mais `NetworkRegistry.configureMockConnection`.
+**Lição:** quando o loader tem utilitários de teste, procure neles. Eles costumam resolver o problema de "jogador sem cliente".
+
+### O servidor esperando um cliente que não existe
+**Problema:** na 26.1.2 o servidor espera o cliente avisar que carregou (`hasClientLoaded()`), e o JNPC nunca avisa.
+**Solução:** `markClientLoaded` e `isClientAuthoritative() = false` (resolvido de vez na Fase 2).
+**Lição:** um jogador falso precisa "fingir" cada passo que o cliente faria. A cada versão nova, procure novos passos desse tipo.
+
+### Teclado do servidor de teste
+**Problema:** os comandos digitados no console do `runServer` não chegavam ao jogo.
+**Causa:** o ModDevGradle não repassa o teclado.
+**Solução:** `standardInput = System.in` no `build.gradle`. Isso permite o teste automático com `tail -f run/console-in.txt | ./gradlew runServer`.
+
+### Desligamento e crash
+**Problema:** `PlayerList.removeAll()` percorre a lista por índice e pode pular um JNPC no desligamento.
+**Solução:** sem perda, porque o `saveAll()` já gravou antes. Os JNPCs ativos ficam numa lista salva (`world/data/i_still_here/jnpcs.dat`) e são recriados no início seguinte, inclusive depois de um crash.
+
+---
+
+## Fase 2 — Livro, patrulhar, seguir, pillagers
+
+### O JNPC não andava
+**Problema:** o jogador falso ficava parado ou voltava para a posição anterior.
+**Causa:** o `tick()` da conexão devolve o jogador à última posição confirmada pelo cliente.
+**Solução:** chamar `doTick()` no `tick()` do JNPC, preencher `zza`/`xxa` (frente e lado) e o pulo, como no Carpet. A cada ~10 ticks, atualizar o rastreio de chunks (`getChunkSource().move`).
+**Lição:** o jogador do servidor é movido pelo cliente. Sem cliente, é preciso fazer o que o cliente faria.
+
+### Pathfinding sem ser um mob
+**Problema:** o pathfinding do jogo (`PathFinder`, `GroundPathNavigation`) exige um `Mob`, e o JNPC é um jogador.
+**Solução:** um **mob "fantasma"** do tamanho de um jogador, nunca adicionado ao mundo, posicionado no JNPC só para calcular o caminho. O JNPC segue os nós do caminho.
+**Lição:** dá para reaproveitar uma peça do jogo "emprestando" uma entidade que nunca entra no mundo.
+
+### Edição do livro sem evento
+**Problema:** não existe evento para "o jogador editou um livro" (nem na Fabric, nem no NeoForge).
+**Solução:** mixin no fim de `updateBookContents` (`BookEditMixin`), para validar o texto e avisar os erros no chat.
+
+### Troca de dimensão travada
+**Problema:** depois de atravessar um portal, o JNPC ficava "trocando de dimensão" para sempre.
+**Causa:** `ServerPlayer.teleport` liga `isChangingDimension` e espera o cliente confirmar.
+**Solução:** chamar `hasChangedDimension()` logo após a troca (no `PlayerChangedDimensionEvent`), como o Carpet.
+
+### Distinguir portal de /tp
+**Problema:** o JNPC seguindo precisava saber se o alvo entrou num portal ou foi teleportado.
+**Solução:** `Entity.portalProcess` diz por qual bloco de portal o alvo entrou. Só a travessia por portal liga a "espera de portal" (`isOnPortalCooldown`).
+
+### "Vila" sem aldeão
+**Problema:** um sino sozinho não fazia o jogo reconhecer uma vila.
+**Causa:** `ServerLevel.isVillage` só conta pontos **ocupados** por aldeões.
+**Solução:** usar a mesma regra do jogo. Para o Mau Presságio, `MobEffectEvent.Applicable` com `DO_NOT_APPLY` é a rede de segurança contra raid.
+
+### Vida baixa depois do golpe letal
+**Problema (teste manual):** o JNPC voltava para casa com 1/3 de coração e não se curava. Parecia "passivo", e o próximo golpe o mandava para casa de novo.
+**Causa:** a fome estava congelada (Fase 2), então não havia regeneração.
+**Solução:** aceito até a Fase 3, quando a fome real trouxe a regeneração.
+**Lição:** desligar um sistema do jogo (fome) desliga também o que depende dele (cura).
+
+---
+
+## Fase 3 — Coleta, Baú de Expedição, fome
+
+### Capturar os drops do que o JNPC quebra
+**Problema (Fabric):** não havia evento para capturar os itens e o XP de um bloco quebrado.
+**Solução (Fabric):** mixins em `Block.popResource` e `popExperience`, ativos só enquanto um JNPC quebra.
+**Solução (NeoForge):** o `BlockDropsEvent` faz isso sem mixin.
+**Lição:** ao trocar de loader, procure de novo os eventos. Um mixin antigo pode virar evento.
+
+### Quebrar "como um jogador"
+**Problema:** quebrar o bloco direto (`removeBlock`) ignoraria claims, proteção do spawn e logs.
+**Solução:** quebrar pelo `ServerPlayerGameMode` (START, esperar o progresso real da ferramenta, STOP), o mesmo caminho do clique do jogador. Ele dispara `LeftClickBlock` e `BreakBlockEvent` (claims e logs). No ar, a quebra é 5x mais lenta, então o JNPC precisa estar no chão.
+
+### Fome que não descia
+**Problema:** o JNPC andando não gastava fome.
+**Causa:** andar só gasta fome pelo pacote de movimento do cliente (`checkMovementStatistics`).
+**Solução:** um custo-base de fome por tarefa (`hunger.work_cost`, `walk_cost`, `hunt_wait_cost`).
+
+### Crash no meio de um depósito
+**Problema:** um crash entre "tirar da bolsa" e "pôr no baú" poderia duplicar ou perder itens.
+**Solução:** **não forçar gravações avulsas.** A bolsa (no `.dat`) e o baú (no chunk) são gravados juntos na gravação automática; num crash, os dois voltam ao mesmo ponto.
+**Lição:** consistência vem de gravar as duas pontas juntas, não de gravar mais vezes.
+
+---
+
+## Fase 4 — Simulação longe, risco, morte
+
+### O JNPC mantinha o mundo carregado
+**Problema:** o JNPC carregava chunks e fazia monstros nascerem em volta dele, como um jogador real.
+**Causa:** todo jogador no mundo ganha do jogo (`DistanceManager.addPlayer`) um ticket de carregamento e um de simulação, e conta para o spawn natural.
+**Solução:** a simulação preguiçosa. Sem jogador real por perto, o JNPC **sai do mundo** e vira só dados (`FarSimulation`); a conta é feita pelo tempo decorrido.
+
+### JNPC piscando no morro
+**Problema:** um jogador 40 blocos acima, num morro, fazia o JNPC aparecer e sumir a cada segundo.
+**Causa:** a distância "perto" era medida só na horizontal.
+**Solução:** distância em 3D, com uma folga de 4 blocos.
+**Lição:** em regras de "perto/longe" com histerese (entrar e sair), use a mesma régua nos dois sentidos e uma folga.
+
+### Previsão e conta de verdade diferentes
+**Problema:** o fim previsto na saída e a conta feita na volta precisavam dar o mesmo resultado.
+**Solução:** o sorteio usa uma **semente fixa da sessão**.
+
+---
+
+## Fase 5 — Equilíbrio (em andamento)
+
+### Animais longe "sumindo" da conta
+**Problema (teste):** a caça longe anotava 0 ou 1 animal, com vacas perto do JNPC.
+**Causa:** a contagem mede a distância a partir da **base**, não do JNPC. As vacas estavam a mais de 16 blocos da base.
+**Solução:** nenhuma no código (a regra está certa). As vacas do teste foram postas perto da base.
+**Lição:** antes de achar um bug, confira de onde a regra mede.
+
+### Itens perdidos com a bolsa de 1 espaço
+**Problema (teste):** 2 itens perdidos na luta longe.
+**Causa:** o esqueleto solta osso e flecha, e a flecha não cabia nem na bolsa recém-esvaziada (uma ida ao baú só).
+**Solução:** `FarDeposit.depositAndInsert`, que repete a ida ao baú enquanto sobrar item e o baú aceitar.
+**Lição:** teste com o caso extremo (bolsa de 1 espaço). Ele mostra o que o caso normal esconde.
+
+### Lag com todas as árvores de uma vez
+**Problema:** na volta ao mundo, todas as árvores da patrulha longe sumiam no mesmo tick.
+**Solução (pedido do usuário):** uma fila de 2 árvores por tick; árvores com mais de 128 blocos somem aos poucos, 32 blocos por tick.
+
+### O pinheiro gigante não era árvore
+**Problema (teste):** o pinheiro gigante não era cortado, nem ao vivo nem longe.
+**Causa:** na 26.1.2, a tag `#minecraft:dirt` tem só terra, terra grossa e terra enraizada. O pinheiro gigante nasce em **podzol**, que fica em `#minecraft:grass_blocks`.
+**Solução:** a tag própria `i_still_here:jnpc_tree_soil` (padrão `#minecraft:substrate_overworld`: terra, grama, podzol, micélio, lama, musgo).
+**Lição:** o conteúdo das tags do jogo muda entre versões. Abra o JSON da tag na versão certa em vez de confiar no nome.
+
+### Desgaste 15% maior sem evento
+**Problema:** o NeoForge 26.1.2 não tem evento de desgaste de item.
+**Solução:** um mixin em `ItemStack.processDurabilityChange`, por onde passa todo desgaste do jogo (`ItemStackWearMixin`). Ao vivo, a fração de cada item fica guardada e só pontos inteiros são aplicados. Longe, a conta já sai arredondada. Enquanto a conta longe aplica o desgaste, o mixin fica desligado, para não cobrar duas vezes.
+**Lição:** "15% de 1 ponto" arredondado para baixo é sempre zero. Quando o valor chega aos poucos, acumule a fração.
+
+### Testes atrapalhados pela própria tarefa
+**Problema (teste):** comandos `debug break` se perdiam porque o JNPC estava ocupado cortando árvores na patrulha.
+**Solução:** testar com uma tarefa controlada e medir pela estatística do próprio jogo ("picareta usada").
+**Lição:** num teste, isole o que está medindo e use um contador do jogo como referência.
+
+### O JNPC cava embaixo dos próprios pés (a corrigir)
+**Problema (visto no Watcher):** no "minerar pedra" com chão de pedra, o JNPC quebrava o bloco em que pisava, caía e repetia, até a camada 111.
+**Causa:** a regra "não abre buraco para baixo" vale só para os blocos de acesso, não para os blocos-alvo da tarefa.
+**Solução:** pendente (ver `PROXIMOS_PASSOS.md`).
+
+### Troncos flutuando depois de um corte ao vivo interrompido (a decidir)
+**Problema (teste):** o JNPC começou a cortar um pinheiro ao vivo e saiu do mundo no meio. Os troncos de cima ficaram flutuando, e o corte não é retomado.
+**Solução:** a decidir com o usuário.
+
+---
+
+## Lições gerais
+
+1. **Não invente API.** Toda classe e método foi conferido nos fontes da 26.1.2 (`build/moddev/artifacts/minecraft-patched-*-sources.jar`) e na lista de eventos do jar do NeoForge.
+2. **Evento primeiro, mixin por último.** Cada mixin do mod explica no cabeçalho por que não há evento.
+3. **Orientado a dados.** Nada de ID fixo no código: tags, loot tables e config. O podzol mostrou por quê: uma tag do mod corrigiu o problema sem mexer na regra.
+4. **Teste de verdade, com casos extremos.** Bolsa de 1 espaço, baú quebrado, servidor reiniciado no meio, jogador num morro. A maioria dos problemas acima só apareceu assim.
+5. **Ver o que acontece.** O cliente Watcher (espectador) mostrou problemas que o log não mostrava: o JNPC cavando embaixo dos pés e os troncos flutuando.
