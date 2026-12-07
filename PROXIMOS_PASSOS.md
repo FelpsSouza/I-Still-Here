@@ -10,21 +10,22 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 
 - **Aceitas como estão** (levar ao `DESIGN.md` no fechamento): 4.1 a 4.3, 5.1 a 5.6, 6a.1 a 6a.4, 6b.1 a 6b.3, 6c.1 a 6c.4, 7c.1 a 7c.5, 8.1 a 8.4. Sobre o 8.1 (tiro bloqueado por quem não é alvo): é o comportamento natural do jogo, sem correção.
 - **6b.4 (corrigir):** quando o JNPC volta ao mundo depois de caçar longe, o intervalo da caça ao vivo deve continuar de onde a conta longe parou.
-- **6c.5 (mudar):** na volta ao mundo, a árvore da patrulha longe é removida inteira de uma vez, e os itens que ela daria vão para o JNPC. Conferir que a muda continua sendo plantada. (Detalhes a confirmar: ver "Perguntas em aberto".)
+- **6c.5 (mudar):** na volta ao mundo, a árvore da patrulha longe é removida inteira de uma vez, e os itens que ela daria vão para o JNPC. Conferir que a muda continua sendo plantada. Os itens vão para a **bolsa**, como se o jogador tivesse colhido a árvore.
 - **7c.6 (corrigir, como recomendado):** na caça longe, a sobra do último animal antes do depósito fica guardada e entra na bolsa depois do depósito, como no minerar.
 
 ### Decisões do usuário para a Fase 5 (2026-12-06)
 
 1. **Rendimento decrescente:** a cada 3 h de JNPC funcionando, cada bloco ou animal leva 15% mais tempo, ao vivo e longe, até um piso configurável.
 2. **Eficiência de 70%:** o JNPC trabalha a 70% da velocidade de um jogador; a qualidade da ferramenta (nível, Eficiência) continua contando. Soma com o freio longe (`far.work_time_multiplier`), que fica.
-3. **Desgaste 15% maior:** frações arredondadas para baixo.
+3. **Desgaste 15% maior:** frações arredondadas para baixo, com acumulador por item (ao vivo, 0,15 por ponto; só os pontos inteiros são aplicados; longe, a conta de uma vez, ex.: 29 × 0,15 = 4,35 → 4).
 4. **24 h de inatividade:** contam 24 h de servidor ligado (o relógio da Fase 4).
-5. **Limite de JNPCs:** acima do limite, quem desloga entra numa **fila**. Ideia futura (só depois do projeto completo e testado): o JNPC na fila fica dormindo na cama.
+5. **Limite de JNPCs:** padrão **5**. Acima do limite, quem desloga entra numa **fila**: na fila nada acontece com o personagem (não come, não trabalha); quando abre uma vaga, o primeiro da fila vira JNPC na hora; relogar tira o jogador da fila; o tempo na fila **não** conta para as 24 h de inatividade. Ideia futura (só depois do projeto completo e testado): o JNPC na fila fica dormindo na cama.
 6. **Itens raros:** é a raridade do **loot** (diamante, esmeralda, ancient debris, itens raros de mods), inclusive quando mods de sorte (modificadores de atributo) aumentam a chance deles.
 7. **Sono e `/list`:** o JNPC não conta para o sono (evita Phantoms indesejados) e não aparece no `/list`.
 8. **Phantoms:** não aparecem para o JNPC.
 9. **Mochilas:** opção A agora (a mochila é só um item; o JNPC não mexe no conteúdo); opção B (comer a comida de dentro) quando começarem os testes com os mods.
 10. **Testes com mods:** o usuário tem uma instalação local com os mods do ATM.
+10b. **Mods do ATM11 que servem de teste** (instalação 0.11.1-beta; IDs lidos dos jars): lápide = `epitaphs` (Epitaphs; nenhum dos três IDs da lista atual `risk.grave_mods` está no pack); claim = `ftbchunks`; mochilas = `sophisticatedbackpacks`; armazenamentos = `sophisticatedstorage`, `functionalstorage`, Refined Storage, AE2; sorte = Apotheosis/Apothic Attributes; loot por jogador = Lootr.
 11. **Área de config nova `balance`** (desgaste, rendimento por tempo, eficiência, 24 h, limite e fila de JNPCs).
 12. **Plano de 9 etapas aceito** (ver a resposta da conversa; registrar aqui as etapas concluídas).
 
