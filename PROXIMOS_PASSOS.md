@@ -131,6 +131,28 @@ Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
 
+### Etapa 4 concluída (eficiência de 70% e rendimento decrescente)
+
+- Classe nova **`jnpc/WorkPace.java`** com a conta: tempo por bloco = tempo de um jogador / `balance.efficiency` × cansaço; cansaço = mínimo(1 + `balance.fatigue_per_step` × degraus, 1 / `balance.min_performance`); degraus = horas de sessão / `balance.fatigue_step_hours`, arredondado para baixo.
+- **Relógio da sessão:** attachment `work_session_start` (no `.dat`), marcado quando o JNPC nasce depois do logout, mantido nas idas para longe e nos reinícios, apagado no login do dono (depois do cálculo longe). Usa o relógio de jogo da Overworld, que só anda com o servidor ligado.
+- **Ao vivo:** o `BlockBreaker` divide o progresso da rachadura pelo multiplicador, fixado no começo de cada bloco. O intervalo entre animais caçados (`JnpcBrain.startHuntInterval`) cresce com o cansaço.
+- **Longe:** o `FarWork` cobra cada bloco com o ritmo daquele instante (sessão até a saída + trabalho já gasto) e alonga o intervalo da caça pelo cansaço.
+- **Config `balance`:** `efficiency` 0.7, `fatigue_step_hours` 3, `fatigue_per_step` 0.15, `min_performance` 0.4.
+- `/istillhere list` mostra "ritmo N% (sessão X h)"; comando de teste `/istillhere debug worktime <jogador> <horas>`.
+
+Testado com servidor + Bob + Watcher:
+- Obsidiana com picareta de diamante sem encantamento (um jogador leva 9,4 s), descontando ~1,5 s de atraso do console: sessão 0 h → ~13,6 s (esperado 13,4); 7 h → ~17,3 s (esperado 17,4); 3 degraus → ~19,7 s (esperado 19,6). O "100 h" ficou em ~10 h porque o mundo de teste é novo (o começo da sessão não fica antes do relógio do mundo).
+- Piso: com `fatigue_per_step` 1 e 7 h, o ritmo ficou em 28% (= 40% × 70%).
+- Longe, 2 min adiantados (andar 0 e freio 30 só para o teste, depois voltaram a 3 e 3): 9 pedras com 0 h e 7 com 7 h, exatamente a conta; parou por tempo.
+
+Decisões tomadas pelo Claude na etapa 4 (**a confirmar com o usuário**):
+- O piso padrão é 40% (no máximo 2,5x o tempo por bloco ou animal).
+- Os degraus são inteiros: o rendimento cai de uma vez a cada 3 h (não aos poucos).
+- A eficiência de 70% vale só para quebrar blocos; o intervalo da caça só sente o cansaço (ele já é um tempo fixo da config, não a velocidade de um jogador). O andar não fica mais lento.
+- Blocos que quebram na hora (plantações maduras, grama alta) continuam instantâneos ao vivo.
+- O cansaço é da sessão: só zera quando o dono entra. Ficar parado sem tarefa não descansa o JNPC.
+- A colheita e as árvores da patrulha feitas na volta ao mundo (aceleradas) não passam pelo ritmo.
+
 ### Etapa 3 concluída (desgaste 15% maior e área `balance`)
 
 - Nova área de config **`balance`** (Fase 5, anti-farm), com `extra_wear` (padrão 0.15; 0 = desgaste normal). As próximas chaves de equilíbrio (etapas 4 e 5) entram nela.

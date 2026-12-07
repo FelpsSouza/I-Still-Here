@@ -13,6 +13,8 @@
  *   /istillhere debug fillbag <jogador> -> enche a bolsa do JNPC com pedregulho e 50 de XP (teste)
  *   /istillhere debug pillarblocks <jogador> -> põe 32 de terra na bolsa do JNPC (blocos da torre, teste)
  *   /istillhere debug bagitem <jogador> "<item>" <quantidade> -> põe itens na bolsa do JNPC (teste)
+ *   /istillhere debug worktime <jogador> <horas> -> finge que a sessão do JNPC dura N horas (testar o
+ *                                       rendimento decrescente da Fase 5, etapa 4)
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
  *   /istillhere debug setchest <jogador> <x y z> -> grava o Baú de Expedição no livro (sem o clique)
@@ -53,6 +55,7 @@ import dev.istillhere.jnpc.FarClock;
 import dev.istillhere.jnpc.FarCombat;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
+import dev.istillhere.jnpc.WorkPace;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -109,6 +112,9 @@ public final class IStillHereCommand {
 
 	/** Nome do argumento de quantidade do /istillhere debug bagitem. */
 	private static final String COUNT_ARGUMENT = "quantidade";
+
+	/** Máximo de horas do /istillhere debug worktime (uma semana). */
+	private static final double MAX_DEBUG_WORK_HOURS = 168.0;
 
 	/** Máximo de itens de uma vez no /istillhere debug bagitem (uma pilha cheia). */
 	private static final int MAX_DEBUG_BAG_ITEMS = 64;
@@ -182,6 +188,10 @@ public final class IStillHereCommand {
 								.then(Commands.argument(ITEM_ARGUMENT, StringArgumentType.string())
 										.then(Commands.argument(COUNT_ARGUMENT, IntegerArgumentType.integer(1, MAX_DEBUG_BAG_ITEMS))
 												.executes(IStillHereCommand::debugBagItem)))))
+				.then(Commands.literal("worktime")
+						.then(jnpcArgument()
+								.then(Commands.argument(VALUE_ARGUMENT, DoubleArgumentType.doubleArg(0.0, MAX_DEBUG_WORK_HOURS))
+										.executes(IStillHereCommand::debugWorkTime))))
 				.then(Commands.literal("pillarblocks")
 						.then(jnpcArgument()
 								.executes(IStillHereCommand::debugPillarBlocks)))
@@ -428,6 +438,30 @@ public final class IStillHereCommand {
 		ExpeditionBag.addXp(jnpc, DEBUG_FILL_XP);
 		ExpeditionBag bag = ExpeditionBag.of(jnpc);
 		source.sendSuccess(() -> Component.literal("Bolsa cheia: " + bag.totalItems() + " itens, " + bag.xp() + " de XP."), true);
+		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug worktime &lt;jogador&gt; &lt;horas&gt;: muda o começo da sessão de trabalho
+	 * do JNPC para N horas atrás (no relógio do mundo), para testar o rendimento decrescente sem esperar.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se achou o JNPC
+	 */
+	private static int debugWorkTime(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty()) {
+			return 0;
+		}
+		JnpcPlayer jnpc = found.get();
+		double hours = DoubleArgumentType.getDouble(context, VALUE_ARGUMENT);
+		long now = source.getServer().overworld().getGameTime();
+		// 72000 ticks por hora (20 por segundo x 3600); nunca 0, que quer dizer "sem sessão".
+		jnpc.setData(ModAttachments.WORK_SESSION_START.get(), Math.max(1L, now - (long) (hours * 72000.0)));
+		int percent = WorkPace.percentOfPlayer(jnpc, now);
+		source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+				"Sessão de %s: %.1f h; ritmo agora %d%% de um jogador.", jnpc.getPlainTextName(), hours, percent)), true);
 		return 1;
 	}
 
@@ -731,6 +765,10 @@ public final class IStillHereCommand {
 					? jnpc.blockPosition().toShortString() + " em " + jnpc.level().dimension().identifier()
 							+ ", " + (jnpc.brain() != null ? jnpc.brain().describe() : "parado")
 							+ ", bolsa " + ExpeditionBag.of(jnpc).items().size() + "/" + IStillHereConfig.GATHER_BAG_SLOTS.get()
+							// Fase 5, etapa 4: ritmo de trabalho (eficiência e cansaço) e horas de sessão.
+							+ String.format(java.util.Locale.ROOT, ", ritmo %d%% (sessão %.1f h)",
+									WorkPace.percentOfPlayer(jnpc, server.overworld().getGameTime()),
+									WorkPace.sessionTicks(jnpc, server.overworld().getGameTime()) / 72000.0)
 							+ (record.pendingReplants().isEmpty() ? "" : ", " + record.pendingReplants().size() + " replantio(s) 2x2 esperando mudas")
 							+ (jnpc.brain() != null && jnpc.brain().huntWaitMinutes() > 0
 									? String.format(java.util.Locale.ROOT, ", próxima caça em %.1f min", jnpc.brain().huntWaitMinutes()) : "")

@@ -17,6 +17,11 @@
  * pela velocidade da ferramenta). O JNPC espera o progresso chegar a 1,0 antes de mandar o STOP,
  * como um jogador segurando o botão. No ar ou debaixo d'água é mais lento, como para um jogador.
  *
+ * RITMO DO JNPC (Fase 5, etapa 4): o progresso de cada tick é dividido pelo multiplicador do WorkPace
+ * (eficiência de 70% e rendimento decrescente). Só deixa a quebra MAIS LENTA, então o servidor sempre
+ * aceita o STOP. Blocos que quebram na hora (progresso ≥ 1 já no START, como plantações) continuam
+ * instantâneos: o servidor os quebra antes de o JNPC poder esperar.
+ *
  * MODS QUE QUEBRAM VÁRIOS BLOCOS (tipo Tree Capitator) OU EXIGEM VÁRIOS GOLPES: depois do STOP, o
  * JNPC confere o bloco de novo. Se ele mudou ou sumiu, conta como quebrado; se continua igual, a
  * quebra foi recusada.
@@ -34,6 +39,7 @@ package dev.istillhere.ai;
 import dev.istillhere.IStillHere;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcPlayer;
+import dev.istillhere.jnpc.WorkPace;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -123,6 +129,9 @@ public class BlockBreaker {
 	/** Ticks desde o START. */
 	private int elapsedTicks;
 
+	/** Multiplicador do tempo deste bloco (WorkPace), fixado no começo da quebra. */
+	private double timeMultiplier = 1.0;
+
 	/** Resultado da última quebra. */
 	private Outcome outcome = Outcome.DONE;
 
@@ -184,6 +193,9 @@ public class BlockBreaker {
 
 		this.targetState = state;
 		this.elapsedTicks = 0;
+		// Eficiência de 70% e cansaço da sessão (WorkPace); o relógio é o da Overworld, como o da sessão.
+		this.timeMultiplier = WorkPace.blockTimeMultiplier(
+				WorkPace.sessionTicks(this.jnpc, this.jnpc.level().getServer().overworld().getGameTime()));
 		this.outcome = Outcome.BUSY;
 		this.problem = "";
 		this.sendAction(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK);
@@ -222,7 +234,7 @@ public class BlockBreaker {
 		if (this.elapsedTicks % SWING_INTERVAL_TICKS == 0) {
 			this.jnpc.swing(InteractionHand.MAIN_HAND);
 		}
-		float progress = now.getDestroyProgress(this.jnpc, level, this.target) * (this.elapsedTicks + 1);
+		float progress = (float) (now.getDestroyProgress(this.jnpc, level, this.target) * (this.elapsedTicks + 1) / this.timeMultiplier);
 		if (progress < FINISH_PROGRESS) {
 			return;
 		}

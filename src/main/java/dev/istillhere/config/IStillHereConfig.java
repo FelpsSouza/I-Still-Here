@@ -330,6 +330,31 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.DoubleValue BALANCE_EXTRA_WEAR;
 
+	/**
+	 * balance.efficiency (Fase 5, etapa 4): a velocidade de trabalho do JNPC comparada à de um jogador
+	 * (0.7 = 70%). Vale para quebrar blocos, ao vivo e longe; a ferramenta (nível, Eficiência) continua
+	 * contando. Ver WorkPace.
+	 */
+	public static final ModConfigSpec.DoubleValue BALANCE_EFFICIENCY;
+
+	/**
+	 * balance.fatigue_step_hours (Fase 5, etapa 4): a cada quantas horas de JNPC funcionando (com o
+	 * servidor ligado) o rendimento cai mais um degrau. Ver WorkPace.
+	 */
+	public static final ModConfigSpec.DoubleValue BALANCE_FATIGUE_STEP_HOURS;
+
+	/**
+	 * balance.fatigue_per_step (Fase 5, etapa 4): quanto tempo a mais cada bloco ou animal leva a cada
+	 * degrau (0.15 = 15% a mais). Ver WorkPace.
+	 */
+	public static final ModConfigSpec.DoubleValue BALANCE_FATIGUE_PER_STEP;
+
+	/**
+	 * balance.min_performance (Fase 5, etapa 4): o piso do rendimento decrescente (0.4 = nunca abaixo
+	 * de 40% do rendimento do começo da sessão, ou seja, no máximo 2,5x o tempo). Ver WorkPace.
+	 */
+	public static final ModConfigSpec.DoubleValue BALANCE_MIN_PERFORMANCE;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -544,6 +569,18 @@ public final class IStillHereConfig {
 		BALANCE_EXTRA_WEAR = register(builder
 				.comment("Desgaste a mais dos itens do JNPC (ferramentas, armas, armadura), ao vivo e longe. 0.15 = 15% a mais; frações arredondadas para baixo. 0 = desgaste normal.")
 				.defineInRange("extra_wear", 0.15, 0.0, 5.0));
+		BALANCE_EFFICIENCY = register(builder
+				.comment("Velocidade de trabalho do JNPC comparada à de um jogador, ao quebrar blocos (ao vivo e longe). 0.7 = 70%: cada bloco leva 1/0,7 = 1,43x o tempo. A ferramenta (nível, Eficiência) continua contando. 1 = como um jogador.")
+				.defineInRange("efficiency", 0.7, 0.05, 1.0));
+		BALANCE_FATIGUE_STEP_HOURS = register(builder
+				.comment("Rendimento decrescente: a cada quantas horas de JNPC funcionando (só com o servidor ligado, desde que o jogador saiu) cada bloco ou animal passa a levar mais tempo.")
+				.defineInRange("fatigue_step_hours", 3.0, 0.1, 48.0));
+		BALANCE_FATIGUE_PER_STEP = register(builder
+				.comment("Rendimento decrescente: tempo a mais por degrau. 0.15 = depois de 3 h, cada bloco ou animal leva 15% a mais; depois de 6 h, 30% a mais. 0 = sem rendimento decrescente.")
+				.defineInRange("fatigue_per_step", 0.15, 0.0, 2.0));
+		BALANCE_MIN_PERFORMANCE = register(builder
+				.comment("Piso do rendimento decrescente: o rendimento nunca fica abaixo desta fração do começo da sessão. 0.4 = no máximo 2,5x o tempo por bloco ou animal.")
+				.defineInRange("min_performance", 0.4, 0.05, 1.0));
 		builder.pop();
 
 		SPEC = builder.build();

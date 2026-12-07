@@ -314,6 +314,9 @@ public final class JnpcManager {
 		}
 		// A árvore que o JNPC cortava (TreeCut, Fase 5) fica para o dono: a anotação some do .dat.
 		player.removeData(ModAttachments.TREE_CUT.get());
+		// A sessão de trabalho acaba (WorkPace): a próxima saída começa sem cansaço. ORDEM: depois do
+		// cálculo longe (FarSimulation.onPlayerLoggedIn, prioridade HIGH), que ainda usa o começo da sessão.
+		WorkPace.endSession(player);
 		if (RECENTLY_REMOVED.remove(player.getUUID()) != null) {
 			IStillHere.LOGGER.info("{} logged in: state restored from their JNPC (at {} in {})",
 					player.getPlainTextName(), player.blockPosition().toShortString(), player.level().dimension().identifier());
@@ -530,6 +533,9 @@ public final class JnpcManager {
 			}
 			NeoForge.EVENT_BUS.post(new PlayerEvent.LoadFromFile(jnpc, playerList.getPlayerIo().getPlayerDir(), jnpc.getStringUUID()));
 			jnpc.snapTo(position, rotation.x, rotation.y);
+			// Fase 5, etapa 4: começo da sessão de trabalho (rendimento decrescente). Só no nascimento
+			// depois do logout; voltando do longe ou de um reinício, o começo gravado no .dat continua.
+			WorkPace.startSessionIfNew(jnpc, server.overworld().getGameTime());
 
 			// Fase 4: tempo passado longe. ORDEM IMPORTA: depois do load (precisa do inventário e da fome
 			// do .dat) e da posição (um recipiente sem espaço cai aos pés dele), e ANTES do cérebro, que

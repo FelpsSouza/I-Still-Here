@@ -197,6 +197,17 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** numa árvore 2x2, ele para de quebrar folhas assim que tem as 4 mudas; sem mudas suficientes e sem folhas ao alcance, ignora o resto. Mudas da tag `i_still_here:jnpc_no_square_replant` (padrão: muda de pinheiro) nunca são plantadas em 2x2: as mudas ficam na bolsa. O pinheiro comum 1x1 continua sendo replantado.
 **Lição:** uma tag no lugar de "se for pinheiro" deixa o host incluir árvores de outros mods que tenham o mesmo problema.
 
+### Rendimento decrescente: medir um tempo pelo console
+**Problema (teste):** para conferir os 70% e o cansaço, era preciso cronometrar a quebra de um bloco, e o log do servidor só tem segundos.
+**Solução:** um bloco lento (obsidiana com picareta de diamante, 9,4 s para um jogador), um script que pergunta ao servidor a cada 0,25 s se o bloco ainda está lá, e a comparação entre rodadas (o atraso do console, ~1,5 s, é o mesmo em todas). Longe, o freio e o tempo de andar foram mudados só durante o teste, para o tempo (e não a falta de blocos) ser o limite.
+**Lição:** num teste de tempo, escolha um caso em que o efeito medido domina o resto (andar, atraso do console) e compare rodadas iguais.
+
+### Baú de teste "quebrado" e Baú de Expedição apagado
+**Problema (visto no Watcher):** o baú duplo de teste apareceu partido ao meio, e o JNPC dizia "não há Baú de Expedição" logo depois de ele ser gravado.
+**Causa:** erros do teste, não do mod. As metades `type=left/right` estavam invertidas (virado para o norte, a "esquerda" fica a oeste). E o Baú de Expedição fica gravado no próprio livro: trocar o livro por comando logo depois apagou a gravação.
+**Solução:** metades certas e `debug setchest` sempre DEPOIS de trocar o livro.
+**Lição:** quando o estado mora num item (o livro), substituir o item apaga o estado.
+
 ---
 
 ## Lições gerais

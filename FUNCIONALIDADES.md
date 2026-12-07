@@ -84,6 +84,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Cena 12. Equilíbrio (Fase 5, em andamento)
 - ✅ Itens do JNPC gastam 15% a mais, ao vivo e longe (config `balance.extra_wear`).
 - ✅ Drops das lutas longe vão ao Baú de Expedição quando a bolsa enche.
+- ✅ O JNPC trabalha a 70% da velocidade de um jogador (a ferramenta continua contando) e, a cada 3 h de sessão, cada bloco ou animal leva 15% a mais, até o piso de 40%. Ao vivo e longe; `/istillhere list` mostra o ritmo.
 - 🟡 Desgaste a mais da arma, do arco e da armadura nas lutas longe (mesma função, sem teste em jogo).
 
 ### Cena 13. Para o host do servidor
@@ -96,7 +97,6 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ## Parte 2 — O que está planejado
 
 ### Fase 5 — Equilíbrio (etapas que faltam)
-- ⬜ Eficiência de 70% e rendimento -15% a cada 3 h de JNPC rodando.
 - ⬜ 24 h de servidor ligado sem o jogador encerram as tarefas.
 - ⬜ Limite de JNPCs (padrão 5) com fila.
 - ⬜ Phantoms não nascem por causa do JNPC; o JNPC não conta para dormir nem aparece no `/list`.
@@ -111,7 +111,16 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Fase 7 — Cliente
 - ⬜ Tela com botões para o To Do List; itens e blocos com visual próprio.
 
-### Atualizações futuras (sem fase marcada)
+## Atualização antes do release final
+- ⬜ Chamar o jogador de "Jogador" (nunca "dono"), com um comando para escolher como ser chamado.
+
+### Versão beta 0.2 (depois do primeiro grande release)
+- ⬜ Falas do JNPC na voz dele, como um ser vivo daquele mundo.
+
+- ⬜ Blocos para chamar, invocar ou negociar com o JNPC.
+- ⬜ Ao ir embora, o JNPC para e joga uma Ender Pearl visual para justificar o sumiço.
+- ⬜ Interação jogador × JNPC: ver a bolsa e o estado atual dele.
+- ⬜ Debug no nome do JNPC: tarefa atual, espaços da bolsa, fome e vida.
 - ⬜ Espectador que sai do servidor não vira JNPC.
 - ⬜ **Safe Zones:** áreas em que o JNPC nunca quebra nada, mesmo com tarefa no livro.
 - ⬜ **Tarefas cotidianas de base**, primeiro só visual: assar na fornalha, olhar os animais, brincar com os pets, ler perto das estantes, tomar leite com biscoitos.
@@ -121,11 +130,3 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ Replantio das plantas extras (cacau, frutas, flor-tocha, jarro).
 - ⬜ O JNPC dormindo na cama enquanto espera na fila.
 - ⬜ Esvaziar a bolsa no Baú de Expedição antes de uma tarefa que o leva para longe ou que deve encher a bolsa.
-
-### Versão beta 0.2 (depois do primeiro grande release)
-- ⬜ Falas do JNPC na voz dele, como um ser vivo daquele mundo.
-- ⬜ Chamar o jogador de "Jogador" (nunca "dono"), com um comando para escolher como ser chamado.
-- ⬜ Blocos para chamar, invocar ou negociar com o JNPC.
-- ⬜ Ao ir embora, o JNPC para e joga uma Ender Pearl visual para justificar o sumiço.
-- ⬜ Interação jogador × JNPC: ver a bolsa e o estado atual dele.
-- ⬜ Debug no nome do JNPC: tarefa atual, espaços da bolsa, fome e vida.

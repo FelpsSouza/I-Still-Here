@@ -47,6 +47,7 @@ import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.PendingReplant;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
+import dev.istillhere.jnpc.WorkPace;
 import dev.istillhere.task.JnpcTask;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -959,7 +960,9 @@ public class JnpcBrain {
 	 * HuntWork).
 	 */
 	void startHuntInterval() {
-		this.nextHuntTime = this.jnpc.level().getGameTime() + (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * TICKS_PER_MINUTE);
+		// Rendimento decrescente (Fase 5, etapa 4): o intervalo cresce com o cansaço da sessão (WorkPace).
+		double fatigue = WorkPace.fatigueMultiplier(WorkPace.sessionTicks(this.jnpc, this.jnpc.level().getServer().overworld().getGameTime()));
+		this.nextHuntTime = this.jnpc.level().getGameTime() + (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * TICKS_PER_MINUTE * fatigue);
 		JnpcManager.saveHuntReadyAt(this.jnpc, this.nextHuntTime);
 	}
 

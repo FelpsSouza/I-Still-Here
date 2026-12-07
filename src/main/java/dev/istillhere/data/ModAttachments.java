@@ -15,7 +15,7 @@
  * CONEXÕES: registrado por IStillHere; BOOK_RECEIVED é usado pelo ToDoListBook; EXPEDITION_BAG, pela
  * ExpeditionBag (bolsa de expedição, Fase 3); OWNER_NOTICES, pela OwnerNotices (avisos do JNPC ao dono);
  * FAR_CLOCK_APPLIED, pelo FarClock (simulação longe, Fase 4); TREE_CUT, pelo GatherBehavior (árvore
- * em corte, Fase 5).
+ * em corte, Fase 5); WORK_SESSION_START, pelo WorkPace (rendimento decrescente, Fase 5).
  */
 package dev.istillhere.data;
 
@@ -110,6 +110,17 @@ public final class ModAttachments {
 			"tree_cut",
 			() -> AttachmentType.builder(() -> TreeCut.NONE)
 					.serialize(TreeCut.CODEC.fieldOf("tree"), cut -> !cut.isEmpty())
+					.build());
+
+	/**
+	 * Quando a sessão do JNPC começou, no relógio do mundo (ticks de jogo da Overworld, que só andam com
+	 * o servidor ligado). 0 = sem sessão. Gravado no .dat para valer depois de um reinício e enquanto o
+	 * JNPC está longe; apagado no login do dono. Sem copyOnDeath. Ver WorkPace.
+	 */
+	public static final Supplier<AttachmentType<Long>> WORK_SESSION_START = ATTACHMENT_TYPES.register(
+			"work_session_start",
+			() -> AttachmentType.builder(() -> 0L)
+					.serialize(Codec.LONG.fieldOf("tick"), tick -> tick != 0L)
 					.build());
 
 	/** Construtor privado: a classe só tem campos e métodos estáticos. */

@@ -78,7 +78,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 |---|---|
 | `IStillHere.java` | **Classe `@Mod` (entrada do mod).** Registra a config e os attachments e liga todos os eventos. Comece a leitura por aqui. |
 | `config/IStillHereConfig.java` | **A configuração do host** (`config/i_still_here-server.toml`): todas as chaves das áreas `follow`, `potions`, `patrol`, `raids`, `hunger`, `gather`, `far` e `risk` (as duas últimas da Fase 4), com padrão, limites e comentário. |
-| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear` e `debug ...` (walk, restart, hunger, speed, starve, bag, depositfail, fillbag, overflow, break, setchest, huntcheck, pillarblocks, na Fase 4 farclock, risk e combat, e na Fase 5 bagitem; só OP). |
+| `command/IStillHereCommand.java` | Comandos `/istillhere list`, `clear` e `debug ...` (walk, restart, hunger, speed, starve, bag, depositfail, fillbag, overflow, break, setchest, huntcheck, pillarblocks, na Fase 4 farclock, risk e combat, e na Fase 5 bagitem e worktime; só OP). |
 | `command/ConfigCommand.java` | `/istillhere <área> [chave] [valor]`: mostra e muda a configuração, validando e gravando no arquivo. |
 | `network/ModNetwork.java` | Canal de rede obrigatório: é o que impede um cliente sem o mod de entrar. |
 
@@ -94,6 +94,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `jnpc/JnpcDeath.java` | **A morte e a punição**: perda de parte da bolsa e desgaste dos itens (regras diferentes com keepInventory ou mod de lápide), sem tela de morte; o dono volta na base com um aviso. |
 | `jnpc/WorkScanner.java` | Na saída para longe, anota o que a tarefa pode render: os blocos-alvo à mostra de minerar/coletar e os animais caçáveis (com as regras da caça). |
 | `jnpc/FarWork.java` | **O rendimento longe** por valor esperado: cada bloco ou animal anotado vira o sorteio da loot table real, com o tempo de trabalho e o freio anti-farm; bolsa cheia → `FarDeposit`. |
+| `jnpc/WorkPace.java` | **Ritmo de trabalho do JNPC** (Fase 5, etapa 4): eficiência de 70% e rendimento decrescente a cada 3 h de sessão, com piso. Marca e apaga o começo da sessão (attachment `work_session_start`) e dá os multiplicadores ao `BlockBreaker`, ao `JnpcBrain` (caça) e ao `FarWork`. |
 | `jnpc/ExtraWear.java` | **Desgaste a mais do JNPC** (Fase 5, anti-farm, config `balance.extra_wear`, padrão 15%). Ao vivo, guarda a fração de cada item e só aplica pontos inteiros; longe, a conta já sai arredondada para baixo. Desliga o mixin enquanto aplica o desgaste longe, para não cobrar duas vezes. |
 | `jnpc/FarDeposit.java` | A ida ao Baú de Expedição no cálculo longe: tira a ida e volta do tempo de trabalho e guarda a bolsa de verdade (chunk do baú carregado só naquele instante). |
 | `jnpc/JnpcPlayer.java` | O JNPC em si: um `ServerPlayer` (jogador falso). Roda a física só quando está "acordado" (com tarefa, luta ou fuga) e chama o cérebro a cada tick. |
@@ -112,7 +113,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `data/WorkProfile.java` | O que a tarefa pode render longe, gravado na ficha: os blocos-alvo e os animais caçáveis da área, com quantidades. |
 | `data/PendingReplant.java` | Uma árvore 2x2 reservada: onde plantar as 4 mudas e de qual espécie (gravada na ficha até a bolsa ter as mudas; esquecida no login do dono). |
 | `data/JnpcSavedData.java` | A lista de fichas, salva em `world/data/i_still_here/jnpcs.dat`. |
-| `data/ModAttachments.java` | Os dados que o mod pendura no jogador (gravados no `.dat` dele): "livro já entregue", a bolsa de expedição, os avisos do JNPC ao dono e a marca da última sessão longe já aplicada (`FAR_CLOCK_APPLIED`, contra cobrança dupla) e a árvore em corte (`TREE_CUT`, ver `TreeCut`). |
+| `data/ModAttachments.java` | Os dados que o mod pendura no jogador (gravados no `.dat` dele): "livro já entregue", a bolsa de expedição, os avisos do JNPC ao dono e a marca da última sessão longe já aplicada (`FAR_CLOCK_APPLIED`, contra cobrança dupla) a árvore em corte (`TREE_CUT`, ver `TreeCut`) e o começo da sessão de trabalho (`WORK_SESSION_START`, ver `WorkPace`). |
 
 **`book/` e `task/`: o livro e as tarefas**
 
@@ -501,6 +502,8 @@ JnpcManager.onServerTick → FarSimulation (a cada 1 s)
 | Quando o JNPC vira "só dados" e quanto ele rende longe | config `far.vanish_delay`, `work_time_multiplier`, `walk_seconds_per_block`, `hunt_interval_multiplier`, `blocks_per_tick`, `trees_per_tick`, `big_tree_blocks`, `big_tree_blocks_per_tick`, `travel_safe_minutes` |
 | Lutas longe, terras desconhecidas e punição da morte | config `risk.encounters_per_hour`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods` |
 | Desgaste a mais dos itens do JNPC (anti-farm) | config `balance.extra_wear` (0.15 = 15%; 0 = desgaste normal) |
+| Velocidade de trabalho do JNPC comparada a um jogador | config `balance.efficiency` (0.7 = 70%) |
+| Rendimento decrescente (a cada quantas horas, quanto a mais, piso) | config `balance.fatigue_step_hours` (3), `balance.fatigue_per_step` (0.15), `balance.min_performance` (0.4) |
 | Monstros que não contam no perigo / com regras próprias / das terras desconhecidas | datapack: tags de entidade `jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` |
 | Quantos lugares o perigo olha e o tamanho da área | constantes no topo de `DangerScanner` (`SPOTS`...) |
 | Distância mínima e máxima do tiro de arco ao vivo | `JnpcCombat.RANGED_MIN_DISTANCE` (5) e `RANGED_MAX_DISTANCE` (20) |

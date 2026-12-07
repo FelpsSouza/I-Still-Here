@@ -14,7 +14,9 @@
  * tempo do "sem comida" e do modo bolsa cheia) é gasto bloco a bloco. Cada bloco custa:
  *     (tempo de quebra com a ferramenta + far.walk_seconds_per_block) x far.work_time_multiplier
  * O multiplicador (padrão 3) é o FREIO ANTI-FARM decidido pelo usuário: como os blocos reais continuam
- * no mundo, a próxima sessão longe pode "minerar" os mesmos de novo.
+ * no mundo, a próxima sessão longe pode "minerar" os mesmos de novo. O tempo de quebra também passa
+ * pelo ritmo do JNPC (WorkPace, Fase 5, etapa 4: eficiência de 70% e rendimento decrescente), contado
+ * no instante de cada bloco: (horas da sessão até a saída para longe) + (trabalho já gasto).
  *
  * BOLSA CHEIA (etapa 7c): o JNPC "vai" ao Baú de Expedição (FarDeposit): a ida e volta sai do tempo
  * de trabalho, a bolsa é guardada de verdade e o trabalho continua. O que não coube na bolsa no
@@ -177,6 +179,8 @@ public final class FarWork {
 		BlockPos pos = player.blockPosition(); // só para a loot table (ORIGIN) e o sorteio do XP
 		RandomSource random = player.getRandom();
 		double multiplier = IStillHereConfig.FAR_WORK_TIME_MULTIPLIER.get();
+		// Ticks de sessão quando o JNPC saiu do mundo; o trabalho longe soma a partir daí (WorkPace).
+		long sessionAtFar = WorkPace.sessionTicks(player, record.farSince());
 		double walkTicks = IStillHereConfig.FAR_WALK_SECONDS_PER_BLOCK.get() * TICKS_PER_SECOND;
 		boolean blockDrops = level.getGameRules().get(GameRules.BLOCK_DROPS);
 
@@ -224,7 +228,8 @@ public final class FarWork {
 				reason = NO_TOOL;
 				continue;
 			}
-			double cost = (digTicks + walkTicks) * multiplier;
+			double pace = WorkPace.blockTimeMultiplier(sessionAtFar + (long) (taskTicks - budget));
+			double cost = (digTicks * pace + walkTicks) * multiplier;
 			if (budget < cost) {
 				reason = "time over";
 				break;
@@ -302,6 +307,7 @@ public final class FarWork {
 		// A primeira caça: quando acabar o intervalo que já corria ao sair (huntReadyAt é um tick do
 		// relógio do mundo; farSince também). 0 = já podia caçar ao sair.
 		long next = record.huntReadyAt() > record.farSince() ? record.huntReadyAt() - record.farSince() : 0L;
+		long sessionAtFar = WorkPace.sessionTicks(player, record.farSince());
 
 		List<Identifier> ids = new ArrayList<>();
 		List<Integer> left = new ArrayList<>();
@@ -338,7 +344,8 @@ public final class FarWork {
 				continue;
 			}
 			left.set(index, left.get(index) - 1);
-			next += interval;
+			// Rendimento decrescente (WorkPace): o intervalo até o próximo animal cresce com o cansaço.
+			next += (long) (interval * WorkPace.fatigueMultiplier(sessionAtFar + next));
 			wearWeapon(player, foe.attacks());
 			List<ItemStack> overflow = new ArrayList<>();
 			int[] loot = FarCombat.rollLoot(player, id, 1, overflow);
