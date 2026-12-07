@@ -56,6 +56,7 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.Tags;
 import org.jetbrains.annotations.Nullable;
 
@@ -468,9 +469,9 @@ public class BlockBreaker {
 	 * <p>CAMINHO: a mesma ferramenta de start() (chooseTool), posta na mão, e
 	 * {@code gameMode.destroyBlock}: é o passo final do caminho normal (handleBlockBreakAction o chama
 	 * quando o jogador termina de quebrar). Valem o evento BreakBlockEvent do NeoForge (mods de claim e
-	 * de log), a loot table com a ferramenta, o desgaste e o BlockDropsEvent (drops na bolsa). NÃO
-	 * passam o tempo de quebra e o evento de clique esquerdo (LeftClickBlock), que só existem para o
-	 * jogador segurando o botão.
+	 * de log), a loot table com a ferramenta, o desgaste e o BlockDropsEvent (drops na bolsa). Desde a
+	 * Fase 5 o evento de clique esquerdo (LeftClickBlock) também é perguntado antes ({@link #clickAllowed}),
+	 * para os mods de claim que só olham o clique. NÃO passa o tempo de quebra.
 	 *
 	 * @param jnpc       o JNPC
 	 * @param pos        o bloco
@@ -489,8 +490,78 @@ public class BlockBreaker {
 		}
 		equip(jnpc, slot);
 		jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
+		// Fase 5: o clique esquerdo também é perguntado (mods de claim que só olham o clique recusam aqui).
+		if (!clickAllowed(jnpc, pos)) {
+			return false;
+		}
 		jnpc.gameMode.destroyBlock(pos);
 		return level.getBlockState(pos) != state;
+	}
+
+	/**
+	 * Pergunta ao jogo e aos outros mods se o JNPC pode começar a quebrar um bloco, sem quebrar nada:
+	 * a proteção do spawn e a borda do mundo (mayInteract) e o evento de clique esquerdo do NeoForge
+	 * (PlayerInteractEvent.LeftClickBlock, o primeiro que um jogador dispara ao bater num bloco; mods de
+	 * claim como o FTB Chunks o cancelam fora da área permitida). Fase 5, ajuste 6c.5.
+	 *
+	 * <p>"EVENTO" (lembrando): um aviso publicado no event bus do NeoForge; qualquer mod pode escutá-lo
+	 * e cancelá-lo. Cancelado = recusado.
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  o bloco
+	 * @return {@code true} se ninguém recusou
+	 */
+	public static boolean clickAllowed(JnpcPlayer jnpc, BlockPos pos) {
+		if (!jnpc.level().mayInteract(jnpc, pos)) {
+			return false;
+		}
+		// A face não importa para a permissão; UP é a de um bloco visto de cima.
+		return !CommonHooks.onLeftClickBlock(jnpc, pos, Direction.UP, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK).isCanceled();
+	}
+
+	/**
+	 * Pergunta pelo EVENTO DE QUEBRA (BreakBlockEvent do NeoForge, o mesmo que gameMode.destroyBlock
+	 * dispara) se o JNPC pode quebrar um bloco, sem quebrá-lo. Põe na mão a ferramenta escolhida antes,
+	 * porque o evento olha o item da mão (ex.: modo aventura e "pode quebrar"). Usado pela remoção da
+	 * árvore inteira (FarCatchUp, ajuste 6c.5), que pergunta por todos os blocos ANTES de tirar algum.
+	 *
+	 * <p>ARMADILHA: mods de log escutam este evento e podem anotar a quebra já aqui. Se outro bloco da
+	 * mesma árvore for recusado depois, a árvore fica de pé e o log terá anotado quebras que não houve.
+	 * Raro (um claim costuma cobrir a árvore inteira ou nada dela).
+	 *
+	 * @param jnpc       o JNPC
+	 * @param pos        o bloco
+	 * @param keepLeaves ver {@link #chooseTool}
+	 * @return {@code true} se ninguém recusou (e há ferramenta para o bloco)
+	 */
+	public static boolean breakAllowed(JnpcPlayer jnpc, BlockPos pos, boolean keepLeaves) {
+		ServerLevel level = jnpc.level();
+		BlockState state = level.getBlockState(pos);
+		int slot = chooseTool(jnpc, state, keepLeaves);
+		if (slot == NONE) {
+			return false;
+		}
+		equip(jnpc, slot);
+		return !CommonHooks.fireBlockBreak(level, jnpc.gameMode.getGameModeForPlayer(), jnpc, pos, state).isCanceled();
+	}
+
+	/**
+	 * Põe na mão principal a ferramenta com que o JNPC quebraria o bloco (mesmas regras de
+	 * {@link #chooseTool}) e a devolve.
+	 *
+	 * @param jnpc       o JNPC
+	 * @param state      o bloco
+	 * @param keepLeaves ver {@link #chooseTool}
+	 * @return o item da mão depois da troca ({@link ItemStack#EMPTY} = mão vazia), ou {@code null} se não
+	 *         há com que quebrar
+	 */
+	public static @Nullable ItemStack equipToolFor(JnpcPlayer jnpc, BlockState state, boolean keepLeaves) {
+		int slot = chooseTool(jnpc, state, keepLeaves);
+		if (slot == NONE) {
+			return null;
+		}
+		equip(jnpc, slot);
+		return jnpc.getMainHandItem();
 	}
 
 	// ------------------------------------------------------------------------------------------

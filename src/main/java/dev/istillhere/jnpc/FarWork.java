@@ -32,7 +32,10 @@
  *  - o XP dele na bolsa;
  *  - o desgaste da arma pelos golpes necessários (a mesma conta das lutas esperadas, FarCombat), nunca
  *    abaixo do limite gather.min_tool_durability.
- * A primeira caça respeita o intervalo que já corria ao sair do mundo (ficha: huntReadyAt).
+ * A primeira caça respeita o intervalo que já corria ao sair do mundo (ficha: huntReadyAt). Na volta
+ * ao mundo, o intervalo da caça ao vivo continua de onde a conta longe parou (continueHuntInterval,
+ * ajuste 6b.4 da Fase 5). Com a bolsa cheia, a sobra do animal entra na bolsa depois do depósito
+ * (ajuste 7c.6 da Fase 5).
  *
  * O QUE FICA DE FORA: efeitos que só existem no mundo (a traça da pedra infestada, a água do gelo
  * quebrado) e os blocos de acesso do veio (o JNPC ao vivo quebra pedra para chegar a um minério
@@ -47,6 +50,7 @@ import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.JnpcRecord;
+import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.data.WorkProfile;
 import dev.istillhere.task.JnpcTask;
 import java.util.ArrayList;
@@ -56,6 +60,7 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -325,12 +330,13 @@ public final class FarWork {
 			left.set(index, left.get(index) - 1);
 			next += interval;
 			wearWeapon(player, foe.attacks());
-			int[] loot = FarCombat.rollLoot(player, id, 1);
+			List<ItemStack> overflow = new ArrayList<>();
+			int[] loot = FarCombat.rollLoot(player, id, 1, overflow);
 			items += loot[0];
 			ExpeditionBag.addXp(player, foe.xp());
 			xp += Math.max(0, foe.xp());
 			hunted.merge(id, 1, Integer::sum);
-			if (loot[1] > 0) {
+			if (!overflow.isEmpty()) {
 				// Bolsa cheia (etapa 7c): ida ao Baú de Expedição, que adia a próxima caça; sem ela, para
 				// aqui (o que não coube neste animal se perde, como drops no chão longe).
 				long trip = FarDeposit.tryDeposit(player, record);
@@ -340,15 +346,53 @@ public final class FarWork {
 				}
 				next += trip;
 				deposits++;
+				// Ajuste 7c.6 (Fase 5): a sobra deste animal entra na bolsa depois do depósito, como no
+				// minerar. Só se perde o que não couber nem na bolsa recém-esvaziada.
+				for (ItemStack drop : overflow) {
+					int count = drop.getCount();
+					ExpeditionBag.insert(player, drop);
+					items += count - drop.getCount();
+				}
 			}
 		}
 		if (deposits > 0) {
 			reason += ", after " + deposits + " trip(s) to the expedition chest";
 		}
+		if (!hunted.isEmpty()) {
+			continueHuntInterval(player, next - taskTicks, interval);
+		}
 		Summary summary = new Summary(hunted, items, xp, reason);
 		IStillHere.LOGGER.info("Far hunt of {}: {} animal(s) {} -> {} item(s) and {} XP in the bag; stopped: {}",
 				player.getPlainTextName(), summary.total(), hunted, items, xp, reason);
 		return summary;
+	}
+
+	/**
+	 * Ajuste 6b.4 (Fase 5): o intervalo da caça AO VIVO continua de onde a conta longe parou. Antes, o
+	 * JNPC que voltava ao mundo depois de caçar longe podia caçar na hora, porque a ficha ainda tinha o
+	 * intervalo de antes da saída.
+	 *
+	 * <p>Longe, o intervalo é patrol.hunt_interval x far.hunt_interval_multiplier (o freio anti-farm); ao
+	 * vivo, só patrol.hunt_interval. Por isso o que se leva adiante é a FRAÇÃO que faltava do intervalo
+	 * longe: faltando 1/3 do intervalo longe, falta 1/3 do intervalo ao vivo. Ex.: hunt_interval 2 min,
+	 * multiplicador 3 (intervalo longe de 6 min) e faltando 2 min de trabalho → faltam 40 s ao vivo.
+	 *
+	 * <p>Grava na ficha (hunt_ready_at, relógio do mundo); o JnpcManager lê a ficha DEPOIS do cálculo
+	 * longe ao criar o JNPC. No login do dono a ficha é apagada logo depois, então não faz diferença.
+	 *
+	 * @param player       quem recebeu a caça (o JNPC ou o dono; o mesmo UUID da ficha)
+	 * @param remaining    ticks de trabalho que faltavam para a próxima caça longe (negativo = nenhum)
+	 * @param farInterval  o intervalo longe, em ticks
+	 */
+	private static void continueHuntInterval(ServerPlayer player, long remaining, long farInterval) {
+		MinecraftServer server = player.level().getServer();
+		long now = server.overworld().getGameTime();
+		double fraction = Math.clamp((double) remaining / farInterval, 0.0, 1.0);
+		long liveWait = (long) (fraction * IStillHereConfig.PATROL_HUNT_INTERVAL.get() * 1200.0);
+		long readyAt = now + liveWait;
+		JnpcSavedData data = JnpcSavedData.get(server);
+		data.get(player.getUUID()).ifPresent(current -> data.put(current.withHuntReadyAt(readyAt)));
+		IStillHere.LOGGER.info("Far hunt of {}: live hunt interval continues, next hunt in {} s", player.getPlainTextName(), liveWait / 20L);
 	}
 
 	/**

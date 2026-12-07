@@ -27,7 +27,38 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 10. **Testes com mods:** o usuário tem uma instalação local com os mods do ATM.
 10b. **Mods do ATM11 que servem de teste** (instalação 0.11.1-beta; IDs lidos dos jars): lápide = `epitaphs` (Epitaphs; nenhum dos três IDs da lista atual `risk.grave_mods` está no pack); claim = `ftbchunks`; mochilas = `sophisticatedbackpacks`; armazenamentos = `sophisticatedstorage`, `functionalstorage`, Refined Storage, AE2; sorte = Apotheosis/Apothic Attributes; loot por jogador = Lootr.
 11. **Área de config nova `balance`** (desgaste, rendimento por tempo, eficiência, 24 h, limite e fila de JNPCs).
-12. **Plano de 9 etapas aceito** (ver a resposta da conversa; registrar aqui as etapas concluídas).
+12. **Plano de 9 etapas aceito** (registrado abaixo, com as etapas concluídas).
+
+### Plano da Fase 5 (um commit por etapa)
+
+1. Ajustes da Fase 4 (6b.4, 6c.5, 7c.6).
+2. Drops das lutas longe enchendo a bolsa (`TODO(fase5)` em `FarCombat.apply`).
+3. Desgaste 15% maior (ao vivo com acumulador, longe na conta) e área de config `balance`.
+4. Eficiência de 70% e rendimento -15% a cada 3 h, ao vivo e longe.
+5. 24 h de inatividade e limite de JNPCs (5) com fila.
+6. Phantoms, sono e `/list`.
+7. Configuração completa: as regras fixas no código vão para a config.
+8. Compatibilidade com o ATM11 (lápide `epitaphs`, FTB Chunks, armazenamentos, mochilas: opção A, e B nos testes).
+9. Fechamento.
+
+### Etapa 1 concluída (ajustes da Fase 4)
+
+- **6b.4:** `FarWork.applyHunts` grava na ficha, depois da caça longe, o fim do intervalo da caça AO VIVO (`continueHuntInterval`): a fração que faltava do intervalo longe (`hunt_interval` x `far.hunt_interval_multiplier`) vira a mesma fração do intervalo ao vivo. O `JnpcManager.spawn` lê o `hunt_ready_at` da ficha atual (não da cópia de antes do cálculo).
+- **7c.6:** `FarCombat.rollLoot` ganhou uma versão que devolve a sobra numa lista; na caça longe, a sobra do animal entra na bolsa depois da ida ao Baú de Expedição (como no minerar). As lutas longe continuam perdendo a sobra (etapa 2).
+- **6c.5:** `FarCatchUp.removeTree`: a árvore sai inteira de uma vez. Antes, a permissão de todos os blocos (clique esquerdo `LeftClickBlock` + evento de quebra `BreakBlockEvent`, novos `BlockBreaker.clickAllowed` e `breakAllowed`); um recusado = a árvore fica de pé. Depois, bloco a bloco: ferramenta na mão (`BlockBreaker.equipToolFor`), drops da loot table real na bolsa (o que não couber cai no chão), XP, desgaste (`ItemStack.mineBlock`), estatística "minerado" e o bloco vira ar. A muda é a que mais caiu das folhas da árvore e é plantada como antes (2x2 precisa de 4). A árvore conta como 1 no `far.blocks_per_tick`. A colheita das plantas (`breakInstantly`) também passou a perguntar o clique esquerdo.
+
+Testado com servidor + clientes Alice e Bob ("patrulhar 16 pacifico", machado de ferro; 2 carvalhos, 1 bétula e 1 carvalho escuro 2x2 colocados com o JNPC longe; 30 min adiantados e o Bob chegando):
+- 4 árvores, 324 blocos de uma vez; na área, nenhum tronco, nenhuma folha e nenhum item no chão depois; mudas plantadas nos 4 troncos de baixo (as 4 do carvalho escuro também); bolsa com troncos, gravetos, maçãs e as mudas que sobraram; machado com 50 de desgaste.
+- JNPC em modo aventura (quebra proibida): "may not break ... the whole tree stays", a bétula ficou inteira.
+- "caçar vaca 16" com 10 vacas perto da base, bolsa de 1 espaço e baú a 5 blocos, 27 min adiantados: 5 vacas, 16 itens, 4 idas ao baú (2+2+2+9 guardados) e 1 item guardado ao vivo logo depois: nenhum item perdido. Na volta, "próxima caça em 1.0 min" e "esperando o intervalo" (antes caçaria na hora).
+
+**Não testado:** mod de claim de verdade recusando (etapa 8, FTB Chunks); bolsa cheia no meio da árvore (o resto cai no chão).
+**Observação do teste:** a contagem dos animais longe mede a distância a partir da BASE (aqui 23 120 23); vacas a mais de 16 blocos dela não entram, mesmo perto do JNPC (o `debug huntcheck` mede a partir do JNPC).
+
+Decisões tomadas pelo Claude na etapa 1 (**confirmar com o usuário**):
+- Bolsa cheia no meio da árvore inteira: o que não cabe cai no chão no lugar do bloco (como os drops de caça ao vivo), e a colheita longe para depois dela.
+- A remoção da árvore não dispara o `BlockDropsEvent` (mods que mexem nos drops por esse evento, como ímãs, não veem a árvore) nem a animação de quebra; os modificadores globais de loot valem.
+- A permissão da árvore inteira dispara o evento de quebra de todos os blocos antes de tirar algum. Se um bloco do meio for recusado, um mod de log pode ter anotado quebras que não aconteceram (raro).
 
 ---
 

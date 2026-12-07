@@ -769,6 +769,21 @@ public final class FarCombat {
 	 * @return {itens que entraram na bolsa, itens que não couberam}; {0, 0} se o tipo não existe mais
 	 */
 	public static int[] rollLoot(ServerPlayer player, Identifier id, int rolls) {
+		return rollLoot(player, id, rolls, null);
+	}
+
+	/**
+	 * Igual a {@link #rollLoot(ServerPlayer, Identifier, int)}, mas guarda numa lista o que não coube
+	 * na bolsa em vez de perder. Usado pela caça longe (FarWork, ajuste 7c.6 da Fase 5): com a bolsa
+	 * cheia, o JNPC "vai" ao Baú de Expedição e a sobra do animal entra na bolsa depois do depósito.
+	 *
+	 * @param player   quem derrotou (o JNPC ou o dono)
+	 * @param id       o ID do tipo de entidade
+	 * @param rolls    quantas vezes sortear
+	 * @param overflow onde pôr as pilhas que não couberam; {@code null} = perder (como antes)
+	 * @return {itens que entraram na bolsa, itens que não couberam}; {0, 0} se o tipo não existe mais
+	 */
+	public static int[] rollLoot(ServerPlayer player, Identifier id, int rolls, @Nullable List<ItemStack> overflow) {
 		int[] result = {0, 0};
 		ServerLevel level = player.level();
 		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id);
@@ -799,6 +814,9 @@ public final class FarCombat {
 				ExpeditionBag.insert(player, drop); // insert deixa na pilha só o que não coube
 				result[0] += count - drop.getCount();
 				result[1] += drop.getCount();
+				if (overflow != null && !drop.isEmpty()) {
+					overflow.add(drop); // a sobra espera o depósito (quem chamou decide)
+				}
 			}
 		}
 		return result;

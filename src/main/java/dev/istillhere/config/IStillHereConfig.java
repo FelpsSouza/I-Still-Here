@@ -236,6 +236,7 @@ public final class IStillHereConfig {
 	 * far.blocks_per_tick: quantos blocos o JNPC quebra (e planta) por tick ao aplicar, na volta ao
 	 * mundo, a colheita e as árvores da patrulha longe (Fase 4, etapa 6c; proposta aceita pelo usuário
 	 * em 2026-12-06). Teto para o chunk que acabou de carregar não pesar no servidor. Ver FarCatchUp.
+	 * Desde a Fase 5 (ajuste 6c.5) uma árvore sai inteira de uma vez e conta como 1 neste teto.
 	 */
 	public static final ModConfigSpec.IntValue FAR_BLOCKS_PER_TICK;
 
@@ -453,7 +454,7 @@ public final class IStillHereConfig {
 				.comment("Caça longe é por valor esperado (os animais reais continuam vivos). Freio anti-farm: o intervalo entre dois animais longe é patrol.hunt_interval vezes este número.")
 				.defineInRange("hunt_interval_multiplier", 3.0, 1.0, 100.0));
 		FAR_BLOCKS_PER_TICK = register(builder
-				.comment("Na volta ao mundo, a colheita e as árvores da patrulha longe são feitas de verdade, em ritmo acelerado: no máximo este número de blocos quebrados ou plantados por tick.")
+				.comment("Na volta ao mundo, a colheita e as árvores da patrulha longe são feitas de verdade, em ritmo acelerado: no máximo este número de plantas colhidas por tick (uma árvore sai inteira de uma vez e conta como 1).")
 				.defineInRange("blocks_per_tick", 4, 1, 64));
 		FAR_TRAVEL_SAFE_MINUTES = register(builder
 				.comment("A viagem para casa gasta fome (hunger.walk_cost). Os primeiros minutos dela são seguros; numa viagem mais longa, o tempo além deste tem lutas esperadas (perigo da área da base).")

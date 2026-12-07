@@ -582,8 +582,11 @@ public final class JnpcManager {
 			brain.restoreFullBagTicks(fullBagTicks);
 			// Replantios 2x2 reservados: voltam antes do primeiro depósito, que não pode levar as mudas.
 			brain.restorePendingReplants(record.pendingReplants());
-			// O intervalo da caça continua de onde parou (o relógio do mundo também foi gravado).
-			brain.restoreHuntReadyAt(record.huntReadyAt());
+			// O intervalo da caça continua de onde parou (o relógio do mundo também foi gravado). Lido da
+			// ficha ATUAL, não de "record": a caça longe (FarWork, dentro do catchUp acima) pode ter
+			// gravado um intervalo novo (ajuste 6b.4 da Fase 5).
+			long huntReadyAt = JnpcSavedData.get(server).get(record.uuid()).map(JnpcRecord::huntReadyAt).orElse(record.huntReadyAt());
+			brain.restoreHuntReadyAt(huntReadyAt);
 			brain.setFarCatchUpTicks(farPatrolTicks);
 			jnpc.setBrain(brain);
 			// Torre de blocos que sobrou de um crash (etapa 9e): desfeita agora, com o JNPC já no mundo
