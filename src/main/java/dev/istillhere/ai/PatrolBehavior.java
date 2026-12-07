@@ -216,6 +216,15 @@ public class PatrolBehavior implements JnpcBehavior {
 		// as folhas para mudas e replanta (TreeReplantBehavior); no fim, volta a ESTA patrulha.
 		// Só a patrulha comum: a do "sem comida" (StarvingBehavior) não corta árvores (takeTree devolve
 		// null com fome), porque trocar de comportamento a tiraria do "sem comida".
+		// Antes de uma árvore nova: a que ficou pela metade (o JNPC saiu do mundo no meio do corte, ou a
+		// bolsa encheu), anotada em TreeCut. Decisão do usuário: "terminar na volta".
+		if (fullBag == FullBag.OK && !starving) {
+			GatherBehavior unfinished = GatherBehavior.forUnfinishedTree(brain, radius, this);
+			if (unfinished != null) {
+				brain.resumeBehavior(unfinished);
+				return;
+			}
+		}
 		BlockPos tree = fullBag == FullBag.OK ? this.harvest.takeTree(brain) : null;
 		if (tree != null) {
 			GatherBehavior cutting = GatherBehavior.forPatrolTree(brain, tree, radius, this);

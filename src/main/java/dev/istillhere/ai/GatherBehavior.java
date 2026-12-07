@@ -56,14 +56,22 @@
  * há mais nada ao alcance do chão, o JNPC constrói uma torre embaixo de si com blocos da bolsa, sobe,
  * quebra tudo o que alcança lá de cima (inclusive folhas naturais na frente de um tronco, até o
  * limite gather.access_blocks por torre), sobe mais se um bloco revelado estiver ao alcance da mesma
- * coluna, e desce desmontando a torre. Até MAX_PILLARS torres por tarefa (ou por árvore).
+ * coluna, e desce desmontando a torre. Até MAX_PILLARS torres por tarefa (ou por árvore). Para
+ * troncos, a altura máxima é a de gather.max_tree_pillar_height (ver pillarLimit).
+ *
+ * ESCADA CARACOL (Fase 5): o tronco escolhido faz parte de um tronco 2x2 alto? Antes de andar até
+ * ele, o JNPC entra no tronco e sobe por uma escada aberta nele mesmo, cortando na descida
+ * (TrunkSpiral, fase SPIRAL). Até MAX_SPIRAL_ATTEMPTS por tronco.
+ *
+ * ÁRVORE PELA METADE (Fase 5, "terminar na volta"): no modo árvore, os troncos e a escada ficam
+ * anotados no jogador (TreeCut); forUnfinishedTree retoma a árvore se o JNPC saiu do mundo no meio.
  *
  * FOLHAS: só folhas naturais. Quebradas para abrir caminho, vão com enxada ou com a mão (nunca
  * tesoura, ver BlockBreaker); só quando a tarefa pede folhas (ex.: "coletar #minecraft:leaves") a
  * tesoura vale e elas caem como bloco.
  *
  * CONEXÕES: criado pelo JnpcBrain (tarefa JnpcTask.Gather) ou pela PatrolBehavior (árvore); usa
- * BlockBreaker, JnpcNavigator, HomePoint, ExpeditionBag e PillarClimb; ao acabar ou com a bolsa cheia chama
+ * BlockBreaker, JnpcNavigator, HomePoint, ExpeditionBag, PillarClimb e TrunkSpiral; ao acabar ou com a bolsa cheia chama
  * JnpcBrain.depositThen (no modo árvore, TreeReplantBehavior).
  */
 package dev.istillhere.ai;
@@ -71,6 +79,8 @@ package dev.istillhere.ai;
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.ModAttachments;
+import dev.istillhere.data.TreeCut;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import java.util.ArrayDeque;
@@ -189,8 +199,17 @@ public class GatherBehavior implements JnpcBehavior {
 		/** Quebrando o bloco escolhido. */
 		BREAKING,
 		/** Usando a torre de blocos (indo, subindo, quebrando lá de cima ou descendo). */
-		PILLAR
+		PILLAR,
+		/** Usando a escada caracol num tronco 2x2 alto (subindo e cortando na descida). Ver TrunkSpiral. */
+		SPIRAL
 	}
+
+	/**
+	 * Quantas vezes, no máximo, a escada caracol é tentada no mesmo tronco 2x2 nesta tarefa (a
+	 * primeira e as retomadas depois de uma luta). Evita um vai e vem sem fim num tronco que sempre
+	 * falha. Mudar aqui muda o limite.
+	 */
+	private static final int MAX_SPIRAL_ATTEMPTS = 3;
 
 	/** A tarefa do livro (alvo, tag e raio). */
 	private final JnpcTask.Gather task;
@@ -257,6 +276,20 @@ public class GatherBehavior implements JnpcBehavior {
 
 	/** No modo árvore: os troncos cortados (para achar a base e as folhas no replantio). */
 	private final Set<BlockPos> cutLogs = new HashSet<>();
+
+	// --- Escada caracol (Fase 5, ver TrunkSpiral) ---
+
+	/**
+	 * Escadas já começadas nesta tarefa: canto do tronco 2x2 → coluna de entrada. Usado para retomar
+	 * a mesma escada (mesmos degraus) depois de uma interrupção ou na volta do JNPC ao mundo.
+	 */
+	private final Map<BlockPos, Integer> knownSpirals = new HashMap<>();
+
+	/** Quantas vezes a escada foi começada em cada tronco 2x2 (limite MAX_SPIRAL_ATTEMPTS). */
+	private final Map<BlockPos, Integer> spiralAttempts = new HashMap<>();
+
+	/** O tronco que fez a escada começar (volta à lista no fim, se ainda estiver lá). */
+	private @Nullable BlockPos spiralTrigger;
 
 	/** O bloco escolhido agora, ou {@code null}. */
 	private @Nullable BlockPos target;
@@ -367,8 +400,68 @@ public class GatherBehavior implements JnpcBehavior {
 		gather.treeReturn = returnTo;
 		gather.setArea(brain, radius);
 		gather.candidates.add(base.immutable());
-		IStillHere.LOGGER.info("JNPC of {} is cutting a natural tree at {} during patrol", brain.jnpc().getPlainTextName(),
-				base.toShortString());
+		// Anota a árvore (todos os troncos ligados) para terminar o corte se o JNPC sair do mundo no
+		// meio (decisão "terminar na volta", ver TreeCut e forUnfinishedTree).
+		Set<BlockPos> treeLogs = new HashSet<>();
+		exploreTree(brain.jnpc().level(), base.immutable(), treeLogs);
+		brain.jnpc().setData(ModAttachments.TREE_CUT.get(),
+				new TreeCut(brain.jnpc().level().dimension(), List.copyOf(treeLogs), BlockPos.ZERO, TreeCut.NO_SPIRAL));
+		IStillHere.LOGGER.info("JNPC of {} is cutting a natural tree at {} during patrol ({} log(s))", brain.jnpc().getPlainTextName(),
+				base.toShortString(), treeLogs.size());
+		return gather;
+	}
+
+	/**
+	 * Retoma a árvore que ficou pela metade (anotada em TreeCut): o JNPC saiu do mundo no meio do
+	 * corte, ou o servidor reiniciou. Chamado pela patrulha antes de procurar uma árvore nova.
+	 *
+	 * <p>Só os troncos anotados que ainda estão lá (e na mesma dimensão) entram na lista. Sem nenhum,
+	 * a anotação é apagada e nada começa. Com a escada caracol anotada, ela é retomada pelos mesmos
+	 * degraus.
+	 *
+	 * @param brain    o cérebro
+	 * @param radius   o raio da patrulha
+	 * @param returnTo o comportamento a retomar no fim (a patrulha)
+	 * @return o comportamento, ou {@code null} se não há árvore a retomar (ou não pode começar)
+	 */
+	static @Nullable GatherBehavior forUnfinishedTree(JnpcBrain brain, int radius, JnpcBehavior returnTo) {
+		JnpcPlayer jnpc = brain.jnpc();
+		TreeCut cut = jnpc.getData(ModAttachments.TREE_CUT.get());
+		if (cut.isEmpty()) {
+			return null;
+		}
+		ServerLevel level = jnpc.level();
+		List<BlockPos> left = new ArrayList<>();
+		if (cut.dimension().equals(level.dimension())) {
+			for (BlockPos log : cut.logs()) {
+				BlockState state = BlockReach.loadedState(level, log);
+				// Chunk não carregado (null): fica de fora agora; a anotação some no fim do corte.
+				if (state != null && state.is(BlockTags.LOGS)) {
+					left.add(log.immutable());
+				}
+			}
+		}
+		if (left.isEmpty()) {
+			jnpc.removeData(ModAttachments.TREE_CUT.get());
+			return null;
+		}
+		JnpcTask.Gather task = new JnpcTask.Gather("coletar", "árvore", BlockTags.LOGS, radius);
+		GatherBehavior gather = tryStart(brain, task);
+		if (gather == null) {
+			return null; // bolsa cheia ou sem machado: a anotação fica para depois
+		}
+		gather.treeReturn = returnTo;
+		gather.setArea(brain, radius);
+		gather.candidates.addAll(left);
+		// ARMADILHA: sem a base, a árvore pode não ser mais reconhecida como "natural" (isNaturalLog
+		// procura folhas naturais a partir do tronco). Os troncos anotados já foram conferidos quando o
+		// corte começou, então contam como naturais.
+		gather.naturalLogs.addAll(left);
+		if (cut.start() != TreeCut.NO_SPIRAL) {
+			gather.knownSpirals.put(cut.corner(), cut.start());
+		}
+		IStillHere.LOGGER.info("JNPC of {} is resuming an unfinished tree ({} log(s) left{})", jnpc.getPlainTextName(), left.size(),
+				cut.start() != TreeCut.NO_SPIRAL ? ", spiral at " + cut.corner().toShortString() : "");
 		return gather;
 	}
 
@@ -390,6 +483,7 @@ public class GatherBehavior implements JnpcBehavior {
 			case WALKING -> this.tickWalking(brain);
 			case CHOOSING -> this.tickChoosing(brain);
 			case PILLAR -> this.tickPillar(brain);
+			case SPIRAL -> this.tickSpiral(brain);
 		}
 	}
 
@@ -559,6 +653,10 @@ public class GatherBehavior implements JnpcBehavior {
 		}
 		// Achou algo: a próxima busca vazia será a primeira, não a segunda seguida.
 		this.lastScanEmpty = false;
+		// Tronco de uma árvore 2x2 alta: sobe pela escada caracol em vez de cortar só o que alcança do chão.
+		if (this.tryStartSpiral(brain, next)) {
+			return;
+		}
 		this.goTo(brain, next, false);
 	}
 
@@ -625,7 +723,8 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private void skipUnreachable(JnpcBrain brain, BlockPos pos, String reason) {
 		this.skip(brain, pos, reason);
-		if (!brain.pillar().isActive() && !this.pillarTried.contains(pos) && !PillarClimb.plansFor(brain.jnpc(), pos, this.needsSight(brain, pos)).isEmpty()) {
+		if (!brain.pillar().isActive() && !this.pillarTried.contains(pos)
+				&& !PillarClimb.plansFor(brain.jnpc(), pos, this.needsSight(brain, pos), this.pillarLimit(brain, pos)).isEmpty()) {
 			this.highTargets.add(pos.immutable());
 		}
 	}
@@ -665,7 +764,7 @@ public class GatherBehavior implements JnpcBehavior {
 			if (!this.isTargetBlock(brain, goal, true)) {
 				continue; // já saiu (mod de árvore, outro jogador) ou mudou
 			}
-			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, goal, this.needsSight(brain, goal))) {
+			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, goal, this.needsSight(brain, goal), this.pillarLimit(brain, goal))) {
 				if (this.isInsideArea(plan.column()) && brain.pillar().begin(plan, this)) {
 					this.pillarGoal = goal;
 					this.pillarsBuilt++;
@@ -678,6 +777,106 @@ public class GatherBehavior implements JnpcBehavior {
 					goal.toShortString(), this.task.describe(), brain.pillar().problem());
 		}
 		return false;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Escada caracol (Fase 5)
+	// ------------------------------------------------------------------------------------------
+
+	/**
+	 * Tenta começar a escada caracol para um tronco: só se ele faz parte de um tronco 2x2 alto (ver
+	 * TrunkSpiral.plan), a entrada fica dentro da área e o tronco ainda não passou do limite de
+	 * tentativas. Uma escada já começada neste tronco é retomada pelos mesmos degraus.
+	 *
+	 * @param brain o cérebro
+	 * @param next  o tronco escolhido
+	 * @return {@code true} se a escada começou (a fase passa a ser SPIRAL)
+	 */
+	private boolean tryStartSpiral(JnpcBrain brain, BlockPos next) {
+		if (brain.spiral().isActive() || !this.loadedIs(brain, next, BlockTags.LOGS)) {
+			return false;
+		}
+		ServerLevel level = brain.jnpc().level();
+		TrunkSpiral.Plan plan = null;
+		boolean known = false;
+		for (Map.Entry<BlockPos, Integer> entry : this.knownSpirals.entrySet()) {
+			if (TrunkSpiral.isInside(entry.getKey(), next)) {
+				known = true;
+				plan = TrunkSpiral.resume(level, entry.getKey(), entry.getValue());
+				break;
+			}
+		}
+		if (!known) {
+			plan = TrunkSpiral.plan(level, next, -1);
+		}
+		if (plan == null || !this.isInsideArea(plan.entry())
+				|| this.spiralAttempts.getOrDefault(plan.corner(), 0) >= MAX_SPIRAL_ATTEMPTS) {
+			return false;
+		}
+		JnpcPlayer jnpc = brain.jnpc();
+		boolean started = brain.spiral().begin(plan, this,
+				// Galho: tronco natural desta tarefa, dentro da área.
+				pos -> this.isInsideArea(pos) && this.isTargetBlock(brain, pos, true),
+				// Cada tronco quebrado lá de dentro conta como um bloco da tarefa.
+				pos -> {
+					this.brokenCount++;
+					if (this.treeReturn != null) {
+						this.cutLogs.add(pos.immutable());
+					}
+					this.addExposedNeighbors(brain, pos);
+				});
+		this.spiralAttempts.merge(plan.corner(), 1, Integer::sum);
+		if (!started) {
+			IStillHere.LOGGER.info("JNPC of {} could not start the spiral at {}: {}", jnpc.getPlainTextName(),
+					plan.corner().toShortString(), brain.spiral().problem());
+			return false;
+		}
+		this.knownSpirals.put(plan.corner().immutable(), plan.start());
+		this.spiralTrigger = next.immutable();
+		if (this.treeReturn != null) {
+			// Anota a escada na árvore em corte: na volta ao mundo, sobe pelos mesmos degraus.
+			TreeCut cut = jnpc.getData(ModAttachments.TREE_CUT.get());
+			if (!cut.isEmpty()) {
+				jnpc.setData(ModAttachments.TREE_CUT.get(), cut.withSpiral(plan.corner(), plan.start()));
+			}
+		}
+		this.phase = Phase.SPIRAL;
+		return true;
+	}
+
+	/**
+	 * Um tick com a escada caracol: espera ela terminar (o JNPC sobe, corta na descida e sai pela
+	 * entrada) e volta à escolha normal, que pega os galhos que sobraram.
+	 *
+	 * @param brain o cérebro
+	 */
+	private void tickSpiral(JnpcBrain brain) {
+		TrunkSpiral.Status status = brain.spiral().tick();
+		if (status == TrunkSpiral.Status.WORKING) {
+			return;
+		}
+		if (status == TrunkSpiral.Status.FAILED) {
+			IStillHere.LOGGER.info("JNPC of {} stopped the spiral: {}", brain.jnpc().getPlainTextName(), brain.spiral().problem());
+		}
+		// O tronco que disparou a escada volta à lista se ainda estiver lá (escada que falhou cedo).
+		if (this.spiralTrigger != null && !this.candidates.contains(this.spiralTrigger)) {
+			this.candidates.add(this.spiralTrigger);
+		}
+		this.spiralTrigger = null;
+		this.phase = Phase.CHOOSING;
+		this.handleFullBag(brain);
+	}
+
+	/**
+	 * Altura máxima da torre para um bloco: a de troncos (gather.max_tree_pillar_height, a reserva da
+	 * escada caracol) para troncos; a comum (gather.max_pillar_height) para o resto.
+	 *
+	 * @param brain o cérebro
+	 * @param pos   o bloco
+	 * @return a altura máxima
+	 */
+	private int pillarLimit(JnpcBrain brain, BlockPos pos) {
+		return this.loadedIs(brain, pos, BlockTags.LOGS) ? PillarClimb.maxTreeHeight() : PillarClimb.maxHeight();
 	}
 
 	/**
@@ -887,6 +1086,11 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private void finish(JnpcBrain brain, String reason) {
 		if (this.treeReturn != null) {
+			// Corte encerrado: a árvore deixa de ser "pela metade". EXCEÇÃO: com a bolsa cheia a anotação
+			// fica, e a patrulha retoma esta árvore depois de esvaziar a bolsa (forUnfinishedTree).
+			if (!ExpeditionBag.of(brain.jnpc()).isFull()) {
+				brain.jnpc().removeData(ModAttachments.TREE_CUT.get());
+			}
 			IStillHere.LOGGER.info("JNPC of {} stopped cutting the tree after {} log(s) and {} access block(s): {}",
 					brain.jnpc().getPlainTextName(), this.brokenCount, this.accessCount, reason);
 			brain.resumeBehavior(new TreeReplantBehavior(this.cutLogs, this.treeReturn));
@@ -1703,7 +1907,8 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	@Override
 	public String describe() {
-		String pillar = this.phase == Phase.PILLAR || this.targetIsPillarLeaf ? ", numa torre de blocos" : "";
+		String pillar = this.phase == Phase.PILLAR || this.targetIsPillarLeaf ? ", numa torre de blocos"
+				: this.phase == Phase.SPIRAL ? ", numa escada caracol" : "";
 		if (this.treeReturn != null) {
 			return "cortando uma árvore na patrulha (" + this.brokenCount + " troncos, " + this.accessCount + " folhas no caminho" + pillar + ")";
 		}

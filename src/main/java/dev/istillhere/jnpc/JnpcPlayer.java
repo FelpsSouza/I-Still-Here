@@ -134,6 +134,7 @@ public class JnpcPlayer extends ServerPlayer {
 		JnpcBrain old = this.brain;
 		if (old != null && old != brain) {
 			old.pillar().abort("cérebro trocado");
+			old.spiral().abort("cérebro trocado");
 		}
 		this.brain = brain;
 	}

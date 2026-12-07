@@ -186,9 +186,16 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** `BlockReach.canHitSafely` recusa o bloco que segura o JNPC (pela caixa de colisão dele, que pode pisar em até 4 blocos), e o `approachPoint` nunca põe o JNPC em cima do alvo: ele fica no bloco vizinho e alcança de lado, como um jogador. Testado: 14 pedras do chão quebradas e o JNPC sempre na mesma altura.
 **Lição:** um teste visual (o Watcher) mostra o que o log não mostra; o log só dizia "bloco quebrado".
 
-### Troncos flutuando depois de um corte ao vivo interrompido (a decidir)
-**Problema (teste):** o JNPC começou a cortar um pinheiro ao vivo e saiu do mundo no meio. Os troncos de cima ficaram flutuando, e o corte não é retomado.
-**Solução:** a decidir com o usuário.
+### Troncos flutuando: árvores altas e cortes interrompidos
+**Problema (teste e Watcher):** o JNPC começou a cortar um pinheiro ao vivo e saiu do mundo no meio. Os troncos de cima ficaram flutuando, e o corte não era retomado. Mesmo sem interrupção, a torre de blocos (até 8) não chegava ao topo de troncos de 20 a 30 blocos.
+**Causa:** duas. (1) A torre comum foi pensada para galhos e folhas, não para um tronco gigante. (2) Sem a base, a árvore nem era mais reconhecida como "natural" (a regra procura o tronco de baixo e as folhas), então ninguém terminava o resto.
+**Solução (decisões do usuário: "caracol e torre de reserva" e "terminar na volta"):** em troncos 2x2 altos o JNPC sobe por uma **escada caracol** aberta dentro do próprio tronco (`TrunkSpiral`: cada degrau sobe 1 bloco e passa para a coluna vizinha) e corta tudo na descida, como um jogador. Se a escada não serve, a torre tem um limite próprio para troncos (`gather.max_tree_pillar_height`, 24). Ao começar o corte, os troncos da árvore são anotados no jogador (`TreeCut`, um attachment gravado no `.dat`); se ele sai do mundo no meio, a escada o põe no chão da entrada antes de gravar, e na volta a patrulha retoma a mesma árvore pelos mesmos degraus. Um degrau que falha duas vezes vira "topo": ele corta dali para baixo. Testado: pinheiro gigante (21 andares, 85 troncos) e árvore da selva gigante interrompida no meio e retomada; nenhum tronco sobrou e o JNPC terminou com a vida cheia.
+**Lição:** um estado que só existe na memória (a lista de troncos a cortar) some quando o JNPC sai do mundo; se o trabalho pode ser interrompido, anote o que falta em algo que é gravado.
+
+### Folhas demais e o podzol do pinheiro gigante
+**Pedido do usuário (Watcher):** depois de uma árvore grande, o JNPC passava muito tempo quebrando a copa inteira (mais de 250 folhas), e replantar o pinheiro gigante espalha podzol em volta.
+**Solução:** numa árvore 2x2, ele para de quebrar folhas assim que tem as 4 mudas; sem mudas suficientes e sem folhas ao alcance, ignora o resto. Mudas da tag `i_still_here:jnpc_no_square_replant` (padrão: muda de pinheiro) nunca são plantadas em 2x2: as mudas ficam na bolsa. O pinheiro comum 1x1 continua sendo replantado.
+**Lição:** uma tag no lugar de "se for pinheiro" deixa o host incluir árvores de outros mods que tenham o mesmo problema.
 
 ---
 
@@ -198,4 +205,4 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 2. **Evento primeiro, mixin por último.** Cada mixin do mod explica no cabeçalho por que não há evento.
 3. **Orientado a dados.** Nada de ID fixo no código: tags, loot tables e config. O podzol mostrou por quê: uma tag do mod corrigiu o problema sem mexer na regra.
 4. **Teste de verdade, com casos extremos.** Bolsa de 1 espaço, baú quebrado, servidor reiniciado no meio, jogador num morro. A maioria dos problemas acima só apareceu assim.
-5. **Ver o que acontece.** O cliente Watcher (espectador) mostrou problemas que o log não mostrava: o JNPC cavando embaixo dos pés e os troncos flutuando.
+5. **Ver o que acontece.** O cliente Watcher (espectador) mostrou problemas que o log não mostrava: o JNPC cavando embaixo dos pés, os troncos flutuando e a copa inteira sendo quebrada.

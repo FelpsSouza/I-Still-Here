@@ -129,8 +129,10 @@ public final class PillarClimb {
 	 *
 	 * @param column o lugar dos pés no chão, no pé da coluna
 	 * @param height quantos blocos a torre precisa ter
+	 * @param limit  a altura máxima desta torre (a comum ou a de árvores; ver maxHeight e
+	 *               maxTreeHeight), usada também para subir mais (heightToReach)
 	 */
-	public record Plan(BlockPos column, int height) {
+	public record Plan(BlockPos column, int height, int limit) {
 	}
 
 	/** O cérebro dono desta torre. */
@@ -147,6 +149,9 @@ public final class PillarClimb {
 
 	/** Altura desejada (blocos). */
 	private int wantedHeight;
+
+	/** Altura máxima desta torre (do plano): a comum ou a de árvores. */
+	private int limit;
 
 	/** Os blocos já postos, de baixo para cima. */
 	private final List<BlockPos> placed = new ArrayList<>();
@@ -180,6 +185,17 @@ public final class PillarClimb {
 	 */
 	public static int maxHeight() {
 		return IStillHereConfig.GATHER_MAX_PILLAR_HEIGHT.get();
+	}
+
+	/**
+	 * Altura máxima da torre para TRONCOS (Fase 5), lida da config a cada uso. É a reserva da escada
+	 * caracol: árvores altas que não são 2x2 (ou cujo 2x2 não serve) também são cortadas até o topo,
+	 * subindo a torre conforme os troncos saem.
+	 *
+	 * @return a altura (0 = sem torre para troncos)
+	 */
+	public static int maxTreeHeight() {
+		return IStillHereConfig.GATHER_MAX_TREE_PILLAR_HEIGHT.get();
 	}
 
 	/**
@@ -227,7 +243,21 @@ public final class PillarClimb {
 	 * @return os planos possíveis (vazio = a torre não ajuda)
 	 */
 	public static List<Plan> plansFor(JnpcPlayer jnpc, BlockPos target, boolean needSight) {
-		int max = Math.min(maxHeight(), materialCount(jnpc));
+		return plansFor(jnpc, target, needSight, maxHeight());
+	}
+
+	/**
+	 * Como {@link #plansFor(JnpcPlayer, BlockPos, boolean)}, com outra altura máxima (a de troncos,
+	 * maxTreeHeight).
+	 *
+	 * @param jnpc      o JNPC
+	 * @param target    o bloco alto
+	 * @param needSight {@code true} = exige visão do topo
+	 * @param limit     a altura máxima da torre
+	 * @return os planos possíveis (vazio = a torre não ajuda)
+	 */
+	public static List<Plan> plansFor(JnpcPlayer jnpc, BlockPos target, boolean needSight, int limit) {
+		int max = Math.min(limit, materialCount(jnpc));
 		List<Plan> plans = new ArrayList<>();
 		if (max <= 0) {
 			return plans;
@@ -242,7 +272,7 @@ public final class PillarClimb {
 				}
 				int height = heightFor(level, feet, target, max, reach, needSight ? CollisionContext.of(jnpc) : null);
 				if (height > 0) {
-					plans.add(new Plan(feet, height));
+					plans.add(new Plan(feet, height, limit));
 				}
 			}
 		}
@@ -343,7 +373,7 @@ public final class PillarClimb {
 			return 0;
 		}
 		JnpcPlayer jnpc = this.brain.jnpc();
-		int max = Math.min(maxHeight(), this.placed.size() + materialCount(jnpc));
+		int max = Math.min(this.limit, this.placed.size() + materialCount(jnpc));
 		int height = heightFor(jnpc.level(), this.column, target, max, jnpc.blockInteractionRange() - REACH_MARGIN,
 				CollisionContext.of(jnpc));
 		return height > this.placed.size() ? height : 0;
@@ -372,6 +402,7 @@ public final class PillarClimb {
 		this.owner = owner;
 		this.column = plan.column().immutable();
 		this.wantedHeight = plan.height();
+		this.limit = plan.limit();
 		this.placed.clear();
 		this.breakingTop = false;
 		this.ticks = 0;

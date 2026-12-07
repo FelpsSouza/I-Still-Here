@@ -163,6 +163,7 @@ public class JnpcConnection extends Connection {
 			if (this.listener instanceof ServerGamePacketListenerImpl gameListener
 					&& gameListener.player instanceof JnpcPlayer jnpc && jnpc.brain() != null) {
 				jnpc.brain().pillar().abort("saindo do mundo");
+				jnpc.brain().spiral().abort("saindo do mundo"); // o JNPC desce para a entrada do tronco
 			}
 			this.listener.onDisconnect(new DisconnectionDetails(reason));
 			if (this.listener instanceof ServerGamePacketListenerImpl gameListener

@@ -26,7 +26,9 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Cena 3. Patrulhar (Fases 2 e 3)
 - ✅ `patrulhar [raio] [pacifico|ativo]`: anda em volta da base (cama, âncora ou spawn).
 - ✅ **Colheita:** colhe só o que está maduro e replanta com a semente da própria colheita. Cana, bambu e cacto ficam com a base; melão e abóbora ficam com o caule.
-- ✅ **Árvores:** corta só árvores naturais (troncos ligados a folhas naturais, sobre solo de árvore, inclusive podzol). Quebra as folhas até ter a muda e replanta a espécie certa. Árvore 2x2 com menos de 4 mudas fica reservada.
+- ✅ **Árvores:** corta só árvores naturais (troncos ligados a folhas naturais, sobre solo de árvore, inclusive podzol). Quebra as folhas até ter a muda e replanta a espécie certa. Árvore 2x2: quebra folhas só até ter as 4 mudas; com menos, fica reservada. O pinheiro gigante nunca é replantado (espalha podzol); as mudas ficam na bolsa.
+- ✅ **Árvores altas 2x2:** sobe por uma escada caracol aberta dentro do tronco e corta tudo na descida, como um jogador. Tronco fino alto: torre de blocos de até 24 (`gather.max_tree_pillar_height`).
+- ✅ **Corte interrompido:** se o JNPC sai do mundo no meio de uma árvore, desce para o chão antes e, na volta, termina a mesma árvore pelos mesmos degraus.
 - ✅ **Torre de blocos:** para alcançar troncos e blocos altos, sobe colocando blocos da bolsa embaixo de si e depois desmonta a torre.
 - ✅ **Patrulha ativa:** caça animais comestíveis fora de cercados, nunca abaixo de 2 adultos por espécie, e ataca monstros dentro do raio.
 - ✅ **Patrulha pacífica:** só se defende; colhe, replanta e corta árvores, mas não caça.

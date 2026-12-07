@@ -31,6 +31,7 @@ import dev.istillhere.data.JnpcRecord;
 import dev.istillhere.data.TravelInfo;
 import dev.istillhere.data.PendingReplant;
 import dev.istillhere.data.JnpcSavedData;
+import dev.istillhere.data.ModAttachments;
 import dev.istillhere.task.JnpcTask;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -311,6 +312,8 @@ public final class JnpcManager {
 		if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof JnpcPlayer) {
 			return; // O próprio JNPC também "entra" pelo placeNewPlayer; ignorado.
 		}
+		// A árvore que o JNPC cortava (TreeCut, Fase 5) fica para o dono: a anotação some do .dat.
+		player.removeData(ModAttachments.TREE_CUT.get());
 		if (RECENTLY_REMOVED.remove(player.getUUID()) != null) {
 			IStillHere.LOGGER.info("{} logged in: state restored from their JNPC (at {} in {})",
 					player.getPlainTextName(), player.blockPosition().toShortString(), player.level().dimension().identifier());

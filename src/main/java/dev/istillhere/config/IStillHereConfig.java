@@ -207,6 +207,13 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue GATHER_MAX_PILLAR_HEIGHT;
 
 	/**
+	 * gather.max_tree_pillar_height: altura máxima (blocos) da torre para alcançar TRONCOS (Fase 5).
+	 * É a reserva da escada caracol (TrunkSpiral): árvores altas de tronco fino, ou 2x2 sem escada
+	 * possível, são cortadas até o topo subindo a torre. 0 = sem torre para troncos.
+	 */
+	public static final ModConfigSpec.IntValue GATHER_MAX_TREE_PILLAR_HEIGHT;
+
+	/**
 	 * far.vanish_delay: segundos seguidos sem jogador real perto (na distância de simulação do
 	 * servidor) antes de o JNPC sair do mundo e virar "só dados" (Fase 4, ver FarSimulation).
 	 */
@@ -462,6 +469,9 @@ public final class IStillHereConfig {
 		GATHER_MAX_PILLAR_HEIGHT = register(builder
 				.comment("Altura máxima (blocos) da torre que o JNPC constrói embaixo de si para alcançar troncos, folhas e blocos altos (patrulha e coletar). Os blocos saem da bolsa de expedição (tag de item i_still_here:jnpc_pillar_blocks) e voltam para ela quando a torre é desmontada. 0 = nunca constrói.")
 				.defineInRange("max_pillar_height", 8, 0, 32));
+		GATHER_MAX_TREE_PILLAR_HEIGHT = register(builder
+				.comment("Altura máxima (blocos) da torre para alcançar troncos de árvore. Reserva da escada caracol: árvores 2x2 altas são cortadas subindo uma escada dentro do tronco; quando a escada não serve (tronco fino alto, 2x2 sem entrada), o JNPC sobe a torre até o topo. 0 = sem torre para troncos.")
+				.defineInRange("max_tree_pillar_height", 24, 0, 64));
 		builder.pop();
 
 		builder.comment("Simulação longe (Fase 4): sem jogador real na distância de simulação do servidor, o JNPC sai do mundo e vira só dados; volta quando um jogador chega perto.").push("far");

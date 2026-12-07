@@ -47,7 +47,22 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 ### Comportamento a corrigir (visto no Watcher em 2026-12-06)
 
 - ~~**O JNPC cava o bloco embaixo dos próprios pés**~~ **Corrigido antes da etapa 4 (pedido do usuário):** `BlockReach.canHitSafely`/`isUnderFeet` recusam o bloco em que o JNPC pisa (a "caixa" dele pode pisar em até 4 blocos), e o `approachPoint` nunca escolhe ficar de pé em cima do alvo: com só a face de cima aberta, ele fica no bloco vizinho e alcança de lado. Vale para minerar/coletar, colheita e folhas do replantio. Testado: "minerar pedra 4" em chão de pedra quebrou 14 blocos e o JNPC ficou o tempo todo na altura 120 (antes, desceu até a 111).
-- Corte de árvore **ao vivo** interrompido (o JNPC sai do mundo no meio): os troncos de cima ficam flutuando e o corte não é retomado. **A decidir com o usuário.**
+- ~~Corte de árvore **ao vivo** interrompido: troncos flutuando~~ **Corrigido antes da etapa 4** (ver "Ajuste antes da etapa 4: árvores grandes").
+
+### Ajuste antes da etapa 4: árvores grandes (pedidos do usuário em 2026-12-06)
+
+Decisões do usuário:
+- **"Caracol e torre de reserva":** tronco 2x2 alto (8 andares ou mais) → escada caracol dentro do tronco (`ai/TrunkSpiral.java`), subindo até o topo e cortando na descida. Quando a escada não serve, a torre de blocos tem um limite próprio para troncos: `gather.max_tree_pillar_height` (padrão 24, 0 a 64); a torre comum continua em `gather.max_pillar_height` (8).
+- **"Terminar na volta":** a árvore em corte fica anotada no jogador (`data/TreeCut.java`, attachment `tree_cut` no `.dat`). Saindo do mundo no meio, a escada põe o JNPC no chão da entrada antes de gravar; na volta (ou depois de um reinício), a patrulha retoma primeiro essa árvore, pela mesma escada. Bolsa cheia no meio: a anotação fica e a árvore é retomada depois do depósito. O login do dono apaga a anotação. Se o dono entrar antes, o Diário de Expedição (Fase 6) deve avisar. `TODO(fase6)`.
+- **Folhas:** numa árvore 2x2, quebrar folhas só até ter as 4 mudas; sem mudas suficientes e sem folhas ao alcance, ignorar o resto. **Pinheiro gigante nunca é replantado** (espalha podzol): tag de item `i_still_here:jnpc_no_square_replant` (padrão `minecraft:spruce_sapling`); as mudas ficam na bolsa, sem reserva. O pinheiro 1x1 continua sendo replantado.
+
+Decisões do Claude (**a confirmar com o usuário**):
+- A escada é tentada até 3 vezes no mesmo tronco por corte (a primeira e as retomadas). Um degrau que falha 2 vezes seguidas vira o "topo": o JNPC corta dali para baixo.
+- De dentro do tronco, ele também corta os galhos naturais da mesma árvore que alcança (até 4 blocos para os lados).
+- Na retomada, os troncos anotados contam como naturais mesmo sem a base (senão a árvore pela metade não seria reconhecida).
+- Se a base já tinha sido cortada antes da interrupção, o replantio usa o andar mais baixo cortado depois da volta (caso raro; a escada corta a base por último).
+
+Testado com servidor + Bob + Watcher: pinheiro gigante de 21 andares (85 troncos; um degrau no topo falhou na primeira tentativa e deu certo na segunda); árvore da selva gigante com Bob e Watcher levados para longe no meio da subida (29 troncos cortados, JNPC gravado na entrada a y 120), retomada na volta pela mesma escada (24 troncos) sem nenhum tronco sobrando; segundo pinheiro gigante (77 troncos) com as mudas já na bolsa: parou as folhas e não replantou. Vida cheia (20) no fim de todos.
 
 ### Plano da Fase 5 (um commit por etapa)
 
@@ -107,7 +122,7 @@ Decisões tomadas pelo Claude na etapa 2 (**confirmar com o usuário**):
 
 Testado com servidor + Bob + Watcher (10 min adiantados): pinheiro gigante no podzol (400 blocos) e árvore grande da selva (299 blocos) sumiram aos poucos, a bétula sumiu de uma vez, as três mudas foram plantadas e a bolsa recebeu 308 itens (troncos e mudas).
 
-**Observação do teste (comportamento que já existia):** um pinheiro que o JNPC começou a cortar **ao vivo** ficou com troncos flutuando quando ele saiu do mundo no meio do corte (Bob se afastou). O corte ao vivo interrompido não é retomado. Fica para decidir com o usuário.
+**Observação do teste (comportamento que já existia):** um pinheiro que o JNPC começou a cortar **ao vivo** ficou com troncos flutuando quando ele saiu do mundo no meio do corte (Bob se afastou). O corte ao vivo interrompido não era retomado. **Resolvido antes da etapa 4** (escada caracol e "terminar na volta").
 
 Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-12-06**):
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).

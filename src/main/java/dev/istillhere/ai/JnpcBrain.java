@@ -85,6 +85,9 @@ public class JnpcBrain {
 	/** A torre de blocos (etapa 9e), usada por um comportamento por vez. Ver PillarClimb. */
 	private final PillarClimb pillar;
 
+	/** A escada caracol nos troncos 2x2 altos (Fase 5), usada por um comportamento por vez. Ver TrunkSpiral. */
+	private final TrunkSpiral spiral;
+
 	/** O combate: roda antes do comportamento e o pausa enquanto há um inimigo. */
 	private final JnpcCombat combat;
 
@@ -161,6 +164,7 @@ public class JnpcBrain {
 		this.tasks = List.copyOf(tasks);
 		this.combat = new JnpcCombat(this);
 		this.pillar = new PillarClimb(this);
+		this.spiral = new TrunkSpiral(this);
 		this.potions = new PotionSupport(this);
 		this.raiders = new RaiderAvoidance(this);
 		this.hunger = new JnpcHunger(jnpc);
@@ -183,6 +187,15 @@ public class JnpcBrain {
 	 */
 	public PillarClimb pillar() {
 		return this.pillar;
+	}
+
+	/**
+	 * A escada caracol do JNPC (para subir em troncos 2x2 altos e cortá-los de dentro).
+	 *
+	 * @return a escada
+	 */
+	public TrunkSpiral spiral() {
+		return this.spiral;
 	}
 
 	/**
@@ -768,12 +781,17 @@ public class JnpcBrain {
 		if (this.pillar.isActive() && this.pillar.owner() != this.behavior) {
 			this.pillar.abort("a tarefa mudou");
 		}
+		// O mesmo para a escada caracol: o JNPC é posto no chão, na entrada do tronco.
+		if (this.spiral.isActive() && this.spiral.owner() != this.behavior) {
+			this.spiral.abort("a tarefa mudou");
+		}
 		boolean handled = this.raiders.tick() || this.potions.tick() || this.combat.tick();
 		if (handled) {
 			// Luta, poção ou fuga: solta o bloco (o progresso da quebra se perde, como num jogador) e
 			// desfaz a torre (lutar em cima dela faria o JNPC cair).
 			this.stopBreaking();
 			this.pillar.abort("luta, poção ou fuga");
+			this.spiral.abort("luta, poção ou fuga");
 		} else if (this.debugBreaking) {
 			this.tickDebugBreak();
 		} else if (this.behavior != null) {
@@ -804,6 +822,7 @@ public class JnpcBrain {
 	public void onSelfChangedDimension() {
 		this.stopBreaking();
 		this.pillar.abort("trocou de dimensão");
+		this.spiral.abort("trocou de dimensão");
 		this.navigator().stop();
 		this.home = null;
 		if (this.behavior != null) {

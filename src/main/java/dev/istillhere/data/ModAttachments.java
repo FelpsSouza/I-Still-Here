@@ -14,7 +14,8 @@
  *
  * CONEXÕES: registrado por IStillHere; BOOK_RECEIVED é usado pelo ToDoListBook; EXPEDITION_BAG, pela
  * ExpeditionBag (bolsa de expedição, Fase 3); OWNER_NOTICES, pela OwnerNotices (avisos do JNPC ao dono);
- * FAR_CLOCK_APPLIED, pelo FarClock (simulação longe, Fase 4).
+ * FAR_CLOCK_APPLIED, pelo FarClock (simulação longe, Fase 4); TREE_CUT, pelo GatherBehavior (árvore
+ * em corte, Fase 5).
  */
 package dev.istillhere.data;
 
@@ -97,6 +98,18 @@ public final class ModAttachments {
 			() -> AttachmentType.builder(() -> 0L)
 					.serialize(Codec.LONG.fieldOf("session"), session -> session != 0L)
 					.copyOnDeath()
+					.build());
+
+	/**
+	 * A árvore que o JNPC está cortando na patrulha (Fase 5): os troncos e, com a escada caracol, o
+	 * tronco 2x2 e a coluna de entrada. Gravada no .dat para o corte ser retomado quando o JNPC volta
+	 * ao mundo ou depois de um reinício. Vazia não é gravada. Sem copyOnDeath: o dono que morre não
+	 * corta a árvore do JNPC. Ver TreeCut.
+	 */
+	public static final Supplier<AttachmentType<TreeCut>> TREE_CUT = ATTACHMENT_TYPES.register(
+			"tree_cut",
+			() -> AttachmentType.builder(() -> TreeCut.NONE)
+					.serialize(TreeCut.CODEC.fieldOf("tree"), cut -> !cut.isEmpty())
 					.build());
 
 	/** Construtor privado: a classe só tem campos e métodos estáticos. */

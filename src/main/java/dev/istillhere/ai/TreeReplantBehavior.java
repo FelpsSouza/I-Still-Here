@@ -19,6 +19,13 @@
  *    precisa de 4 mudas: com 4, planta as 4. Com menos, NÃO planta: reserva o replantio
  *    (PendingReplant, gravado na ficha) e guarda as mudas na bolsa (o depósito não as leva). Quando a
  *    bolsa tiver 4 mudas dessa espécie, a patrulha volta e planta (construtor com PendingReplant).
+ *  - SÓ AS FOLHAS NECESSÁRIAS (Fase 5, pedido do usuário): numa árvore 2x2, assim que a bolsa tem as
+ *    4 mudas desta árvore, o JNPC para de quebrar folhas e planta. Sem mudas suficientes e sem mais
+ *    folhas ao alcance, ignora o resto da copa (as folhas somem sozinhas).
+ *  - PINHEIRO GIGANTE NUNCA (Fase 5, pedido do usuário): o 2x2 de muda de pinheiro cresce como
+ *    pinheiro gigante, que espalha podzol no chão em volta. Mudas da tag de item
+ *    i_still_here:jnpc_no_square_replant nunca são plantadas em 2x2 (nem reservadas): o JNPC junta as
+ *    4 mudas (vão para a bolsa) e volta à patrulha. O pinheiro comum 1x1 continua sendo replantado.
  *  - COMO UM JOGADOR: planta pelo clique normal (Planting.plantFromBag: claims e eventos valem).
  *
  * LIMITES: a fase das folhas dura no máximo LEAVES_MAX_TICKS (o JNPC não fica preso numa copa
@@ -35,6 +42,9 @@ import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.PendingReplant;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
 import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -58,6 +68,14 @@ import org.jetbrains.annotations.Nullable;
  * Comportamento "folhas para mudas e replantio" depois de cortar uma árvore na patrulha.
  */
 public class TreeReplantBehavior implements JnpcBehavior {
+
+	/**
+	 * Tag de ITEM com as mudas que nunca são plantadas em 2x2 (data/i_still_here/tags/item/
+	 * jnpc_no_square_replant.json; padrão: muda de pinheiro, porque o pinheiro gigante espalha podzol).
+	 * O host pode pôr mudas de outros mods aqui por datapack.
+	 */
+	public static final TagKey<Item> NO_SQUARE_REPLANT = TagKey.create(Registries.ITEM,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_no_square_replant"));
 
 	/**
 	 * Espera (ticks) antes de examinar as folhas. Ao sair o último tronco, o jogo recalcula a
@@ -315,6 +333,11 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			this.startPlanting(brain);
 			return;
 		}
+		// Árvore 2x2 com as 4 mudas já na bolsa: chega de folhas (pedido do usuário: só as necessárias).
+		if (this.isSquare() && this.hasEnoughSaplings(jnpc)) {
+			this.startPlanting(brain);
+			return;
+		}
 		BlockPos next = null;
 		while (next == null && !this.leaves.isEmpty()) {
 			BlockPos nearest = this.leaves.stream().min(Comparator.comparingDouble(pos -> pos.distToCenterSqr(jnpc.position()))).get();
@@ -556,6 +579,14 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			this.finish(brain);
 			return;
 		}
+		if (this.isSquare() && new ItemStack(sapling).is(NO_SQUARE_REPLANT)) {
+			// Pinheiro gigante (ou outra muda da tag): nunca planta nem reserva; as mudas ficam na bolsa.
+			IStillHere.LOGGER.info("JNPC of {} kept {} {} from a 2x2 tree at {}: this tree is never replanted (tag {})",
+					brain.jnpc().getPlainTextName(), countSaplings(brain.jnpc()).getOrDefault(sapling, 0),
+					new ItemStack(sapling).getHoverName().getString(), this.bases.get(0).toShortString(), "i_still_here:jnpc_no_square_replant");
+			this.finish(brain);
+			return;
+		}
 		if (this.isSquare() && !this.hasEnoughSaplings(brain.jnpc())) {
 			// 2x2 sem as 4 mudas: reserva o lugar e guarda as mudas até juntar 4 (decisão do usuário).
 			brain.addPendingReplant(new PendingReplant(List.copyOf(this.bases), sapling));
@@ -640,7 +671,8 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			brain.removePendingReplant(this.pending);
 		}
 		int have = sapling != null ? countSaplings(jnpc).getOrDefault(sapling, 0) : 0;
-		if (sapling != null && (!this.isSquare() || have >= SQUARE_SAPLINGS)) {
+		boolean forbidden = this.isSquare() && sapling != null && new ItemStack(sapling).is(NO_SQUARE_REPLANT);
+		if (sapling != null && !forbidden && (!this.isSquare() || have >= SQUARE_SAPLINGS)) {
 			// 2x2: as 4 mudas. Árvore comum: 1, no lugar do tronco.
 			List<BlockPos> spots = this.isSquare() ? this.bases : List.of(first);
 			int planted = 0;
