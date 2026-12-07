@@ -355,6 +355,18 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.DoubleValue BALANCE_MIN_PERFORMANCE;
 
+	/**
+	 * balance.inactivity_hours (Fase 5, etapa 5): horas de JNPC funcionando (servidor ligado, sem o
+	 * jogador entrar) depois das quais o JNPC vai embora de vez. 0 = nunca. Ver WorkPace.
+	 */
+	public static final ModConfigSpec.DoubleValue BALANCE_INACTIVITY_HOURS;
+
+	/**
+	 * balance.max_jnpcs (Fase 5, etapa 5): quantos JNPCs podem existir ao mesmo tempo (no mundo, longe
+	 * ou viajando). Quem sai com o limite cheio entra na fila (JnpcSavedData). 0 = ninguém vira JNPC.
+	 */
+	public static final ModConfigSpec.IntValue BALANCE_MAX_JNPCS;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -581,6 +593,12 @@ public final class IStillHereConfig {
 		BALANCE_MIN_PERFORMANCE = register(builder
 				.comment("Piso do rendimento decrescente: o rendimento nunca fica abaixo desta fração do começo da sessão. 0.4 = no máximo 2,5x o tempo por bloco ou animal.")
 				.defineInRange("min_performance", 0.4, 0.05, 1.0));
+		BALANCE_INACTIVITY_HOURS = register(builder
+				.comment("Horas de JNPC funcionando (só com o servidor ligado) sem o jogador entrar. Passado esse tempo, o JNPC diz uma fala (motivo \"inactivity\" das falas) e vai embora de vez; a bolsa fica para o jogador. O tempo na fila não conta. 0 = nunca.")
+				.defineInRange("inactivity_hours", 24.0, 0.0, 720.0));
+		BALANCE_MAX_JNPCS = register(builder
+				.comment("Quantos JNPCs podem existir ao mesmo tempo (no mundo, longe ou viajando). Quem sai do servidor com o limite cheio entra numa fila: o personagem não come nem trabalha. Quando abre uma vaga, o primeiro da fila vira JNPC. Entrar no servidor tira o jogador da fila. 0 = ninguém vira JNPC.")
+				.defineInRange("max_jnpcs", 5, 0, 1000));
 		builder.pop();
 
 		SPEC = builder.build();

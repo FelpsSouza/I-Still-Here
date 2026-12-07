@@ -21,6 +21,10 @@
  *     tempo por bloco = tempo do jogador / 0,7 x multiplicador do cansaço
  * Com 7 h de sessão: 2 degraus → 1,3; o bloco leva 1,3 / 0,7 = 1,86x o tempo de um jogador.
  *
+ * INATIVIDADE (etapa 5): a mesma sessão decide quando o JNPC vai embora de vez (balance.inactivity_hours,
+ * padrão 24 h): ao vivo pelo JnpcManager, longe pelo FarClock (fim INACTIVITY). O tempo na fila não
+ * conta, porque a sessão só começa quando o JNPC nasce.
+ *
  * CONEXÕES: JnpcManager marca e apaga o começo da sessão; BlockBreaker (ao vivo), JnpcBrain (intervalo
  * da caça ao vivo) e FarWork (longe) pedem os multiplicadores; o /istillhere list mostra o ritmo.
  */
@@ -99,6 +103,21 @@ public final class WorkPace {
 	 */
 	public static double blockTimeMultiplier(long sessionTicks) {
 		return fatigueMultiplier(sessionTicks) / IStillHereConfig.BALANCE_EFFICIENCY.get();
+	}
+
+	/**
+	 * Quantos ticks de sessão o JNPC ainda tem antes de ir embora por inatividade (Fase 5, etapa 5:
+	 * balance.inactivity_hours, padrão 24 h de servidor ligado).
+	 *
+	 * @param sessionTicks ticks de JNPC funcionando
+	 * @return os ticks que faltam (0 = já passou), ou {@link Long#MAX_VALUE} com a regra desligada
+	 */
+	public static long ticksUntilInactivity(long sessionTicks) {
+		double hours = IStillHereConfig.BALANCE_INACTIVITY_HOURS.get();
+		if (hours <= 0.0) {
+			return Long.MAX_VALUE;
+		}
+		return Math.max(0L, (long) (hours * TICKS_PER_HOUR) - sessionTicks);
 	}
 
 	/**

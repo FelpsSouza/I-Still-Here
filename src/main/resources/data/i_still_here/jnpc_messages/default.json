@@ -17,6 +17,12 @@
       "Com a bolsa quase estourando, sigo para terras distantes em busca de um lugar seguro para meus tesouros.",
       "Cansei de carregar tudo nas costas. Vou procurar um canto para guardar minhas coisas."
     ],
+    "inactivity": [
+      "Um dia inteiro sem notícias do Jogador. Vou descansar um pouco longe daqui.",
+      "Já fiz o que podia por hoje. Até a próxima aventura!",
+      "Faz tempo que ninguém aparece. Vou guardar minhas ferramentas e tirar uma folga.",
+      "Trabalhei o dia todo. Quando o Jogador voltar, conto tudo o que aconteceu."
+    ],
     "follow_going_home": [
       "Estou voltando para casa."
     ],

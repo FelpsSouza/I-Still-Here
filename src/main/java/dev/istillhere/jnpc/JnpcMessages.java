@@ -17,7 +17,7 @@
  *     "messages": { "starvation": ["frase 1", "frase 2"], "full_bag_leave": ["..."] } }
  * {nick} numa frase vira o nome do jogador. Motivo sem nenhuma frase = o JNPC fica calado.
  *
- * MOTIVOS (constantes abaixo): starvation, full_bag_leave, follow_going_home, follow_cannot_go.
+ * MOTIVOS (constantes abaixo): starvation, full_bag_leave, inactivity, follow_going_home, follow_cannot_go.
  * Um motivo desconhecido no arquivo é guardado assim mesmo (não faz mal) e avisado no log.
  *
  * RECARGA: como os apelidos (TargetAliases), um "reload listener" lê os arquivos ao abrir o mundo e de
@@ -54,13 +54,15 @@ public final class JnpcMessages extends SimpleJsonResourceReloadListener<JnpcMes
 	public static final String STARVATION = "starvation";
 	/** Motivo: o JNPC sai do servidor com a bolsa cheia e sem onde guardar. */
 	public static final String FULL_BAG_LEAVE = "full_bag_leave";
+	/** Motivo: o JNPC vai embora de vez depois de balance.inactivity_hours (Fase 5, etapa 5). */
+	public static final String INACTIVITY = "inactivity";
 	/** Motivo: o JNPC desiste de seguir o alvo e volta para casa (/tp, logout, longe demais...). */
 	public static final String FOLLOW_GOING_HOME = "follow_going_home";
 	/** Motivo: o alvo foi para uma dimensão proibida (End, dimensões de mods). */
 	public static final String FOLLOW_CANNOT_GO = "follow_cannot_go";
 
 	/** Os motivos que o código usa (para avisar no log de um motivo escrito errado no arquivo). */
-	private static final Set<String> KNOWN_KEYS = Set.of(STARVATION, FULL_BAG_LEAVE, FOLLOW_GOING_HOME, FOLLOW_CANNOT_GO);
+	private static final Set<String> KNOWN_KEYS = Set.of(STARVATION, FULL_BAG_LEAVE, INACTIVITY, FOLLOW_GOING_HOME, FOLLOW_CANNOT_GO);
 
 	/** Marca, numa frase, onde entra o nome do jogador. */
 	public static final String NICK_PLACEHOLDER = "{nick}";

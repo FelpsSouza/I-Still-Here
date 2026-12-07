@@ -12,7 +12,9 @@
  *    ticks gastando 6 de cansaço; com fome 20 e saturação, mais rápido (a cada 10 ticks);
  *  - piso da fome em hunger.starving_level (JnpcFoodData) e "sem comida" quando não sobra comida;
  *  - relógios do "sem comida" (patrulha starving_patrol_time + parado starving_idle_time) e da "bolsa
- *    cheia" (patrol.full_bag_patrol_time), com o mesmo fim de hoje: a saída de vez.
+ *    cheia" (patrol.full_bag_patrol_time), com o mesmo fim de hoje: a saída de vez;
+ *  - o fim por inatividade (Fase 5, etapa 5): passadas balance.inactivity_hours de sessão (WorkPace),
+ *    a sessão acaba (fim INACTIVITY) e o JNPC volta só para ir embora de vez, como ao vivo.
  *
  * POR QUE "POR EVENTOS" E NÃO TICK A TICK: um JNPC pode passar horas longe (72.000 ticks por hora).
  * O cálculo pula direto de um acontecimento ao próximo (cair 1 ponto de fome, recuperar 1 de vida,
@@ -99,6 +101,8 @@ public final class FarClock {
 		STARVATION,
 		/** Acabou por bolsa cheia sem onde guardar (patrol.full_bag_patrol_time completo). */
 		FULL_BAG,
+		/** Acabou por inatividade (Fase 5, etapa 5: balance.inactivity_hours de sessão; ver WorkPace). */
+		INACTIVITY,
 		/**
 		 * A vida acabou numa luta esperada (etapa 4). O cálculo deixa 1 de vida e a morte de verdade
 		 * (punição, JnpcDeath) é aplicada por quem chamou: JnpcManager (JNPC voltando) ou FarSimulation
@@ -224,8 +228,13 @@ public final class FarClock {
 		// nextFight(t) sorteia uma luta DEPOIS de t: partir de noFightEnd - 1 pula a parte segura da viagem.
 		long nextFight = fights == null ? Long.MAX_VALUE : fights.nextFight(Math.max(0L, noFightEnd - 1L));
 
-		while (!idle && t < ticks) {
-			long left = ticks - t;
+		// Fase 5, etapa 5: a sessão acaba de vez em balance.inactivity_hours (contadas desde o logout, com
+		// o servidor ligado). O cálculo não passa desse ponto. t = 0 é o começo desta sessão longe (farSince).
+		long inactivityAt = WorkPace.ticksUntilInactivity(WorkPace.sessionTicks(player, record.farSince()));
+		long limit = Math.min(ticks, inactivityAt);
+
+		while (!idle && t < limit) {
+			long left = limit - t;
 			boolean hurt = health < maxHealth;
 
 			// 1. Comer (só com comida; "sem comida" é para sempre, mesmo se aparecesse comida).
@@ -353,6 +362,12 @@ public final class FarClock {
 			food = (int) drained[2];
 		}
 
+		// Sessão viva até o fim do tempo pedido, mas a inatividade cai dentro dele: acaba ali. Vale também
+		// para o JNPC parado ("dormindo") ou já sem tarefa, que não saem do laço com outro fim.
+		if (end == End.NONE && inactivityAt <= ticks) {
+			end = End.INACTIVITY;
+			t = Math.max(t, inactivityAt);
+		}
 		return new Result(Math.min(t, ticks), food, saturation, exhaustion, tickTimer, health, starvingTicks, fullBagTicks, eaten,
 				tally.summary(fights), taskTicks, end);
 	}

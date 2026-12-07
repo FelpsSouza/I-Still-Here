@@ -752,11 +752,17 @@ public final class IStillHereCommand {
 	private static int list(CommandSourceStack source) {
 		MinecraftServer server = source.getServer();
 		Collection<JnpcRecord> records = JnpcSavedData.get(server).all();
+		// Fase 5, etapa 5: a fila (limite balance.max_jnpcs cheio), na ordem.
+		Collection<JnpcRecord> queued = JnpcSavedData.get(server).queued();
+		if (!queued.isEmpty()) {
+			String names = String.join(", ", queued.stream().map(JnpcRecord::name).toList());
+			source.sendSuccess(() -> Component.literal("Fila de JNPCs (" + queued.size() + "): " + names), false);
+		}
 		if (records.isEmpty()) {
 			source.sendSuccess(() -> Component.literal("Nenhum JNPC ativo."), false);
 			return 0;
 		}
-		source.sendSuccess(() -> Component.literal("JNPCs ativos: " + records.size()), false);
+		source.sendSuccess(() -> Component.literal("JNPCs ativos: " + records.size() + " de " + IStillHereConfig.BALANCE_MAX_JNPCS.get()), false);
 		long now = System.currentTimeMillis();
 		for (JnpcRecord record : records) {
 			ServerPlayer player = server.getPlayerList().getPlayer(record.uuid());
@@ -769,6 +775,9 @@ public final class IStillHereCommand {
 							+ String.format(java.util.Locale.ROOT, ", ritmo %d%% (sessão %.1f h)",
 									WorkPace.percentOfPlayer(jnpc, server.overworld().getGameTime()),
 									WorkPace.sessionTicks(jnpc, server.overworld().getGameTime()) / 72000.0)
+							// Etapa 5: quanto falta para ir embora de vez por inatividade (servidor ligado).
+							+ inactivityText(WorkPace.ticksUntilInactivity(
+									WorkPace.sessionTicks(jnpc, server.overworld().getGameTime())))
 							+ (record.pendingReplants().isEmpty() ? "" : ", " + record.pendingReplants().size() + " replantio(s) 2x2 esperando mudas")
 							+ (jnpc.brain() != null && jnpc.brain().huntWaitMinutes() > 0
 									? String.format(java.util.Locale.ROOT, ", próxima caça em %.1f min", jnpc.brain().huntWaitMinutes()) : "")
@@ -791,6 +800,19 @@ public final class IStillHereCommand {
 			source.sendSuccess(() -> Component.literal(line), false);
 		}
 		return records.size();
+	}
+
+	/**
+	 * Texto do /istillhere list para o tempo que falta até a saída por inatividade.
+	 *
+	 * @param ticks os ticks que faltam (Long.MAX_VALUE = regra desligada)
+	 * @return o texto (vazio com a regra desligada)
+	 */
+	private static String inactivityText(long ticks) {
+		if (ticks == Long.MAX_VALUE) {
+			return "";
+		}
+		return String.format(java.util.Locale.ROOT, ", vai embora em %.1f h", ticks / 72000.0);
 	}
 
 	/**

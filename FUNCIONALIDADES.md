@@ -85,6 +85,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ Itens do JNPC gastam 15% a mais, ao vivo e longe (config `balance.extra_wear`).
 - ✅ Drops das lutas longe vão ao Baú de Expedição quando a bolsa enche.
 - ✅ O JNPC trabalha a 70% da velocidade de um jogador (a ferramenta continua contando) e, a cada 3 h de sessão, cada bloco ou animal leva 15% a mais, até o piso de 40%. Ao vivo e longe; `/istillhere list` mostra o ritmo.
+- ✅ Depois de 24 h de servidor ligado sem o jogador, o JNPC diz uma fala e vai embora de vez (ao vivo e longe; a bolsa fica para o jogador). Config `balance.inactivity_hours`.
+- ✅ Limite de JNPCs (padrão 5, `balance.max_jnpcs`). Acima dele, quem desloga espera numa fila, sem fazer nada; abriu vaga, o primeiro da fila vira JNPC. Entrar no servidor tira o jogador da fila.
 - 🟡 Desgaste a mais da arma, do arco e da armadura nas lutas longe (mesma função, sem teste em jogo).
 
 ### Cena 13. Para o host do servidor
@@ -97,8 +99,6 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ## Parte 2 — O que está planejado
 
 ### Fase 5 — Equilíbrio (etapas que faltam)
-- ⬜ 24 h de servidor ligado sem o jogador encerram as tarefas.
-- ⬜ Limite de JNPCs (padrão 5) com fila.
 - ⬜ Phantoms não nascem por causa do JNPC; o JNPC não conta para dormir nem aparece no `/list`.
 - ⬜ Configuração completa: as constantes de regras do jogo vão para a config.
 - ⬜ Compatibilidade com o All The Mods 11: lápide (epitaphs), FTB Chunks, armazenamentos, mochilas.

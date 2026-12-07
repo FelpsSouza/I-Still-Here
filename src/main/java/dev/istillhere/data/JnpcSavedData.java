@@ -4,6 +4,10 @@
  * Serve para o mod lembrar quais JNPCs existiam quando o servidor desligou (ou travou) e recriá-los
  * no próximo início (JnpcManager.onServerStarted). Cada item da lista é uma ficha (JnpcRecord).
  *
+ * FILA (Fase 5, etapa 5): com o limite balance.max_jnpcs cheio, quem sai do servidor entra numa fila,
+ * guardada no mesmo arquivo (campo "queue"). A ficha da fila é a do logout; quando abre uma vaga, o
+ * JnpcManager cria o JNPC com ela. Entrar no servidor tira o jogador da fila.
+ *
  * Arquivo no disco: world/data/i_still_here/jnpcs.dat
  */
 package dev.istillhere.data;
@@ -38,7 +42,9 @@ public class JnpcSavedData extends SavedData {
 
 	/** Codec da lista: no arquivo, um campo "jnpcs" com a lista de fichas. */
 	public static final Codec<JnpcSavedData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-			JnpcRecord.CODEC.listOf().fieldOf("jnpcs").forGetter(data -> List.copyOf(data.records.values()))
+			JnpcRecord.CODEC.listOf().fieldOf("jnpcs").forGetter(data -> List.copyOf(data.records.values())),
+			// Campo novo da Fase 5 (etapa 5): opcional, para arquivos antigos (sem fila) continuarem valendo.
+			JnpcRecord.CODEC.listOf().optionalFieldOf("queue", List.of()).forGetter(data -> List.copyOf(data.queue.values()))
 	).apply(instance, JnpcSavedData::new));
 
 	/**
@@ -53,6 +59,9 @@ public class JnpcSavedData extends SavedData {
 	/** Fichas por UUID do jogador. LinkedHashMap mantém a ordem de criação (o /istillhere list fica estável). */
 	private final Map<UUID, JnpcRecord> records = new LinkedHashMap<>();
 
+	/** A fila (Fase 5, etapa 5), na ordem de chegada (LinkedHashMap mantém a ordem). */
+	private final Map<UUID, JnpcRecord> queue = new LinkedHashMap<>();
+
 	/** Cria uma lista vazia (mundo novo ou mundo sem o arquivo ainda). */
 	public JnpcSavedData() {
 	}
@@ -61,10 +70,14 @@ public class JnpcSavedData extends SavedData {
 	 * Cria a lista a partir das fichas lidas do disco (usado só pelo CODEC).
 	 *
 	 * @param loaded fichas lidas do arquivo
+	 * @param queued fichas da fila lidas do arquivo
 	 */
-	private JnpcSavedData(List<JnpcRecord> loaded) {
+	private JnpcSavedData(List<JnpcRecord> loaded, List<JnpcRecord> queued) {
 		for (JnpcRecord record : loaded) {
 			this.records.put(record.uuid(), record);
+		}
+		for (JnpcRecord record : queued) {
+			this.queue.put(record.uuid(), record);
 		}
 	}
 
@@ -119,6 +132,44 @@ public class JnpcSavedData extends SavedData {
 	 */
 	public Optional<JnpcRecord> findByName(String name) {
 		return this.records.values().stream().filter(record -> record.name().equalsIgnoreCase(name)).findFirst();
+	}
+
+	/**
+	 * Põe uma ficha no fim da fila (o jogador saiu com o limite de JNPCs cheio). Se ele já estava na
+	 * fila, a ficha velha sai e a nova vai para o fim.
+	 *
+	 * @param record a ficha do logout
+	 * @return a posição na fila (1 = o primeiro)
+	 */
+	public int enqueue(JnpcRecord record) {
+		this.queue.remove(record.uuid());
+		this.queue.put(record.uuid(), record);
+		this.setDirty();
+		return this.queue.size();
+	}
+
+	/**
+	 * Tira um jogador da fila (ele entrou no servidor, ou virou JNPC).
+	 *
+	 * @param uuid UUID do jogador
+	 * @return a ficha da fila, ou vazio se ele não estava nela
+	 */
+	public Optional<JnpcRecord> dequeue(UUID uuid) {
+		JnpcRecord removed = this.queue.remove(uuid);
+		if (removed != null) {
+			this.setDirty();
+		}
+		return Optional.ofNullable(removed);
+	}
+
+	/** @return o primeiro da fila, ou vazio */
+	public Optional<JnpcRecord> firstInQueue() {
+		return this.queue.values().stream().findFirst();
+	}
+
+	/** @return a fila, na ordem, só para leitura */
+	public Collection<JnpcRecord> queued() {
+		return Collections.unmodifiableCollection(this.queue.values());
 	}
 
 	/** @return todas as fichas, só para leitura (para mudar, use put/remove) */

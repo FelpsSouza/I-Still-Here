@@ -33,11 +33,13 @@ import dev.istillhere.data.PendingReplant;
 import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.data.ModAttachments;
 import dev.istillhere.task.JnpcTask;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -130,6 +132,13 @@ public final class JnpcManager {
 	private static final Map<UUID, JnpcPlayer> STARVATION_LEAVES = new LinkedHashMap<>();
 
 	/**
+	 * Fase 5, etapa 5: JNPCs cuja sessão longe acabou por inatividade (fim INACTIVITY do FarClock).
+	 * Voltam ao mundo só para ir embora de vez na próxima checagem (processInactivityLeaves), mesmo que
+	 * o relógio ao vivo discorde (por exemplo, o operador mudou balance.inactivity_hours no meio).
+	 */
+	private static final Set<UUID> INACTIVITY_DUE = new HashSet<>();
+
+	/**
 	 * Mortes pedidas neste tick (Fase 4, etapa 5): JNPC -> quem matou (texto). Processadas no fim do
 	 * tick, como as saídas por fome (tirar um jogador do mundo no meio de um evento de dano é arriscado).
 	 */
@@ -177,6 +186,7 @@ public final class JnpcManager {
 		DEPOSIT_TRIP_MILLIS.clear();
 		STARVATION_LEAVES.clear();
 		FULL_BAG_LEAVES.clear();
+		INACTIVITY_DUE.clear();
 		FarSimulation.reset();
 	}
 
@@ -230,6 +240,7 @@ public final class JnpcManager {
 		// relógio gravado: sai logo depois. O mesmo vale para a saída por bolsa cheia.
 		STARVATION_LEAVES.clear();
 		FULL_BAG_LEAVES.clear();
+		INACTIVITY_DUE.clear();
 	}
 
 	/**
@@ -314,6 +325,13 @@ public final class JnpcManager {
 		}
 		// A árvore que o JNPC cortava (TreeCut, Fase 5) fica para o jogador: a anotação some do .dat.
 		player.removeData(ModAttachments.TREE_CUT.get());
+		// Fase 5, etapa 5: entrar no servidor tira o jogador da fila de JNPCs. Ele recebe um aviso, para
+		// entender por que o personagem não fez nada enquanto ele esteve fora.
+		JnpcSavedData.get(player.level().getServer()).dequeue(player.getUUID()).ifPresent(queued -> {
+			IStillHere.LOGGER.info("{} logged in while waiting in the JNPC queue; removed from the queue", player.getPlainTextName());
+			player.sendSystemMessage(Component.literal("Enquanto você esteve fora, o servidor já tinha o máximo de JNPCs: "
+					+ "seu personagem ficou esperando na fila e não fez nenhuma tarefa."));
+		});
 		// A sessão de trabalho acaba (WorkPace): a próxima saída começa sem cansaço. ORDEM: depois do
 		// cálculo longe (FarSimulation.onPlayerLoggedIn, prioridade HIGH), que ainda usa o começo da sessão.
 		WorkPace.endSession(player);
@@ -397,6 +415,11 @@ public final class JnpcManager {
 		if (!serverStopping && server.getTickCount() % FarSimulation.CHECK_INTERVAL_TICKS == 0) {
 			FarSimulation.tick(server);
 		}
+		// Fase 5, etapa 5: uma vez por segundo, a inatividade dos JNPCs no mundo e a fila.
+		if (!serverStopping && server.getTickCount() % ARRIVAL_CHECK_INTERVAL_TICKS == 0) {
+			processInactivityLeaves(server);
+			processQueue(server);
+		}
 		if (PENDING.isEmpty()) {
 			return;
 		}
@@ -425,6 +448,16 @@ public final class JnpcManager {
 				continue;
 			}
 			JnpcSavedData data = JnpcSavedData.get(server);
+			// Fase 5, etapa 5: limite de JNPCs cheio → fila (o personagem fica parado no .dat, sem comer
+			// nem trabalhar, até abrir uma vaga; ver processQueue).
+			int max = IStillHereConfig.BALANCE_MAX_JNPCS.get();
+			if (data.all().size() >= max) {
+				int position = data.enqueue(pending.record());
+				IStillHere.LOGGER.info("JNPC limit reached ({} of {}): {} is waiting in the JNPC queue (position {})",
+						data.all().size(), max, pending.record().name(), position);
+				saveNow(server);
+				continue;
+			}
 			data.put(pending.record());
 			if (!spawn(server, pending.record())) {
 				data.remove(uuid);
@@ -551,6 +584,9 @@ public final class JnpcManager {
 				Optional<FarClock.Result> caught = FarClock.catchUp(jnpc, farRecord, server.overworld().getGameTime());
 				if (caught.isPresent() && caught.get().end() == FarClock.End.NONE && isPatrolLine(jnpc, farRecord.work().line())) {
 					farPatrolTicks = caught.get().taskTicks();
+				}
+				if (caught.isPresent() && caught.get().end() == FarClock.End.INACTIVITY) {
+					INACTIVITY_DUE.add(jnpc.getUUID());
 				}
 				if (caught.isPresent() && caught.get().end() == FarClock.End.DEATH) {
 					farKiller = JnpcDeath.killerName(caught.get().fights().killer());
@@ -694,6 +730,61 @@ public final class JnpcManager {
 			JnpcDeath.reviveLikeRespawn(jnpc);
 			jnpc.markDead(home);
 			remove(server, jnpc.getUUID(), Component.literal("Morreu na exploração"));
+		}
+	}
+
+	/**
+	 * Fase 5, etapa 5: o JNPC no mundo que passou de balance.inactivity_hours de sessão (servidor
+	 * ligado, desde o logout; ver WorkPace) diz uma fala do motivo "inactivity" e vai embora de vez, pelo
+	 * mesmo caminho da saída por fome. A vaga libera o primeiro da fila. Longe, quem acaba a sessão é o
+	 * FarClock (fim INACTIVITY): o JNPC volta na hora prevista e esta checagem o tira do mundo.
+	 *
+	 * @param server o servidor
+	 */
+	private static void processInactivityLeaves(MinecraftServer server) {
+		long now = server.overworld().getGameTime();
+		for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+			if (!(player instanceof JnpcPlayer jnpc) || jnpc.isRemoved()) {
+				continue;
+			}
+			// remove() do Set dá true se a sessão longe já tinha acabado por inatividade (ver INACTIVITY_DUE).
+			boolean farEnded = INACTIVITY_DUE.remove(jnpc.getUUID());
+			if (!farEnded && WorkPace.ticksUntilInactivity(WorkPace.sessionTicks(jnpc, now)) > 0L) {
+				continue;
+			}
+			sayToEveryone(server, jnpc, JnpcMessages.INACTIVITY);
+			IStillHere.LOGGER.info("JNPC of {} is leaving the server: {} h of session without the player",
+					jnpc.getPlainTextName(), IStillHereConfig.BALANCE_INACTIVITY_HOURS.get());
+			remove(server, jnpc.getUUID(), Component.literal("Saiu do servidor depois de muito tempo sem o jogador"));
+		}
+	}
+
+	/**
+	 * Fase 5, etapa 5: enquanto houver vaga (menos JNPCs que balance.max_jnpcs), o primeiro da fila vira
+	 * JNPC, com a ficha do logout, lendo o .dat como num logout normal. Quem está online (entrou de novo)
+	 * só sai da fila. Chamado uma vez por segundo.
+	 *
+	 * @param server o servidor
+	 */
+	private static void processQueue(MinecraftServer server) {
+		JnpcSavedData data = JnpcSavedData.get(server);
+		int max = IStillHereConfig.BALANCE_MAX_JNPCS.get();
+		while (data.all().size() < max) {
+			Optional<JnpcRecord> first = data.firstInQueue();
+			if (first.isEmpty()) {
+				return;
+			}
+			JnpcRecord record = first.get();
+			data.dequeue(record.uuid());
+			if (server.getPlayerList().getPlayer(record.uuid()) != null || isLoggingIn(server, record.uuid())) {
+				continue; // voltou ao servidor (o login já o tiraria da fila; aqui só por segurança)
+			}
+			IStillHere.LOGGER.info("A JNPC slot is free: {} leaves the JNPC queue and becomes a JNPC", record.name());
+			data.put(record);
+			if (!spawn(server, record)) {
+				data.remove(record.uuid());
+			}
+			saveNow(server);
 		}
 	}
 

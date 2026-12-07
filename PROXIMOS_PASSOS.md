@@ -141,6 +141,25 @@ Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
 
+### Etapa 5 concluída (24 h de inatividade e limite de JNPCs com fila)
+
+- **24 h:** `WorkPace.ticksUntilInactivity` usa o mesmo relógio de sessão da etapa 4 (servidor ligado, desde o logout). Ao vivo, `JnpcManager.processInactivityLeaves` (1 vez por segundo) faz o JNPC dizer uma fala do motivo novo `inactivity` (datapack `jnpc_messages`) e sair do servidor; a bolsa fica para o jogador, como numa saída por fome. Longe, o `FarClock` tem o fim novo `INACTIVITY`: o JNPC volta na hora prevista (ou quando alguém chega perto) e sai na mesma checagem, mesmo que o relógio ao vivo discorde (lista `INACTIVITY_DUE`).
+- **Limite e fila:** no logout, com `balance.max_jnpcs` JNPCs já existindo, o jogador entra na fila (`JnpcSavedData`, campo `queue`, salvo no mundo). Na fila nada acontece com o personagem. A cada segundo, `processQueue` transforma o primeiro da fila em JNPC enquanto houver vaga. Entrar no servidor tira o jogador da fila, com uma mensagem no chat. O tempo na fila não conta para as 24 h (a sessão só começa quando ele vira JNPC).
+- **Config `balance`:** `inactivity_hours` 24 (0 = nunca), `max_jnpcs` 5 (0 = nenhum JNPC). `/istillhere list` mostra "JNPCs ativos: n de max", a fila e "vai embora em X h".
+
+Testado com servidor + Watcher + Bob:
+- `max_jnpcs 1` com o JNPC da Alice no mundo: Bob deslogou e entrou na fila (posição 1). A fila sobreviveu a um reinício do servidor.
+- Ao vivo, `inactivity_hours 1` e `debug worktime Alice 0.995`: ~18 s depois a Alice disse a fala e saiu; na mesma hora Bob saiu da fila e virou JNPC.
+- Longe: `debug farclock Bob 70` → "session ended: INACTIVITY", o JNPC voltou, disse a fala e saiu.
+- `max_jnpcs 0`, Bob entrou, saiu (fila) e entrou de novo: saiu da fila. Config devolvida a 5 e 24.
+- **Observação do teste:** o `debug farclock` adianta só o relógio longe, não o começo da sessão; por isso o primeiro teste longe (antes da lista `INACTIVITY_DUE`) voltou a patrulhar. No uso real o tempo longe passa de verdade e as duas contas batem; a lista deixa a saída garantida nos dois casos.
+
+Decisões tomadas pelo Claude na etapa 5 (**a confirmar com o usuário**):
+- A fila guarda a ficha do logout (posição, tarefas); quem sai da fila vira JNPC no lugar onde deslogou.
+- O jogador que entra estando na fila recebe a mensagem "seu personagem ficou esperando na fila e não fez nenhuma tarefa".
+- Baixar `max_jnpcs` não tira JNPCs que já existem: só os próximos logouts entram na fila.
+- Mudar `inactivity_hours` vale para os JNPCs ao vivo no próximo segundo; para um JNPC longe, o fim previsto foi calculado com o valor antigo e só é refeito quando ele volta.
+
 ### Etapa 4 concluída (eficiência de 70% e rendimento decrescente)
 
 - Classe nova **`jnpc/WorkPace.java`** com a conta: tempo por bloco = tempo de um jogador / `balance.efficiency` × cansaço; cansaço = mínimo(1 + `balance.fatigue_per_step` × degraus, 1 / `balance.min_performance`); degraus = horas de sessão / `balance.fatigue_step_hours`, arredondado para baixo.

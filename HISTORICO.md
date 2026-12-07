@@ -213,6 +213,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** as falas, os avisos, os comentários da config e os comentários do código passaram a dizer "jogador" ("o Jogador" nas falas do JNPC). Os nomes em inglês do código (`owner`) ficaram, por serem identificadores. O `DESIGN.md` e o `CLAUDE.md` mudam no fechamento da fase. Falta o comando para o jogador escolher como quer ser chamado.
 **Lição:** o vocabulário do mod também é design: palavras com peso histórico pedem cuidado mesmo em comentários.
 
+### 24 h longe: o JNPC voltou e continuou trabalhando
+**Problema (teste):** o cálculo longe disse "sessão acabou por inatividade", mas o JNPC voltou ao mundo e retomou a patrulha.
+**Causa:** o comando de teste `debug farclock` adianta só o relógio longe; a checagem ao vivo usa o começo da sessão, que não andou. Duas contas do mesmo fato discordaram. (Antes disso, o JNPC tinha saído do mundo com o Watcher por perto: espectador não segura o JNPC no mundo, só um jogador "de verdade".)
+**Solução:** quando o cálculo longe termina em inatividade, o JNPC fica marcado para sair na volta, sem depender da segunda conta.
+**Lição:** quando duas partes do código decidem a mesma coisa, a primeira decisão deve ser levada adiante, não recalculada.
+
 ---
 
 ## Lições gerais
