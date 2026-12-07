@@ -1,10 +1,10 @@
 # I Still Here
 
-> *Your character stays in the world after you log out.* — Mod NeoForge para Minecraft 26.1.2, pensado para servidores multiplayer e para o modpack All The Mods.
+> *Your character stays in the world after you log out.* Mod NeoForge para Minecraft 26.1.2, pensado para servidores multiplayer e para o modpack All The Mods.
 
-Quando um jogador sai do servidor, o personagem dele **continua no mundo** como um NPC, o **JNPC**. Ele faz as tarefas que o jogador escreveu num livro, como patrulhar a base, seguir um amigo, minerar, coletar ou caçar, por um tempo limitado pela comida que leva. Quando o jogador volta, o JNPC some e o jogador continua exatamente de onde o personagem parou.
+Quando um jogador sai do servidor, o personagem dele **continua no mundo** como um NPC, o **JNPC**. Ele faz as tarefas que o jogador escreveu num livro, por um tempo limitado pela comida que leva: patrulhar a base, seguir um amigo, minerar, coletar ou caçar. Quando o jogador volta, o JNPC some e o jogador continua exatamente de onde o personagem parou, com o que ele juntou.
 
-> **Status: em desenvolvimento (alfa).** O mod está sendo **reconstruído em NeoForge 26.1.2**. As Fases 1 a 3 foram feitas antes em Fabric 1.21.11 (tag `v0.3.0-mc1.21.11`); em NeoForge, as **Fases 1, 2 e 3 estão prontas** e a Fase 4 vem a seguir. Não use em servidores de produção ainda.
+> **Status: em desenvolvimento (alfa).** As **Fases 1 a 4 estão prontas** em NeoForge 26.1.2, e a **Fase 5 (Equilíbrio) está em andamento**. As Fases 1 a 3 foram feitas antes em Fabric 1.21.11 (tag `v0.3.0-mc1.21.11`) e depois refeitas em NeoForge. Não use em servidores de produção ainda.
 
 ---
 
@@ -12,11 +12,12 @@ Quando um jogador sai do servidor, o personagem dele **continua no mundo** como 
 
 1. **Você sai do servidor** e o seu personagem fica no lugar, com a mesma skin, armadura, itens na mão, vida e XP. Os outros jogadores continuam vendo você.
 2. **Ele trabalha enquanto você está fora**, seguindo as tarefas do livro **To Do List**.
-3. **Você volta** e o JNPC some. Você assume o personagem onde ele estiver, com tudo o que ele tinha.
+3. **Longe de todos os jogadores**, ele sai do mundo e vira só dados: o tempo que passa é calculado (fome, lutas, rendimento), sem pesar no servidor.
+4. **Você volta**, o JNPC some e você assume o personagem onde ele estiver, com tudo o que ele tinha e a bolsa do que coletou.
 
 Nada é duplicado nem perdido, nem itens, nem XP, nem durabilidade, mesmo com reinício ou crash do servidor. O estado do personagem passa sempre pelo arquivo do próprio jogador (`playerdata/<uuid>.dat`), e nunca existem duas cópias dele ao mesmo tempo.
 
-O JNPC é um **jogador falso**, como no mod [Carpet](https://github.com/gnembon/fabric-carpet) (a ideia; o código é próprio). Para o jogo e para outros mods, ele é um jogador comum: funciona com mods de lápide, de proteção de terreno (claims), de log e com as gamerules.
+O JNPC é um **jogador falso**, como no mod [Carpet](https://github.com/gnembon/fabric-carpet) (a ideia; o código é próprio). Para o jogo e para outros mods, ele é um jogador comum: funciona com mods de lápide, de proteção de terreno (claims), de log e com as gamerules. Ele quebra blocos pelo caminho normal de um jogador, então proteção de spawn e claims valem para ele também.
 
 ---
 
@@ -33,62 +34,85 @@ patrulhar 16 ativo
 
 | Tarefa | Inglês | O que faz |
 |---|---|---|
-| `patrulhar [raio] [pacifico ou ativo]` | `patrol [radius] [peaceful or active]` | Anda em volta da base, dentro do raio em blocos (padrão 16). **Pacífico** só luta para se defender; **ativo** também ataca mobs hostis dentro do raio. Sem o modo, vale o padrão do servidor (ativo). |
+| `patrulhar [raio] [pacifico ou ativo]` | `patrol [radius] [peaceful or active]` | Anda em volta da base, dentro do raio (padrão 16 blocos), colhendo, replantando e cortando árvores. **Pacífico** só luta para se defender; **ativo** também caça e ataca monstros dentro do raio. Sem o modo, vale o padrão do servidor (ativo). |
 | `seguir <jogador>` | `follow <player>` | Anda atrás de um jogador, inclusive através de portais do Nether, e o defende. |
-| `minerar <alvo> [raio]` | `mine <target> [radius]` | Quebra os blocos do alvo em volta da base (padrão 16 blocos): `carvão`, `ferro`, `minérios`, `pedra`... ou uma tag com `#` (`#c:ores/iron`). Só o que está à vista: nada de túneis. |
+| `minerar <alvo> [raio]` | `mine <target> [radius]` | Quebra os blocos do alvo em volta da base: `carvão`, `ferro`, `minérios`, `pedra`... ou uma tag com `#` (`#c:ores/iron`). Funciona com blocos de outros mods. |
 | `coletar <alvo> [raio]` | `collect <target> [radius]` | O mesmo que minerar, com nomes de "coleta": `madeira`, `carvalho`, `areia`... Só árvores naturais (casas de madeira ficam). |
-| `caçar [alvo] [raio]` | `hunt [target] [radius]` | Caça animais em volta da base: sem alvo, qualquer animal caçável; ou `vaca`, `porco`, `galinha`, `ovelha`, `coelho`, `coguvaca`. |
+| `caçar [alvo] [raio]` | `hunt [target] [radius]` | Caça animais em volta da base: sem alvo, qualquer animal caçável; ou `vaca`, `porco`, `galinha`, `ovelha`, `coelho`, `coguvaca`, ou uma tag com `#`. |
 
-Se uma tarefa não pode começar (ex.: o amigo do "seguir" está offline ou longe), o JNPC passa para a linha de baixo.
+Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há mais nada para minerar), o JNPC passa para a linha de baixo.
 
-- **Validação:** ao fechar o livro, o servidor confere o texto e avisa os erros no chat.
-- **Dono:** o livro pertence a quem escreve nele primeiro. Livro de outro jogador não vale.
+- **Validação:** ao fechar o livro, o servidor confere o texto e avisa os erros no chat. Linha com erro é ignorada.
+- **De quem é o livro:** do primeiro jogador que escreve nele. Livro de outro jogador não vale.
 - **Base:** é o seu ponto de respawn (cama ou âncora de renascimento). Sem nenhum dos dois, é o spawn do mundo.
 - **Sem livro (ou sem tarefas válidas):** o JNPC fica parado onde você saiu.
 - **Perdeu o livro?** Faça outro com **livro + pena + carne** (crua ou assada), em qualquer grade 2x2.
 
+### Patrulha: colheita, árvores e caça
+
+- **Colheita:** colhe só o que está maduro e replanta com a semente da própria colheita (trigo, cenoura, batata, beterraba, verruga do Nether, cana, bambu, cacto, melão, abóbora e outras). Cana, bambu e cacto ficam com a base; melão e abóbora ficam com o caule.
+- **Árvores:** corta só árvores naturais, quebra as folhas até ter a muda e replanta a espécie certa.
+  - Árvore 2x2: quebra folhas só até ter as 4 mudas.
+  - O pinheiro gigante nunca é replantado em 2x2, porque espalha podzol; as mudas ficam na bolsa.
+  - Árvore 2x2 alta: ele sobe por uma **escada caracol** aberta dentro do tronco e corta tudo na descida.
+  - Tronco fino alto: ele sobe numa **torre de blocos** da bolsa e depois a desmonta.
+  - Se ele sair do mundo no meio de uma árvore, termina a mesma árvore quando voltar.
+- **Caça (só na patrulha ativa):** um animal a cada 2 min (configurável). Nunca caça animais com nome, na guia, domesticados, selados, filhotes ou em cercados, e sempre deixa pelo menos 2 adultos de cada espécie.
+
+### Minerar e coletar
+
+- Só blocos à mostra, sem cavar túneis. A exceção: até 2 "blocos de acesso" para alcançar um bloco escondido de um veio já começado, ou um tronco atrás de folhas.
+- Escolhe a ferramenta mais rápida e nunca usa uma ferramenta quase quebrada. Fortuna e Toque Suave valem.
+- Não quebra bloco encostado em lava nem o bloco em que está pisando, e nunca cava um buraco para baixo de si.
+
 ### Regras do "seguir"
 
 - Se o alvo atravessa um **portal do Nether**, o JNPC anda até o mesmo portal e atravessa também.
-- Se o alvo vai para o **End** ou para uma dimensão não liberada pelo servidor, o JNPC avisa *"Não posso ir para lá."*.
-- Se o alvo some sem portal (`/tp`, pérola, morte, logout) ou se afasta demais, o JNPC avisa *"Estou voltando para casa."*.
-- **Voltar para casa:** se a base estiver perto, ele vai a pé. Se estiver longe, ele some quando não houver ninguém por perto e "viaja" até a base pelo tempo que levaria andando. Se você entrar durante a viagem, aparece na base.
-- **Defesa:** o JNPC ataca mobs hostis que machucam o alvo ou que o alvo ataca (nunca jogadores, pets, aldeões ou golems), usando a melhor arma do inventário, arco ou besta com munição e escudo. Creepers, só de longe. Com vida baixa (30%), ele se afasta.
-- **Poções:** se tiver poções de **arremesso** benéficas, joga no alvo quando ele está com pouca vida, pegando fogo, sem ar ou no começo de uma luta.
-
-### Patrulha: colheita, árvores e caça
-
-- Nas duas patrulhas, o JNPC **colhe e replanta** plantações maduras (trigo, cenoura, batata, beterraba, verruga do Nether, cana, bambu, cacto, melão e abóbora presos ao caule, cacau, frutas doces e brilhantes).
-- Sem planta para colher, ele **corta árvores naturais** dentro do raio, quebra as folhas para ganhar mudas (nunca com tesoura) e replanta a muda no lugar.
-- Na patrulha **ativa**, ele também **caça** (com 2 min de intervalo entre um animal e outro, configurável).
-- **Animais protegidos:** com nome, na guia, domesticados, selados, filhotes e animais em cercados nunca são caçados. Ele também sempre deixa pelo menos 2 adultos de cada espécie por perto.
+- Se o alvo vai para o **End** ou para uma dimensão não liberada pelo servidor, o JNPC avisa que não pode ir e volta para casa.
+- Se o alvo some sem portal (`/tp`, pérola, morte, logout) ou se afasta demais, o JNPC avisa e volta para casa.
+- **Voltar para casa:** se a base estiver perto, ele vai a pé. Se estiver longe, ele some quando não houver ninguém por perto e "viaja" até a base pelo tempo que levaria andando. Um jogador perto do caminho encontra o JNPC, que termina a viagem a pé.
+- **Defesa:** ataca monstros que machucam o alvo ou que o alvo ataca (nunca jogadores, pets, aldeões ou golems). Contra creepers, mantém distância.
+- **Poções:** se tiver poções de **arremesso** benéficas, joga no alvo quando ele está com pouca vida, pegando fogo, sem ar ou no começo de uma luta. Nunca joga se houver um monstro no raio do respingo.
+- Com vida baixa, ele para de atacar e se afasta.
 
 ### Fome, bolsa de expedição e Baú de Expedição
 
-- **A comida é o relógio.** O JNPC come a comida do inventário (da que enche menos para a que enche mais). Trabalho pesado gasta mais fome que andar. Sem comida, ele patrulha a base por 10 min procurando comida, fica 2 min parado e sai do servidor.
-- **Bolsa de expedição:** tudo o que o JNPC coleta (blocos, colheita, carne, XP) vai para uma bolsa separada do seu inventário. Quando você volta, a bolsa é entregue: o que não couber vai para um baú ao seu lado.
+- **A comida é o relógio.** O JNPC come a comida do inventário, da que enche menos para a que enche mais. Trabalho pesado gasta mais fome que andar. Sem comida, ele patrulha a base por 10 min, fica 2 min parado, diz uma frase no chat e sai do servidor.
+- **Bolsa de expedição:** tudo o que o JNPC coleta (blocos, colheita, carne, drops e XP) vai para uma bolsa separada do seu inventário. Quando você volta, a bolsa é entregue, e o que não couber vai para um baú ao seu lado.
 - **Baú de Expedição:** segurando o livro, **Shift + botão direito** num baú (ou barril) que você já pode abrir. Com a bolsa cheia, o JNPC leva tudo até ele e volta ao trabalho. Clique de novo no mesmo baú para desmarcar.
+- **Baú cheio, quebrado ou recusado:** ele cria até 3 baús temporários ao lado do Baú de Expedição, que somem quando ficam vazios.
 - Sem Baú de Expedição e com a bolsa cheia na patrulha, ele só patrulha por 15 min e depois sai do servidor.
 
-### Dano, pillagers e Mau Presságio
+### Longe dos jogadores (simulação preguiçosa)
 
-- O JNPC leva dano normal. Um golpe que o **mataria** é anulado, e ele faz a viagem para casa.
-- Ele **foge de pillagers** (illagers e ravager) e evita a área por alguns minutos. Só luta com eles se ficar encurralado.
+- Sem nenhum jogador por perto (a distância de simulação do servidor), o JNPC sai do mundo e vira só dados. Quando alguém chega perto, ele volta onde estaria.
+- Longe, o tempo é **calculado**: fome e comida, lutas esperadas e rendimento. O tempo com o servidor desligado não conta.
+- **Minerar, coletar e caçar longe são por valor esperado:** nada é quebrado nem morto no mundo, e os itens são sorteados pelas loot tables reais do jogo.
+- **A patrulha longe** é feita de verdade e acelerada quando ele volta ao mundo: colheita, árvores e replantio.
+- Com a bolsa cheia longe, ele faz a ida e volta ao Baú de Expedição.
+
+### Perigo, combate e morte
+
+- **Perigo da área:** os monstros que podem aparecer ali pelas regras de spawn do jogo (bioma, estruturas, luz, dia e noite), contra a armadura e a melhor arma do JNPC. Chefes e o Warden ficam de fora (tag `jnpc_risk_ignored`).
+- **Terras desconhecidas:** uma área que nenhum jogador viu tem perigo sorteado pela dificuldade do mundo e recompensas em dobro.
+- **Combate:** com arco ou besta e munição, ele atira com o alvo a mais de 5 blocos e ninguém na linha de tiro; perto, usa a espada.
+- **Morte do JNPC:** o golpe que o mataria vira a "morte do JNPC".
+  - **Sem keepInventory e sem lápide:** perde de 60% a 80% da bolsa (itens e XP), e os itens equipados perdem de 75% a 90% da durabilidade que resta.
+  - **Com keepInventory ou mod de lápide:** nada se perde, mas todo o inventário perde de 75% a 90% da durabilidade que resta, e o XP da bolsa chega pela metade.
+  - Nunca quebra um item. Você não vê tela de morte: entra na base, com vida e fome cheias, e recebe um aviso.
+
+### Pillagers e Mau Presságio
+
+- Ele **foge de pillagers** e companhia (tag `jnpc_flee_from`) e evita a área por alguns minutos. Só luta com eles se ficar encurralado.
 - Se você saiu com **Mau Presságio**, o efeito continua correndo no JNPC, mas ele não entra em vilas: nada de raid enquanto você está fora.
-- O JNPC não pega itens, XP nem flechas do chão e não ganha conquistas no seu lugar.
 
----
+### Equilíbrio (anti-farm)
 
-## Recursos
-
-**Prontos em NeoForge (Fases 1, 2 e 3)**
-- JNPC aparece no logout e some no login, sem duplicar nem perder nada.
-- Sobrevive a reinício e a crash do servidor.
-- O JNPC não aparece no TAB, não ocupa vaga no limite de jogadores e não gera "entrou/saiu do jogo" no chat.
-- Livro To Do List, tarefas de **patrulhar** (pacífico e ativo) e **seguir** (com portais, defesa e poções), viagem para casa.
-- Combate, fuga de pillagers, Mau Presságio sem raid, configuração do servidor.
-- Comandos `/istillhere list`, `clear`, `debug` e de configuração.
-- Fome real, bolsa de expedição, quebra de blocos pelo caminho normal do jogador (claims e logs funcionam), tarefas `minerar`, `coletar` e `caçar`, Baú de Expedição, colheita, árvores e caça na patrulha.
+- Os itens do JNPC gastam **15% a mais** de durabilidade, ao vivo e longe.
+- Ele trabalha a **70% da velocidade** de um jogador, e o rendimento cai **15% a cada 3 h** de sessão, até o piso de 40%.
+- Depois de **24 h** de servidor ligado sem o jogador, ele diz uma frase e vai embora de vez. A bolsa fica guardada para o jogador.
+- **Limite de JNPCs** (padrão 5): acima dele, quem sai do servidor espera numa fila, sem fazer nada. Quando abre uma vaga, o primeiro da fila vira JNPC.
+- Ele não pega itens, XP nem flechas do chão e não ganha conquistas no seu lugar.
 
 ---
 
@@ -96,15 +120,17 @@ Se uma tarefa não pode começar (ex.: o amigo do "seguir" está offline ou long
 
 | Fase | Objetivo | Status |
 |---|---|---|
-| 1. MVP | JNPC aparece no logout e some no login | ✅ Concluída em NeoForge |
-| 2. Livro | Tarefas por texto: patrulhar e seguir, combate, poções, pillagers | ✅ Concluída em NeoForge |
-| 3. Coleta | Minerar, coletar e caçar, Baú de Expedição, fome, colheita e árvores | ✅ Concluída em NeoForge |
-| 4. Longe | Simulação preguiçosa completa, risco, combate e morte | Planejada |
-| 5. Equilíbrio | Anti-farm e compatibilidade com outros mods | Planejada |
+| 1. MVP | JNPC aparece no logout e some no login | ✅ Concluída |
+| 2. Livro | Tarefas por texto: patrulhar e seguir, combate, poções, pillagers | ✅ Concluída |
+| 3. Coleta | Minerar, coletar e caçar, Baú de Expedição, fome, colheita e árvores | ✅ Concluída |
+| 4. Longe | Simulação preguiçosa, perigo da área, combate esperado, morte, arco e besta | ✅ Concluída |
+| 5. Equilíbrio | Anti-farm, limite de JNPCs, configuração completa e compatibilidade com o All The Mods 11 | 🚧 Em andamento |
 | 6. Eventos | Pedido de Socorro, avisos com fogos e chifre, Diário de Expedição | Planejada |
 | 7. Cliente | Telas e visuais próprios | Planejada |
 
-Os detalhes de cada fase estão no [DESIGN.md](DESIGN.md).
+**Ainda na Fase 5:** phantoms, sono e `/list` sem contar o JNPC; as regras fixas no código passando para a config; compatibilidade com lápides, FTB Chunks, armazenamentos e mochilas do ATM11.
+
+A lista completa do que já funciona e do que está planejado fica em [FUNCIONALIDADES.md](FUNCIONALIDADES.md). As regras de cada fase estão no [DESIGN.md](DESIGN.md).
 
 ---
 
@@ -125,14 +151,10 @@ O mod é **obrigatório no servidor e no cliente**: jogadores sem o mod não ent
 
 | Comando | O que faz |
 |---|---|
-| `/istillhere list` | Lista os JNPCs ativos, onde estão e o que estão fazendo. |
-| `/istillhere clear <jogador>` | Remove o JNPC de um jogador com segurança; o estado volta ao dono no próximo login. |
-| `/istillhere <área> [chave] [valor]` | Mostra ou muda a configuração (ver abaixo). |
-| `/istillhere debug walk <jogador> <x y z>` | Teste: faz o JNPC andar até um bloco. |
-| `/istillhere debug restart <jogador>` | Teste: relê o livro do JNPC e recomeça da primeira tarefa. |
-| `/istillhere debug bag <jogador>` | Teste: mostra a bolsa de expedição, o Baú de Expedição e os avisos guardados. |
-| `/istillhere debug huntcheck <jogador>` | Teste: lista os animais perto do JNPC e diz se cada um pode ser caçado ou por que não. |
-| `/istillhere debug hunger`, `speed`, `starve`, `break`, `setchest`, `fillbag`, `depositfail`, `overflow` | Outros comandos de teste (fome, tempo, quebra de bloco, baú e bolsa). |
+| `/istillhere list` | Lista os JNPCs (no mundo, longe ou viajando), o que estão fazendo, a fome, a bolsa, o ritmo, quanto falta para irem embora e a fila de espera. |
+| `/istillhere clear <jogador>` | Remove o JNPC de um jogador com segurança; o estado volta ao jogador no próximo login. |
+| `/istillhere <área> [chave] [valor]` | Mostra ou muda a configuração, sem reiniciar (ver abaixo). |
+| `/istillhere debug ...` | Comandos de teste: `walk`, `restart`, `hunger`, `speed`, `starve`, `bag`, `bagitem`, `fillbag`, `pillarblocks`, `depositfail`, `overflow`, `break`, `setchest`, `huntcheck`, `risk`, `combat`, `farclock` e `worktime`. Cada um está descrito no cabeçalho de `IStillHereCommand.java`. |
 
 ---
 
@@ -142,25 +164,37 @@ O arquivo é `config/i_still_here-server.toml` (comentado; criado no primeiro in
 Os operadores também podem mudar os valores no jogo, sem reiniciar:
 
 ```
-/istillhere follow              mostra as chaves da área "follow" e os valores atuais
-/istillhere follow defend_range 20
+/istillhere balance              mostra as chaves da área "balance" e os valores atuais
+/istillhere balance max_jnpcs 10
 ```
 
-| Área | Exemplos de chaves |
+| Área | Chaves |
 |---|---|
 | `follow` | `defend_range`, `chase_limit`, `retreat_health`, `assist_attack`, `start_distance`, `lose_distance`, `portal_timeout`, `dimensions` |
 | `potions` | `heal_below`, `cooldown` |
 | `patrol` | `default_mode`, `max_radius`, `default_radius`, `home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`, `full_bag_patrol_time`, `min_adults`, `pen_radius`, `hunt_interval` |
 | `raids` | `flee_distance`, `avoid_time` |
-| `hunger` | `work_cost`, `walk_cost`, `starving_level`, `starving_patrol_time`, `starving_idle_time` |
-| `gather` | `default_radius`, `max_radius`, `access_blocks`, `min_tool_durability`, `bag_slots`, `overflow_chest_radius`, `chest_max_distance` |
+| `hunger` | `work_cost`, `walk_cost`, `hunt_wait_cost`, `starving_level`, `starving_patrol_time`, `starving_idle_time` |
+| `gather` | `bag_slots`, `overflow_chest_radius`, `min_tool_durability`, `default_radius`, `max_radius`, `access_blocks`, `chest_max_distance`, `max_temporary_chests`, `max_pillar_height`, `max_tree_pillar_height` |
+| `far` | `vanish_delay`, `work_time_multiplier`, `walk_seconds_per_block`, `hunt_interval_multiplier`, `blocks_per_tick`, `trees_per_tick`, `big_tree_blocks`, `big_tree_blocks_per_tick`, `travel_safe_minutes` |
+| `risk` | `encounters_per_hour`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods` |
+| `balance` | `extra_wear`, `efficiency`, `fatigue_step_hours`, `fatigue_per_step`, `min_performance`, `inactivity_hours`, `max_jnpcs` |
 
-Listas por **datapack** (em `data/i_still_here/`):
-- `tags/entity_type/jnpc_flee_from.json`: mobs dos quais o JNPC foge; `tags/entity_type/jnpc_huntable.json`: animais caçáveis.
-- `tags/potion/jnpc_blocked.json`: poções que ele nunca joga; `tags/item/jnpc_inedible.json`: comidas que ele nunca come.
-- `tags/block/jnpc_crops.json`, `jnpc_tall_plants.json`, `jnpc_stem_fruits.json`, `jnpc_extra_plants.json`, `jnpc_pickable_plants.json`: o que a patrulha colhe.
-- `tags/block/jnpc_chest_refused.json`: blocos que não servem de Baú de Expedição.
-- `jnpc_targets/*.json` e `jnpc_hunt_targets/*.json`: os apelidos do livro (`carvão`, `vaca`...). Um datapack próprio do servidor pode acrescentar apelidos.
+### Datapacks
+
+Nenhum bloco, item ou mob está fixo no código: tudo vem de tags e arquivos em `data/i_still_here/`, que um datapack do servidor pode trocar ou completar.
+
+| Arquivo | Para que serve |
+|---|---|
+| `jnpc_targets/*.json`, `jnpc_hunt_targets/*.json` | Apelidos do livro (`carvão`, `madeira`, `vaca`...). |
+| `jnpc_messages/*.json` | Frases que o JNPC diz no chat (sem comida, bolsa cheia, desistência do seguir, saída depois de 24 h). `{nick}` vira o nome do JNPC. |
+| `tags/block/jnpc_crops`, `jnpc_tall_plants`, `jnpc_stem_fruits`, `jnpc_extra_plants`, `jnpc_pickable_plants`, `jnpc_food_plants` | O que a patrulha colhe, e o que vem primeiro quando ele está sem comida. |
+| `tags/block/jnpc_tree_soil`, `jnpc_hand_breakable`, `jnpc_diggable` | Solo de árvore, blocos que ele quebra com a mão e blocos que podem ser "blocos de acesso". |
+| `tags/block/jnpc_chest_refused` | Blocos que não servem de Baú de Expedição. |
+| `tags/item/jnpc_inedible`, `jnpc_pillar_blocks`, `jnpc_no_square_replant` | Comidas que ele nunca come, blocos da torre e mudas que nunca são plantadas em 2x2. |
+| `tags/entity_type/jnpc_flee_from`, `jnpc_huntable` | Mobs dos quais ele foge e animais que ele pode caçar. |
+| `tags/entity_type/jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` | Ajustes do cálculo de perigo. |
+| `tags/potion/jnpc_blocked` | Poções que ele nunca joga. |
 
 ---
 
@@ -177,7 +211,7 @@ O `.jar` fica em `build/libs/`.
 - **O Gradle e o mod usam Java 25.** O arquivo `gradle/gradle-daemon-jvm.properties` pede um JDK 25 ao Gradle; se ele não achar um instalado, baixa sozinho.
 - **Para testar localmente:**
   - `./gradlew runServer` abre um servidor de desenvolvimento (na primeira vez, aceite a EULA em `run/eula.txt`).
-  - `./gradlew runClientAlice` e `./gradlew runClientBob` abrem clientes que entram sozinhos em `localhost` com esses nomes (use `online-mode=false` em `run/server.properties`).
+  - `./gradlew runClientAlice`, `runClientBob` e `runClientWatcher` abrem clientes que entram sozinhos em `localhost` com esses nomes (use `online-mode=false` em `run/server.properties`). O Watcher serve para observar os testes como espectador. Atenção: um espectador não mantém o JNPC no mundo.
 
 ---
 
@@ -186,8 +220,10 @@ O `.jar` fica em `build/libs/`.
 | Arquivo | Conteúdo |
 |---|---|
 | [DESIGN.md](DESIGN.md) | Documento de design: regras do jogo, decisões e roadmap. É a fonte da verdade do projeto. |
+| [FUNCIONALIDADES.md](FUNCIONALIDADES.md) | O que o JNPC já faz (roteiro de demonstração) e o que está planejado. |
 | [GUIA_DO_CODIGO.md](GUIA_DO_CODIGO.md) | Mapa do código: o que cada arquivo faz, o fluxo principal, onde mudar cada regra e um glossário. |
-| [PROXIMOS_PASSOS.md](PROXIMOS_PASSOS.md) | Estado atual, decisões da fase em andamento e próximos passos. |
+| [PROXIMOS_PASSOS.md](PROXIMOS_PASSOS.md) | Estado atual, decisões da fase em andamento, testes feitos e próximos passos. |
+| [HISTORICO.md](HISTORICO.md) | Problemas encontrados no desenvolvimento, as causas, as soluções e as lições. |
 | [CLAUDE.md](CLAUDE.md) | Instruções usadas no desenvolvimento assistido por IA (Claude Code). |
 
 Todo o código é **comentado em português**, pensado para quem quer estudar e alterar o mod.
@@ -196,4 +232,4 @@ Todo o código é **comentado em português**, pensado para quem quer estudar e 
 
 ## Licença
 
-Este projeto está atualmente sob a licença [CC0 1.0](LICENSE), herdada do template oficial do Fabric (primeira versão do projeto). A licença definitiva ainda será escolhida.
+Este projeto está atualmente sob a licença [CC0 1.0](LICENSE), herdada do template da primeira versão do projeto. A licença definitiva ainda será escolhida.
