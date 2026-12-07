@@ -91,6 +91,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `jnpc/JnpcDeath.java` | **A morte e a punição**: perda de parte da bolsa e desgaste dos itens (regras diferentes com keepInventory ou mod de lápide), sem tela de morte; o dono volta na base com um aviso. |
 | `jnpc/WorkScanner.java` | Na saída para longe, anota o que a tarefa pode render: os blocos-alvo à mostra de minerar/coletar e os animais caçáveis (com as regras da caça). |
 | `jnpc/FarWork.java` | **O rendimento longe** por valor esperado: cada bloco ou animal anotado vira o sorteio da loot table real, com o tempo de trabalho e o freio anti-farm; bolsa cheia → `FarDeposit`. |
+| `jnpc/ExtraWear.java` | **Desgaste a mais do JNPC** (Fase 5, anti-farm, config `balance.extra_wear`, padrão 15%). Ao vivo, guarda a fração de cada item e só aplica pontos inteiros; longe, a conta já sai arredondada para baixo. Desliga o mixin enquanto aplica o desgaste longe, para não cobrar duas vezes. |
 | `jnpc/FarDeposit.java` | A ida ao Baú de Expedição no cálculo longe: tira a ida e volta do tempo de trabalho e guarda a bolsa de verdade (chunk do baú carregado só naquele instante). |
 | `jnpc/JnpcPlayer.java` | O JNPC em si: um `ServerPlayer` (jogador falso). Roda a física só quando está "acordado" (com tarefa, luta ou fuga) e chama o cérebro a cada tick. |
 | `jnpc/JnpcConnection.java` | A "conexão de mentira" do JNPC: canal embutido de teste, configurado como cliente NeoForge completo; descarta tudo o que o servidor manda. |
@@ -175,6 +176,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `mixin/ClientboundPlayerInfoUpdatePacketMixin.java` | Esconde os JNPCs do TAB, mantendo a skin. |
 | `mixin/BookEditMixin.java` | Avisa o `ToDoListBook` quando um livro é editado ou assinado (não há evento do NeoForge para isso). |
 | `mixin/PlayerTouchMixin.java` | O JNPC não pega itens, XP, flechas nem tridentes do chão. |
+| `mixin/ItemStackWearMixin.java` | Soma o desgaste a mais (`ExtraWear`) a todo item usado pelo JNPC ao vivo: ferramentas, armas e armadura, inclusive de outros mods. Mixin porque o NeoForge 26.1.2 não tem evento de desgaste de item. |
 | `mixin/PlayerAdvancementsMixin.java` | O JNPC não ganha conquistas em nome do dono. |
 
 ---
@@ -493,6 +495,7 @@ JnpcManager.onServerTick → FarSimulation (a cada 1 s)
 | Golpe que mataria (hoje: morte do JNPC) | `CombatEvents.onLivingDamagePre` e `JnpcDeath` |
 | Quando o JNPC vira "só dados" e quanto ele rende longe | config `far.vanish_delay`, `work_time_multiplier`, `walk_seconds_per_block`, `hunt_interval_multiplier`, `blocks_per_tick`, `trees_per_tick`, `big_tree_blocks`, `big_tree_blocks_per_tick`, `travel_safe_minutes` |
 | Lutas longe, terras desconhecidas e punição da morte | config `risk.encounters_per_hour`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods` |
+| Desgaste a mais dos itens do JNPC (anti-farm) | config `balance.extra_wear` (0.15 = 15%; 0 = desgaste normal) |
 | Monstros que não contam no perigo / com regras próprias / das terras desconhecidas | datapack: tags de entidade `jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` |
 | Quantos lugares o perigo olha e o tamanho da área | constantes no topo de `DangerScanner` (`SPOTS`...) |
 | Distância mínima e máxima do tiro de arco ao vivo | `JnpcCombat.RANGED_MIN_DISTANCE` (5) e `RANGED_MAX_DISTANCE` (20) |

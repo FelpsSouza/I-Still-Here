@@ -683,10 +683,8 @@ public final class FarCombat {
 			ItemStack weapon = player.getInventory().getItem(summary.weaponSlot());
 			if (weapon.isDamageableItem() && BlockBreaker.hasDurabilityLeft(weapon)) {
 				int allowed = weapon.getMaxDamage() - weapon.getDamageValue() - IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
-				int wear = Math.min(summary.attacks(), Math.max(0, allowed));
-				// hurtAndBreak aplica o Inquebrável (cada ponto pode ser ignorado) e dispara os eventos do jogo.
-				weapon.hurtAndBreak(wear, level, player, item -> {
-				});
+				// Com o desgaste a mais do JNPC (balance.extra_wear, arredondado para baixo), sem passar do limite.
+				ExtraWear.hurtFar(weapon, summary.attacks(), allowed, level, player);
 			}
 		}
 		// Arma de longe (etapa 8): 1 de desgaste por tiro (até o limite da config) e as flechas gastas.
@@ -694,17 +692,16 @@ public final class FarCombat {
 			ItemStack bow = player.getInventory().getItem(summary.rangedSlot());
 			if (bow.isDamageableItem() && BlockBreaker.hasDurabilityLeft(bow)) {
 				int allowed = bow.getMaxDamage() - bow.getDamageValue() - IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
-				bow.hurtAndBreak(Math.min(summary.shots(), Math.max(0, allowed)), level, player, item -> {
-				});
+				ExtraWear.hurtFar(bow, summary.shots(), allowed, level, player);
 			}
 			spendArrows(player, level, bow, summary.shots());
 		}
-		// Armadura: cada peça vestida perde o desgaste somado.
+		// Armadura: cada peça vestida perde o desgaste somado, mais o extra do JNPC.
 		if (summary.armorWear() > 0) {
 			for (EquipmentSlot slot : ARMOR_SLOTS) {
 				ItemStack armor = player.getItemBySlot(slot);
 				if (armor.isDamageableItem()) {
-					armor.hurtAndBreak(summary.armorWear(), player, slot);
+					ExtraWear.hurtFarArmor(armor, summary.armorWear(), player, slot);
 				}
 			}
 		}

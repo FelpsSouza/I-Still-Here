@@ -32,6 +32,7 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 ### Atualizações futuras pedidas durante a Fase 5 (levar à seção "Atualizações futuras" do `DESIGN.md` no fechamento)
 
 - **Espectador não vira JNPC (pedido do usuário em 2026-12-06):** hoje qualquer jogador que sai do servidor vira JNPC, inclusive em modo espectador (que não pode fazer tarefa nenhuma). Atualização futura: quem sai em modo espectador não gera JNPC.
+- **Tarefas cotidianas de base (pedido do usuário em 2026-12-06):** o JNPC na base faz coisas do dia a dia: assar comida ou minério na fornalha, olhar os animais da fazenda, brincar e interagir com os pets, ler livros em frente às estantes, tomar um balde de leite com biscoitos. **Primeiro só estética e visual** (animações e posições, sem mexer em itens, blocos ou animais); as funções "físicas" (assar de verdade, etc.) entram depois.
 
 ### Plano da Fase 5 (um commit por etapa)
 
@@ -96,6 +97,24 @@ Testado com servidor + Bob + Watcher (10 min adiantados): pinheiro gigante no po
 Decisões tomadas pelo Claude neste ajuste (**confirmar com o usuário**):
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está.
+
+### Etapa 3 concluída (desgaste 15% maior e área `balance`)
+
+- Nova área de config **`balance`** (Fase 5, anti-farm), com `extra_wear` (padrão 0.15; 0 = desgaste normal). As próximas chaves de equilíbrio (etapas 4 e 5) entram nela.
+- **Ao vivo:** o mixin `ItemStackWearMixin` intercepta `ItemStack.processDurabilityChange`, por onde passa todo desgaste do jogo. O NeoForge 26.1.2 não tem evento de desgaste de item, por isso o mixin. Para o JNPC, `ExtraWear` soma 15% numa fração guardada por item e só aplica pontos inteiros (arredonda para baixo): a cada ~7 usos, 1 ponto a mais. Vale para ferramentas, armas, arco, armadura e itens de outros mods.
+- **Longe:** `FarCombat` (arma, arco, armadura) e `FarWork` (arma da caça; ferramenta do minerar, sobre o total da conta) aplicam `total + piso(total × 0,15)`, sem passar do limite `gather.min_tool_durability`. Enquanto isso o mixin fica desligado, para não cobrar duas vezes.
+- O Inquebrável age antes do extra ao vivo (o extra é sobre o desgaste que sobrou); longe, o extra entra antes e o Inquebrável decide ponto a ponto. O modo criativo não gasta nada.
+
+Testado com servidor + Bob + Watcher:
+- Com 100%, 4 pedras deram 8 de desgaste na picareta.
+- Com 15%, 36 usos da picareta (estatística do jogo) deram 41 de desgaste (36 + 5,4 → 5).
+- Longe, 59 pedras deram "59 point(s) + 8 extra" (8,85 → 8).
+
+**Não testado em jogo:** o desgaste longe da arma, do arco e da armadura nas lutas (mesma função, `ExtraWear.hurtFar`/`hurtFarArmor`).
+
+Decisões tomadas pelo Claude na etapa 3 (**confirmar com o usuário**):
+- A fração guardada de cada item fica só na memória: num reinício do servidor ou quando o item volta para o dono, a sobra (menos de 1 ponto) se perde, a favor do jogador.
+- O extra vale para todo item que o JNPC desgasta, não só armas e ferramentas: armadura, arco, isqueiro, tesoura, enxada.
 
 ---
 

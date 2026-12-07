@@ -315,6 +315,14 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.ConfigValue<List<? extends String>> RISK_GRAVE_MODS;
 
+	/**
+	 * balance.extra_wear (Fase 5, anti-farm): desgaste a mais dos itens do JNPC, em fração do desgaste
+	 * normal (0,15 = 15% a mais). Vale para ferramentas, armas e armadura, ao vivo e longe. Frações são
+	 * arredondadas para baixo: ao vivo, a sobra de cada item é guardada e só pontos inteiros são aplicados;
+	 * longe, a conta já sai arredondada (29 pontos x 0,15 = 4,35 → 4 a mais). Ver ExtraWear.
+	 */
+	public static final ModConfigSpec.DoubleValue BALANCE_EXTRA_WEAR;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -520,6 +528,12 @@ public final class IStillHereConfig {
 		RISK_GRAVE_MODS = register(builder
 				.comment("IDs de mods de lápide. Com algum deles instalado, a morte do JNPC segue a regra do keepInventory (itens não se perdem).")
 				.defineListAllowEmpty("grave_mods", List.of("gravestone", "tombstone", "yigd"), () -> "", value -> value instanceof String));
+		builder.pop();
+
+		builder.comment("Equilíbrio (Fase 5, anti-farm): o JNPC rende menos e gasta mais que o jogador, para não valer a pena deixar o personagem trabalhando sozinho.").push("balance");
+		BALANCE_EXTRA_WEAR = register(builder
+				.comment("Desgaste a mais dos itens do JNPC (ferramentas, armas, armadura), ao vivo e longe. 0.15 = 15% a mais; frações arredondadas para baixo. 0 = desgaste normal.")
+				.defineInRange("extra_wear", 0.15, 0.0, 5.0));
 		builder.pop();
 
 		SPEC = builder.build();

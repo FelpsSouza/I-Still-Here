@@ -26,7 +26,7 @@
  *
  * O dano que o JNPC leva e o "golpe que mataria" ficam em CombatEvents.
  * A morte de verdade (Fase 4, etapa 5) é tratada por CombatEvents e JnpcDeath.
- * TODO(fase5): desgaste 15% maior das armas (anti-farm).
+ * Desgaste das armas: 15% maior que o de um jogador (Fase 5, anti-farm), aplicado em ExtraWear pelo ItemStackWearMixin.
  *
  * CONEXÕES: criado pelo JnpcBrain (um por JNPC); usa CombatTargets, CombatEquipment e o navegador.
  */

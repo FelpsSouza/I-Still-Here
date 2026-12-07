@@ -54,6 +54,7 @@ import dev.istillhere.data.JnpcSavedData;
 import dev.istillhere.data.WorkProfile;
 import dev.istillhere.task.JnpcTask;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -190,6 +191,8 @@ public final class FarWork {
 		}
 
 		Map<Identifier, Integer> mined = new LinkedHashMap<>();
+		// Pontos normais gastos em cada ferramenta. IdentityHashMap: a chave é o próprio item, não um igual.
+		Map<ItemStack, Integer> toolPoints = new IdentityHashMap<>();
 		int items = 0;
 		int xp = 0;
 		double budget = taskTicks;
@@ -246,9 +249,11 @@ public final class FarWork {
 				xp += Math.max(0, blockXp);
 			}
 			// Desgaste: 1 ponto por bloco com dureza maior que zero (como Item.mineBlock das ferramentas).
+			// Aos poucos, para a ferramenta parar no limite da config; o extra do JNPC entra no fim, sobre
+			// o total (1 ponto x 15% arredondado para baixo daria sempre zero).
 			if (!tool.isEmpty() && tool.isDamageableItem() && state.getDestroySpeed(level, pos) != 0.0F) {
-				tool.hurtAndBreak(1, level, player, item -> {
-				});
+				ExtraWear.hurtFarRaw(tool, 1, level, player);
+				toolPoints.merge(tool, 1, Integer::sum);
 			}
 			mined.merge(BuiltInRegistries.BLOCK.getKey(state.getBlock()), 1, Integer::sum);
 			if (!overflow.isEmpty()) {
@@ -266,6 +271,14 @@ public final class FarWork {
 		}
 		if (deposits > 0) {
 			reason += ", after " + deposits + " trip(s) to the expedition chest";
+		}
+		// O desgaste a mais do JNPC (balance.extra_wear) sobre o total de cada ferramenta.
+		for (Map.Entry<ItemStack, Integer> used : toolPoints.entrySet()) {
+			int extra = ExtraWear.applyFarExtra(used.getKey(), used.getValue(), level, player);
+			if (extra > 0) {
+				IStillHere.LOGGER.info("Far work of {}: {} wore {} point(s) + {} extra", player.getPlainTextName(),
+						used.getKey().getHoverName().getString(), used.getValue(), extra);
+			}
 		}
 		Summary summary = new Summary(mined, items, xp, reason);
 		IStillHere.LOGGER.info("Far work of {}: {} block(s) {} -> {} item(s) and {} XP in the bag; stopped: {}",
@@ -404,9 +417,8 @@ public final class FarWork {
 		ItemStack weapon = player.getInventory().getItem(slot);
 		if (weapon.isDamageableItem() && BlockBreaker.hasDurabilityLeft(weapon)) {
 			int allowed = weapon.getMaxDamage() - weapon.getDamageValue() - IStillHereConfig.GATHER_MIN_TOOL_DURABILITY.get();
-			// hurtAndBreak aplica o Inquebrável (cada ponto pode ser ignorado).
-			weapon.hurtAndBreak(Math.min(attacks, Math.max(0, allowed)), player.level(), player, item -> {
-			});
+			// Com o desgaste a mais do JNPC (balance.extra_wear); hurtAndBreak aplica o Inquebrável.
+			ExtraWear.hurtFar(weapon, attacks, allowed, player.level(), player);
 		}
 	}
 
