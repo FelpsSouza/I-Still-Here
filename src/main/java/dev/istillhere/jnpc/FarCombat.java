@@ -12,7 +12,8 @@
  *  3. no fim, {@link #apply} aplica no jogador de verdade o que as lutas deixaram: desgaste da arma e
  *     da armadura, drops (pela loot table real de cada monstro) e XP na bolsa de expedição.
  *
- * TUDO PELAS REGRAS DO JOGO (conferido nos fontes da 26.1.2): dano da arma pelos atributos do item
+ * TUDO PELAS REGRAS DO JOGO (conferido nos fontes da 26.1.2): dano da arma pelos atributos do JNPC com
+ * a arma na mão (inclui acessórios do Curios e afixos de mods; veja withWeapon)
  * (como o CombatEquipment escolhe a arma), encantamentos de dano (EnchantmentHelper.modifyDamage),
  * armadura e dureza (CombatRules.getDamageAfterAbsorb), encantamentos de proteção
  * (EnchantmentHelper.getDamageProtection), dano pela dificuldade (o "scaling" do tipo de dano, como
@@ -78,13 +79,14 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
-import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -284,6 +286,16 @@ public final class FarCombat {
 		 * @param advanceTime  se o relógio anda
 		 * @param rateFactor   multiplicador das lutas (patrulha pacífica: risk.pacific_encounter_multiplier; senão 1)
 		 */
+		/**
+		 * Os monstros possíveis e os números de UMA luta corpo a corpo contra cada um (para o
+		 * /istillhere debug combat mostrar como o equipamento muda cada luta, sem depender do sorteio).
+		 *
+		 * @return a lista (só leitura)
+		 */
+		public List<Foe> foes() {
+			return this.foes;
+		}
+
 		Plan(List<Foe> foes, List<@Nullable Foe> rangedFoes, int rangedSlot, long arrows, boolean unknown, int weaponSlot, long seed,
 				long clockAtStart, boolean advanceTime, double rateFactor, double dragonShare) {
 			this.foes = foes;
@@ -561,6 +573,45 @@ public final class FarCombat {
 	}
 
 	/**
+	 * Valor de um atributo do JNPC (dano ou velocidade de ataque) como se ele segurasse esta arma.
+	 *
+	 * <p>POR QUE NÃO SÓ O VALOR BASE: o valor do atributo junta vários bônus (o "modificador" de cada
+	 * fonte): a arma na mão, mas também acessórios de mods (Curios: luva do Artifacts, anéis do Iron's
+	 * Jewelry), efeitos de poção e bônus de outros mods. A conta antiga partia do valor base e somava só a
+	 * arma, então a Power Glove (+dano) não contava longe. Agora: copia o atributo de verdade do JNPC,
+	 * tira os bônus do item que está na mão agora (ele pode não ser a arma escolhida) e põe os da arma.
+	 * A cópia não mexe no JNPC.
+	 *
+	 * <p>Os bônus da arma vêm de {@code getAttributeModifiers()}, que no NeoForge dispara o evento
+	 * ItemAttributeModifierEvent: assim os afixos do Apotheosis e as peças do Silent Gear entram.
+	 *
+	 * @param player    o JNPC
+	 * @param weapon    a arma escolhida (ou vazio = mão)
+	 * @param attribute o atributo
+	 * @return o valor final do atributo com essa arma
+	 */
+	static double withWeapon(ServerPlayer player, ItemStack weapon, Holder<Attribute> attribute) {
+		AttributeInstance live = player.getAttribute(attribute);
+		if (live == null) {
+			return weapon.getAttributeModifiers().compute(attribute, player.getAttributeBaseValue(attribute), EquipmentSlot.MAINHAND);
+		}
+		AttributeInstance copy = new AttributeInstance(attribute, changed -> { });
+		copy.replaceFrom(live);
+		player.getMainHandItem().getAttributeModifiers().forEach(EquipmentSlot.MAINHAND, (which, modifier) -> {
+			if (which.value() == attribute.value()) {
+				copy.removeModifier(modifier.id());
+			}
+		});
+		weapon.getAttributeModifiers().forEach(EquipmentSlot.MAINHAND, (which, modifier) -> {
+			if (which.value() == attribute.value()) {
+				copy.removeModifier(modifier.id());
+				copy.addTransientModifier(modifier);
+			}
+		});
+		return copy.getValue();
+	}
+
+	/**
 	 * Calcula os números de uma luta contra um monstro.
 	 *
 	 * @param player o JNPC (ou o jogador)
@@ -579,11 +630,10 @@ public final class FarCombat {
 		if (mob == null) {
 			return null;
 		}
-		// --- Golpes do JNPC: dano da arma (atributos do item sobre o valor base do jogador) e
+		// --- Golpes do JNPC: dano da arma (atributos do JNPC com esta arma na mão, veja withWeapon) e
 		// encantamentos de dano contra este monstro, depois a armadura do monstro.
-		ItemAttributeModifiers modifiers = weapon.getAttributeModifiers();
-		float baseDamage = (float) modifiers.compute(Attributes.ATTACK_DAMAGE, player.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), EquipmentSlot.MAINHAND);
-		double speed = modifiers.compute(Attributes.ATTACK_SPEED, player.getAttributeBaseValue(Attributes.ATTACK_SPEED), EquipmentSlot.MAINHAND);
+		float baseDamage = (float) withWeapon(player, weapon, Attributes.ATTACK_DAMAGE);
+		double speed = withWeapon(player, weapon, Attributes.ATTACK_SPEED);
 		DamageSource playerHit = level.damageSources().playerAttack(player);
 		float withEnchants = weapon.isEmpty() ? baseDamage : EnchantmentHelper.modifyDamage(level, weapon, mob, playerHit, baseDamage);
 		float perHit = CombatRules.getDamageAfterAbsorb(mob, withEnchants, playerHit, mob.getArmorValue(),

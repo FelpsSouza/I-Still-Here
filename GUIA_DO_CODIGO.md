@@ -592,7 +592,7 @@ Comandos de teste do mod: `/istillhere debug walk <jogador> <x y z>` (anda até 
 
 Comandos de teste da Fase 4:
 - `/istillhere debug risk <jogador>`: mostra o perigo da área (calculado agora, ou o gravado na ficha se o JNPC está longe).
-- `/istillhere debug combat <jogador> <minutos> [unknown]`: simula as lutas de N minutos com o JNPC no mundo, sem aplicar nada (com `unknown`, como terras desconhecidas).
+- `/istillhere debug combat <jogador> <minutos> [unknown]`: simula as lutas de N minutos com o JNPC no mundo, sem aplicar nada (com `unknown`, como terras desconhecidas). No fim, mostra os números de UMA luta contra cada monstro (golpes, dano tomado, desgaste), que não dependem do sorteio: troque um equipamento e rode de novo para comparar.
 - `/istillhere debug farclock <jogador> <minutos>`: adianta o relógio de um JNPC longe (como se tivesse passado esse tempo).
 
 **Armadilhas de teste:** com o relógio do mundo parado (`gamerule advance_time false`), o perigo só noturno nunca gera lutas; mob com `NoAI` não cai (flutua onde nasceu).

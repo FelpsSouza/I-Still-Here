@@ -267,6 +267,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** a área de dragão é a planta (x e z) da caixa da estrutura inteira, lida das referências que o chunk guarda. O `debug risk` mostra as estruturas do chunk do centro, o que revelou o problema da altura.
 **Lição:** o `/locate` diz onde uma estrutura PODERIA estar, não o que foi gravado no chunk. Para conferir, liste o que o chunk realmente guarda.
 
+### A luva que não contava longe
+**Problema (teste com equipamentos de mods):** com a Feral Claws (Artifacts) no Curios, a velocidade de ataque do JNPC subia de 4,0 para 5,2, mas a conta das lutas longe dava o mesmo resultado.
+**Causa:** a conta partia do valor BASE do atributo e somava só os bônus da arma. Tudo o que vem de outra fonte (acessórios, poções, outros mods) ficava de fora.
+**Solução:** `FarCombat.withWeapon` copia o atributo de verdade do JNPC, tira os bônus do item que está na mão e põe os da arma escolhida. O `debug combat` passou a mostrar os números de uma luta por monstro, que não dependem do sorteio, para comparar equipamentos.
+**Lição:** valor base é "o jogador pelado". Para saber o que o personagem faz, parta do valor final e troque só a peça que muda. E alguns mods (Power Glove) nem usam atributo: somam o dano na hora do golpe, e só uma simulação do golpe veria isso.
+
 ### Nomes anônimos que trocavam de lugar no radar
 **Problema (teste do radar):** com `radar.show_names false`, o Watcher virou "Jogador 1" e o JNPC do Bob virou "JNPC 2": uma só contagem para os dois tipos, refeita a cada retrato.
 **Causa:** a lista de nomes anônimos nascia vazia a cada gravação. Se a ordem dos jogadores mudasse, os números trocariam de dono, e os rastros e o replay da página iriam ligar pontos de pessoas diferentes.

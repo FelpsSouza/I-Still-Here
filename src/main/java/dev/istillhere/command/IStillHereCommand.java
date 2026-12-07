@@ -1027,6 +1027,16 @@ public final class IStillHereCommand {
 				fights.fights(), fights.damage(), fights.attacks(), fights.shots(), fights.armorWear(), fights.xp())), false);
 		source.sendSuccess(() -> Component.literal("  derrotados: " + fights.kills()
 				+ (fights.killer() != null ? "; teria morrido para " + fights.killer() : "")), false);
+		// Números de UMA luta contra cada monstro, com a arma e a armadura de agora. Não dependem do
+		// sorteio: servem para comparar equipamentos (troque um item e rode de novo).
+		FarCombat.Plan plan = FarCombat.plan(jnpc, far, jnpc.level().getOverworldClockTime());
+		if (plan != null) {
+			for (FarCombat.Foe foe : plan.foes()) {
+				source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+						"  por luta contra %s: %d golpe(s), %.1f de dano tomado, desgaste %d por peça",
+						foe.id(), foe.attacks(), foe.damage(), foe.armorWear())), false);
+			}
+		}
 		return 1;
 	}
 
