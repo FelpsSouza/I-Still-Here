@@ -34,6 +34,7 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 - **Espectador não vira JNPC (pedido do usuário em 2026-12-06):** hoje qualquer jogador que sai do servidor vira JNPC, inclusive em modo espectador (que não pode fazer tarefa nenhuma). Atualização futura: quem sai em modo espectador não gera JNPC.
 - **Safe Zones (pedido do usuário em 2026-12-06):** áreas marcadas pelo jogador em que o JNPC nunca quebra bloco nenhum, mesmo que o bloco esteja no alvo de uma tarefa do livro. Ideia surgida nos testes com o Watcher.
 - **Tarefas cotidianas de base (pedido do usuário em 2026-12-06):** o JNPC na base faz coisas do dia a dia: assar comida ou minério na fornalha, olhar os animais da fazenda, brincar e interagir com os pets, ler livros em frente às estantes, tomar um balde de leite com biscoitos. **Primeiro só estética e visual** (animações e posições, sem mexer em itens, blocos ou animais); as funções "físicas" (assar de verdade, etc.) entram depois.
+- **Esvaziar a bolsa antes de tarefas longas (pedido do usuário em 2026-12-06):** sempre que o JNPC começa uma tarefa que o levaria para muito longe, ou que tem grande chance de encher a bolsa, ele leva a bolsa ao Baú de Expedição antes de começar.
 
 ### Versão beta 0.2 (depois do primeiro grande release; pedidos do usuário em 2026-12-06)
 
@@ -61,6 +62,8 @@ Decisões do Claude (**a confirmar com o usuário**):
 - De dentro do tronco, ele também corta os galhos naturais da mesma árvore que alcança (até 4 blocos para os lados).
 - Na retomada, os troncos anotados contam como naturais mesmo sem a base (senão a árvore pela metade não seria reconhecida).
 - Se a base já tinha sido cortada antes da interrupção, o replantio usa o andar mais baixo cortado depois da volta (caso raro; a escada corta a base por último).
+
+Teste do replantio da selva (pedido do usuário), numa plataforma de arenito com grama no meio e folhas naturais baixas ao alcance; as plataformas de podzol e terra dos testes anteriores foram desfeitas (voltaram a ser grama). Comando novo `/istillhere debug bagitem <jogador> "<item>" <quantidade>` para completar as mudas na bolsa (o JNPC não pega itens do chão). Na primeira tentativa, 74 folhas sem nenhuma muda de selva (2,5% por folha): sem muda caída **desta** árvore, a regra não replanta, mesmo com mudas de selva na bolsa. Na segunda, com enxada com Fortuna III só para o teste: caiu uma muda na 9ª folha, a bolsa já tinha mudas suficientes, ele parou as folhas e plantou as 4 mudas de selva (conferidas no chão). Para acelerar os testes, o machado da Alice ganhou Eficiência 10 (pedido do usuário).
 
 Testado com servidor + Bob + Watcher: pinheiro gigante de 21 andares (85 troncos; um degrau no topo falhou na primeira tentativa e deu certo na segunda); árvore da selva gigante com Bob e Watcher levados para longe no meio da subida (29 troncos cortados, JNPC gravado na entrada a y 120), retomada na volta pela mesma escada (24 troncos) sem nenhum tronco sobrando; segundo pinheiro gigante (77 troncos) com as mudas já na bolsa: parou as folhas e não replantou. Vida cheia (20) no fim de todos.
 

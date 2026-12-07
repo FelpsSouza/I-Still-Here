@@ -28,6 +28,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ **Colheita:** colhe só o que está maduro e replanta com a semente da própria colheita. Cana, bambu e cacto ficam com a base; melão e abóbora ficam com o caule.
 - ✅ **Árvores:** corta só árvores naturais (troncos ligados a folhas naturais, sobre solo de árvore, inclusive podzol). Quebra as folhas até ter a muda e replanta a espécie certa. Árvore 2x2: quebra folhas só até ter as 4 mudas; com menos, fica reservada. O pinheiro gigante nunca é replantado (espalha podzol); as mudas ficam na bolsa.
 - ✅ **Árvores altas 2x2:** sobe por uma escada caracol aberta dentro do tronco e corta tudo na descida, como um jogador. Tronco fino alto: torre de blocos de até 24 (`gather.max_tree_pillar_height`).
+- ✅ **Replantio da selva gigante:** testado numa plataforma de arenito e grama; com as 4 mudas, para as folhas e planta o 2x2.
 - ✅ **Corte interrompido:** se o JNPC sai do mundo no meio de uma árvore, desce para o chão antes e, na volta, termina a mesma árvore pelos mesmos degraus.
 - ✅ **Torre de blocos:** para alcançar troncos e blocos altos, sobe colocando blocos da bolsa embaixo de si e depois desmonta a torre.
 - ✅ **Patrulha ativa:** caça animais comestíveis fora de cercados, nunca abaixo de 2 adultos por espécie, e ataca monstros dentro do raio.
@@ -119,6 +120,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ Reconhecer blocos de fungo e verruga do Nether naturais.
 - ⬜ Replantio das plantas extras (cacau, frutas, flor-tocha, jarro).
 - ⬜ O JNPC dormindo na cama enquanto espera na fila.
+- ⬜ Esvaziar a bolsa no Baú de Expedição antes de uma tarefa que o leva para longe ou que deve encher a bolsa.
 
 ### Versão beta 0.2 (depois do primeiro grande release)
 - ⬜ Falas do JNPC na voz dele, como um ser vivo daquele mundo.

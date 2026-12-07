@@ -12,6 +12,7 @@
  *   /istillhere debug depositfail <jogador> -> o próximo depósito do JNPC no baú falha de propósito
  *   /istillhere debug fillbag <jogador> -> enche a bolsa do JNPC com pedregulho e 50 de XP (teste)
  *   /istillhere debug pillarblocks <jogador> -> põe 32 de terra na bolsa do JNPC (blocos da torre, teste)
+ *   /istillhere debug bagitem <jogador> "<item>" <quantidade> -> põe itens na bolsa do JNPC (teste)
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
  *   /istillhere debug setchest <jogador> <x y z> -> grava o Baú de Expedição no livro (sem o clique)
@@ -63,6 +64,9 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -99,6 +103,15 @@ public final class IStillHereCommand {
 
 	/** Pilhas criadas pelo /istillhere debug overflow (27 = um baú simples cheio). */
 	private static final int DEBUG_OVERFLOW_STACKS = 27;
+
+	/** Nome do argumento de item do /istillhere debug bagitem (ex.: "minecraft:jungle_sapling"). */
+	private static final String ITEM_ARGUMENT = "item";
+
+	/** Nome do argumento de quantidade do /istillhere debug bagitem. */
+	private static final String COUNT_ARGUMENT = "quantidade";
+
+	/** Máximo de itens de uma vez no /istillhere debug bagitem (uma pilha cheia). */
+	private static final int MAX_DEBUG_BAG_ITEMS = 64;
 
 	/** Nome do argumento de posição dos comandos de teste. */
 	private static final String POSITION_ARGUMENT = "posicao";
@@ -164,6 +177,11 @@ public final class IStillHereCommand {
 				.then(Commands.literal("fillbag")
 						.then(jnpcArgument()
 								.executes(IStillHereCommand::debugFillBag)))
+				.then(Commands.literal("bagitem")
+						.then(jnpcArgument()
+								.then(Commands.argument(ITEM_ARGUMENT, StringArgumentType.string())
+										.then(Commands.argument(COUNT_ARGUMENT, IntegerArgumentType.integer(1, MAX_DEBUG_BAG_ITEMS))
+												.executes(IStillHereCommand::debugBagItem)))))
 				.then(Commands.literal("pillarblocks")
 						.then(jnpcArgument()
 								.executes(IStillHereCommand::debugPillarBlocks)))
@@ -411,6 +429,37 @@ public final class IStillHereCommand {
 		ExpeditionBag bag = ExpeditionBag.of(jnpc);
 		source.sendSuccess(() -> Component.literal("Bolsa cheia: " + bag.totalItems() + " itens, " + bag.xp() + " de XP."), true);
 		return 1;
+	}
+
+	/**
+	 * Executa /istillhere debug bagitem &lt;jogador&gt; "&lt;item&gt;" &lt;quantidade&gt;: põe itens na
+	 * bolsa do JNPC (o JNPC não pega nada do chão, então este é o jeito de preparar um teste, como
+	 * completar as mudas para o replantio de uma árvore 2x2). O id do item vai entre aspas por causa do
+	 * ":". O que não couber fica de fora (avisado).
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se pôs algo
+	 */
+	private static int debugBagItem(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		Optional<JnpcPlayer> found = findJnpc(source, StringArgumentType.getString(context, PLAYER_ARGUMENT));
+		if (found.isEmpty()) {
+			return 0;
+		}
+		String id = StringArgumentType.getString(context, ITEM_ARGUMENT);
+		Identifier key = Identifier.tryParse(id);
+		Optional<Item> item = key == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(key);
+		if (item.isEmpty() || item.get() == Items.AIR) {
+			source.sendFailure(Component.literal("Item desconhecido: " + id + "."));
+			return 0;
+		}
+		int count = IntegerArgumentType.getInteger(context, COUNT_ARGUMENT);
+		ItemStack stack = new ItemStack(item.get(), Math.min(count, item.get().getDefaultMaxStackSize()));
+		int asked = stack.getCount();
+		ExpeditionBag.insert(found.get(), stack); // insert diminui a pilha pelo que coube
+		int added = asked - stack.getCount();
+		source.sendSuccess(() -> Component.literal(added + "x " + id + " na bolsa de " + found.get().getPlainTextName() + "."), true);
+		return added > 0 ? 1 : 0;
 	}
 
 	/**
