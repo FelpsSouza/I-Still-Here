@@ -165,6 +165,16 @@ public final class TrunkSpiral {
 	/** Quantos blocos de tronco a escada quebrou (para o log). */
 	private int logsBroken;
 
+	/**
+	 * Máximo de folhas que a escada quebra para destapar UM galho escondido (ver hiddenBranch). Mais que
+	 * isso, o galho fica: abrir um túnel na copa custa tempo e ferramenta. A ponta de um galho da selva
+	 * gigante pede 1 ou 2.
+	 */
+	private static final int MAX_LEAVES_PER_HIDDEN_BRANCH = 3;
+
+	/** Galhos escondidos que já ganharam uma tentativa nesta escada (cada um só uma, para não repetir). */
+	private final java.util.Set<BlockPos> hiddenTried = new java.util.HashSet<>();
+
 	/** Diz se um bloco é galho da árvore, para ser cortado de dentro (além das 4 colunas). */
 	private Predicate<BlockPos> branchTest = pos -> false;
 
@@ -377,6 +387,7 @@ public final class TrunkSpiral {
 		this.breaking = false;
 		this.logsBroken = 0;
 		this.stepFailures = 0;
+		this.hiddenTried.clear();
 		this.ticks = 0;
 		this.problem = "";
 		BlockPos at = jnpc.blockPosition();
@@ -506,8 +517,12 @@ public final class TrunkSpiral {
 			this.descending = true;
 			IStillHere.LOGGER.info("JNPC of {} reached the top of the trunk at y {}: cutting on the way down", jnpc.getPlainTextName(), this.feet);
 		}
-		// Descendo: o tronco mais perto ao alcance, na altura dos pés ou acima.
+		// Descendo: o tronco mais perto ao alcance, na altura dos pés ou acima; sem nenhum à vista, um
+		// galho ao alcance escondido atrás de folhas (as folhas entram na fila antes dele).
 		BlockPos cut = this.nearestReachableLog();
+		if (cut == null) {
+			cut = this.hiddenBranch();
+		}
 		if (cut != null) {
 			this.addToQueue(cut);
 			this.moveTarget = null;
@@ -561,6 +576,56 @@ public final class TrunkSpiral {
 				}
 			}
 		}
+		return best;
+	}
+
+	/**
+	 * Um galho da árvore ao alcance do braço, mas escondido atrás de folhas (pedido do usuário em
+	 * 2026-12-07, depois do teste da árvore gigante da selva: a ponta de um galho, coberta de folhas
+	 * nos 6 lados, ficava para trás, invisível de dentro do tronco). Põe na fila as folhas que tapam a
+	 * visão (GatherBehavior.leavesHiding), no máximo MAX_LEAVES_PER_HIDDEN_BRANCH, e devolve o galho,
+	 * que entra na fila depois delas. Cada galho ganha uma tentativa só.
+	 *
+	 * @return o galho, ou {@code null} se não há galho escondido que dê para destapar daqui
+	 */
+	private @Nullable BlockPos hiddenBranch() {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		ServerLevel level = jnpc.level();
+		BlockPos corner = this.plan.corner();
+		int radius = IStillHereConfig.GATHER_SPIRAL_BRANCH_RADIUS.get();
+		BlockPos best = null;
+		java.util.List<BlockPos> bestLeaves = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (int dx = -radius; dx <= 1 + radius; dx++) {
+			for (int dz = -radius; dz <= 1 + radius; dz++) {
+				for (int y = this.feet; y <= this.feet + CLEAR_ABOVE; y++) {
+					BlockPos pos = new BlockPos(corner.getX() + dx, y, corner.getZ() + dz);
+					if (isInside(corner, pos) || this.hiddenTried.contains(pos) || !level.getBlockState(pos).is(BlockTags.LOGS)
+							|| !jnpc.isWithinBlockInteractionRange(pos, 0.0) || !this.branchTest.test(pos)) {
+						continue;
+					}
+					double distance = pos.distToCenterSqr(jnpc.getEyePosition());
+					if (distance >= bestDistance) {
+						continue;
+					}
+					java.util.List<BlockPos> leaves = GatherBehavior.leavesHiding(jnpc, pos);
+					if (leaves != null && leaves.size() <= MAX_LEAVES_PER_HIDDEN_BRANCH) {
+						best = pos.immutable();
+						bestLeaves = leaves;
+						bestDistance = distance;
+					}
+				}
+			}
+		}
+		if (best == null) {
+			return null;
+		}
+		this.hiddenTried.add(best);
+		for (BlockPos leaf : bestLeaves) {
+			this.addToQueue(leaf);
+		}
+		IStillHere.LOGGER.info("JNPC of {} clearing {} leaf block(s) to reach a hidden branch at {}", jnpc.getPlainTextName(),
+				bestLeaves.size(), best.toShortString());
 		return best;
 	}
 

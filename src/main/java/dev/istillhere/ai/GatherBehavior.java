@@ -1579,18 +1579,53 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private boolean tryClearView(JnpcBrain brain, BlockPos log) {
 		JnpcPlayer jnpc = brain.jnpc();
+		int budget = accessLimit() - this.accessUsed.getOrDefault(log, 0);
+		if (budget <= 0) {
+			return false;
+		}
+		List<BlockPos> best = leavesHiding(jnpc, log);
+		if (best == null || best.size() > budget) {
+			return false;
+		}
+		for (BlockPos leaf : best) {
+			if (!this.isSafeAccess(brain, leaf)) {
+				return false;
+			}
+		}
+		this.accessQueue.addAll(best);
+		this.accessGoal = log;
+		IStillHere.LOGGER.info("JNPC of {} clearing {} leaf block(s) {} to reach log at {}", jnpc.getPlainTextName(),
+				best.size(), best.stream().map(BlockPos::toShortString).toList(), log.toShortString());
+		return true;
+	}
+
+	/**
+	 * As folhas naturais que escondem um tronco dos olhos do JNPC: a linha de visão (até o centro ou as
+	 * quinas de uma face do tronco) que só esbarra em folhas naturais, e no menor número delas.
+	 *
+	 * <p>Vale também para um tronco ENVOLVIDO por folhas nos 6 lados (a ponta de um galho no meio da
+	 * copa, achada no teste da árvore gigante da selva em 2026-12-07): a face pode dar para uma folha,
+	 * que entra na lista como a última a quebrar. Antes só valiam faces que davam para o ar.
+	 *
+	 * <p>Usado pelo coletar (tryClearView) e pela escada caracol (TrunkSpiral, galho escondido).
+	 *
+	 * @param jnpc o JNPC (olhos e alcance do braço)
+	 * @param log  o tronco
+	 * @return as folhas, da mais perto para a mais longe, todas ao alcance do braço e nenhuma embaixo
+	 *         dos pés; {@code null} se não é tronco, se nenhuma linha serve ou se já está à vista
+	 */
+	static @Nullable List<BlockPos> leavesHiding(JnpcPlayer jnpc, BlockPos log) {
 		ServerLevel level = jnpc.level();
 		BlockState logState = BlockReach.loadedState(level, log);
-		int budget = accessLimit() - this.accessUsed.getOrDefault(log, 0);
-		if (logState == null || !logState.is(BlockTags.LOGS) || budget <= 0) {
-			return false;
+		if (logState == null || !logState.is(BlockTags.LOGS)) {
+			return null;
 		}
 		Vec3 eyes = jnpc.getEyePosition();
 		List<BlockPos> best = null;
 		for (Direction direction : Direction.values()) {
 			BlockPos neighborPos = log.relative(direction);
 			BlockState neighbor = BlockReach.loadedState(level, neighborPos);
-			if (neighbor == null || !BlockReach.isOpen(level, neighborPos, neighbor)) {
+			if (neighbor == null || !(BlockReach.isOpen(level, neighborPos, neighbor) || isNaturalLeaves(neighbor))) {
 				continue;
 			}
 			for (Vec3 aim : BlockReach.faceAims(log, direction)) {
@@ -1600,19 +1635,15 @@ public class GatherBehavior implements JnpcBehavior {
 				}
 			}
 		}
-		if (best == null || best.size() > budget) {
-			return false;
+		if (best == null) {
+			return null;
 		}
 		for (BlockPos leaf : best) {
-			if (!jnpc.isWithinBlockInteractionRange(leaf, 0.0) || !this.isSafeAccess(brain, leaf)) {
-				return false;
+			if (!jnpc.isWithinBlockInteractionRange(leaf, 0.0) || BlockReach.isUnderFeet(jnpc, leaf)) {
+				return null;
 			}
 		}
-		this.accessQueue.addAll(best);
-		this.accessGoal = log;
-		IStillHere.LOGGER.info("JNPC of {} clearing {} leaf block(s) {} to reach log at {}", jnpc.getPlainTextName(),
-				best.size(), best.stream().map(BlockPos::toShortString).toList(), log.toShortString());
-		return true;
+		return best;
 	}
 
 	/**

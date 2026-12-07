@@ -243,6 +243,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** tábuas entraram na tag `jnpc_hand_breakable`. A desmontagem agora é como a de um jogador: em pé no bloco vizinho, agachado, tira o último bloco, recua um, tira o próximo, até a beira; nunca tira o bloco em que pisa. O log agora diz por que uma ponte foi recusada.
 **Lição:** "não começou" sem mensagem custa caro: toda recusa deve dizer o motivo no log. E uma ação que o jogador faz em passos (desmontar uma ponte) não deve ser feita de uma vez só. Depois disso, a pedido do usuário, os testes passaram a usar ferramentas inquebráveis (`/ish debug tools`): uma ferramenta gasta ao longo de muitos testes muda o comportamento sem ninguém perceber.
 
+### O galho escondido nas folhas e o machado que sumia nos testes
+**Problema:** na árvore gigante da selva, a escada caracol cortava 82 troncos e deixava 1: a ponta de um galho coberta de folhas nos 6 lados. No teste seguinte, o usuário viu o JNPC cortando troncos sem a ferramenta certa.
+**Causa:** (1) de dentro do tronco o JNPC só corta o que vê, e a busca de "folhas na frente" só considerava faces do tronco que davam para o ar. (2) A ferramenta: o comando de teste que entrega o livro (`item replace ... hotbar.2`) apagava o que estava no espaço 2, e era ali que o JNPC tinha posto o Debug Axe (o espaço selecionado). Sem machado bom, ele cortava com a mão (segurando a enxada). Não era defeito do mod.
+**Solução:** a escada destapa um galho escondido ao alcance quebrando até 3 folhas; a busca de folhas aceita faces que dão para folhas. Nos testes, o livro passa a ser entregue com `give`.
+**Lição:** um comando de teste que escreve num espaço fixo do inventário briga com o JNPC, que troca itens de lugar. Já tinha apagado o arco antes; agora apagou o machado.
+
 ### Nomes anônimos que trocavam de lugar no radar
 **Problema (teste do radar):** com `radar.show_names false`, o Watcher virou "Jogador 1" e o JNPC do Bob virou "JNPC 2": uma só contagem para os dois tipos, refeita a cada retrato.
 **Causa:** a lista de nomes anônimos nascia vazia a cada gravação. Se a ordem dos jogadores mudasse, os números trocariam de dono, e os rastros e o replay da página iriam ligar pontos de pessoas diferentes.
