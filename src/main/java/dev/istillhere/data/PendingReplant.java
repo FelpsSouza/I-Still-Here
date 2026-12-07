@@ -7,8 +7,8 @@
  * bolsa (elas não vão para o Baú de Expedição) e anota aqui os 4 lugares e qual muda usar. Quando a
  * bolsa tiver 4 dessa muda (de outras árvores da mesma espécie), a patrulha volta e planta.
  *
- * Fica na ficha do JNPC (JnpcRecord), então sobrevive a um reinício; quando o dono entra, a ficha é
- * apagada e a reserva some com ela (as mudas vão para o dono com o resto da bolsa).
+ * Fica na ficha do JNPC (JnpcRecord), então sobrevive a um reinício; quando o jogador entra, a ficha é
+ * apagada e a reserva some com ela (as mudas vão para o jogador com o resto da bolsa).
  *
  * CONEXÕES: criado pelo TreeReplantBehavior; guardado pelo JnpcBrain e gravado pelo JnpcManager.
  */

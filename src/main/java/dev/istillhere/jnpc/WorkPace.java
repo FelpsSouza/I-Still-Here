@@ -13,7 +13,7 @@
  * O RELÓGIO: "JNPC funcionando" = tempo de jogo da Overworld desde que a sessão começou. Esse relógio
  * só anda com o servidor ligado (como o relógio da Fase 4), então o tempo com o servidor desligado não
  * conta. O começo da sessão fica no attachment WORK_SESSION_START (no .dat do jogador): marcado quando
- * o JNPC nasce depois do logout, mantido nas idas para longe e nos reinícios, apagado no login do dono.
+ * o JNPC nasce depois do logout, mantido nas idas para longe e nos reinícios, apagado no login do jogador.
  *
  * A CONTA (exemplo com os padrões):
  *     degraus = parte inteira de (horas de sessão / 3)
@@ -58,7 +58,7 @@ public final class WorkPace {
 	}
 
 	/**
-	 * Apaga o começo da sessão (o dono entrou: a próxima saída começa uma sessão nova).
+	 * Apaga o começo da sessão (o jogador entrou: a próxima saída começa uma sessão nova).
 	 *
 	 * @param player o jogador
 	 */
@@ -69,7 +69,7 @@ public final class WorkPace {
 	/**
 	 * Ticks de JNPC funcionando até um instante.
 	 *
-	 * @param player quem tem a sessão (o JNPC ou, no login, o dono)
+	 * @param player quem tem a sessão (o JNPC ou, no login, o jogador)
 	 * @param at     o instante, no relógio do mundo
 	 * @return os ticks (0 sem sessão)
 	 */

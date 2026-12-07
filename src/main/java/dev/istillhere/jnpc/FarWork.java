@@ -3,7 +3,7 @@
  *
  * DECISÃO DO USUÁRIO (2026-12-06): minerar/coletar longe é por VALOR ESPERADO. Nenhum bloco é
  * quebrado no mundo. Ao sair do mundo, o WorkScanner anotou na ficha os blocos-alvo da área
- * (WorkProfile). Aqui, quando o tempo longe é aplicado (JNPC voltando ao mundo ou dono entrando; ver
+ * (WorkProfile). Aqui, quando o tempo longe é aplicado (JNPC voltando ao mundo ou jogador entrando; ver
  * FarClock.catchUp), cada bloco "minerado" sai dessa lista e vira:
  *  - os drops da loot table real do bloco, com a ferramenta que o JNPC usaria (Fortuna e Toque Suave
  *    valem; mesma escolha do BlockBreaker), direto na bolsa de expedição;
@@ -128,7 +128,7 @@ public final class FarWork {
 	 * Gasta o tempo de trabalho longe na anotação da ficha: blocos (minerar/coletar) ou animais
 	 * (caçar, patrulha ativa).
 	 *
-	 * @param player    quem recebe (o JNPC que voltou ou o dono que entrou; os dois têm o mesmo inventário)
+	 * @param player    quem recebe (o JNPC que voltou ou o jogador que entrou; os dois têm o mesmo inventário)
 	 * @param record    a ficha da sessão longe (com a anotação {@link JnpcRecord#work()})
 	 * @param taskTicks ticks que o JNPC passou trabalhando na linha (FarClock)
 	 * @return o resumo, ou {@code null} se não havia nada a fazer
@@ -142,7 +142,7 @@ public final class FarWork {
 			IStillHere.LOGGER.info("Far work of {}: no working time in this session", player.getPlainTextName());
 			return null;
 		}
-		// O livro pode ter mudado entre a saída e agora (o dono não mexe nele longe, mas um operador
+		// O livro pode ter mudado entre a saída e agora (o jogador não mexe nele longe, mas um operador
 		// pode). Só vale se a linha anotada ainda for do mesmo tipo.
 		List<JnpcTask> tasks = ToDoListBook.readTasksQuietly(player);
 		if (work.line() >= tasks.size()) {
@@ -392,9 +392,9 @@ public final class FarWork {
 	 * multiplicador 3 (intervalo longe de 6 min) e faltando 2 min de trabalho → faltam 40 s ao vivo.
 	 *
 	 * <p>Grava na ficha (hunt_ready_at, relógio do mundo); o JnpcManager lê a ficha DEPOIS do cálculo
-	 * longe ao criar o JNPC. No login do dono a ficha é apagada logo depois, então não faz diferença.
+	 * longe ao criar o JNPC. No login do jogador a ficha é apagada logo depois, então não faz diferença.
 	 *
-	 * @param player       quem recebeu a caça (o JNPC ou o dono; o mesmo UUID da ficha)
+	 * @param player       quem recebeu a caça (o JNPC ou o jogador; o mesmo UUID da ficha)
 	 * @param remaining    ticks de trabalho que faltavam para a próxima caça longe (negativo = nenhum)
 	 * @param farInterval  o intervalo longe, em ticks
 	 */

@@ -1,11 +1,11 @@
 /*
  * ExpeditionBag.java: a "bolsa de expedição": os itens e o XP que o JNPC coletou na sessão,
- * separados do inventário original do dono (DESIGN.md: a punição por falha recai só sobre a bolsa).
+ * separados do inventário original do jogador (DESIGN.md: a punição por falha recai só sobre a bolsa).
  *
  * ONDE FICA GUARDADA (decidido na Fase 3): num attachment do jogador (ver ModAttachments). Ele é
  * gravado dentro do playerdata/<uuid>.dat, junto com o inventário. Assim a bolsa e o inventário são
  * sempre salvos juntos: um crash nunca deixa um gravado e o outro não (sem duplicar nem perder).
- * O JNPC lê o .dat ao nascer (a bolsa vem junto) e o grava ao sair; o dono recebe a bolsa no login
+ * O JNPC lê o .dat ao nascer (a bolsa vem junto) e o grava ao sair; o jogador recebe a bolsa no login
  * (BagDelivery).
  *
  * IMUTÁVEL: cada mudança cria uma bolsa nova e a pendura de novo no jogador (setData). Assim o
@@ -51,7 +51,7 @@ import org.jetbrains.annotations.Nullable;
  * Conteúdo da bolsa: pilhas de itens (no máximo gather.bag_slots) e pontos de XP.
  *
  * @param items as pilhas de itens (cada uma é um "espaço" da bolsa)
- * @param xp    pontos de experiência guardados (entregues ao dono no login)
+ * @param xp    pontos de experiência guardados (entregues ao jogador no login)
  */
 public record ExpeditionBag(List<ItemStack> items, int xp) {
 
@@ -140,7 +140,7 @@ public record ExpeditionBag(List<ItemStack> items, int xp) {
 	 * tamanho máximo da pilha, ex.: 64); depois abre espaços novos, até gather.bag_slots.
 	 * <b>Muda a pilha recebida:</b> no fim ela fica só com o que NÃO coube (vazia se coube tudo).
 	 *
-	 * @param player o dono da bolsa (o JNPC)
+	 * @param player o jogador da bolsa (o JNPC)
 	 * @param stack  a pilha a guardar (diminui conforme entra na bolsa)
 	 */
 	public static void insert(ServerPlayer player, ItemStack stack) {
@@ -175,7 +175,7 @@ public record ExpeditionBag(List<ItemStack> items, int xp) {
 	 * Tira UM item da bolsa: o primeiro que passa no teste. Usado no replantio da patrulha (DESIGN.md:
 	 * "sementes e mudas usadas saem da bolsa").
 	 *
-	 * @param player o dono da bolsa (o JNPC)
+	 * @param player o jogador da bolsa (o JNPC)
 	 * @param test   qual item serve (ex.: "é semente de trigo")
 	 * @return o item tirado (quantidade 1), ou {@link ItemStack#EMPTY} se não havia nenhum
 	 */
@@ -199,7 +199,7 @@ public record ExpeditionBag(List<ItemStack> items, int xp) {
 	/**
 	 * Soma pontos de XP à bolsa do jogador. O XP não ocupa espaço.
 	 *
-	 * @param player o dono da bolsa
+	 * @param player o jogador da bolsa
 	 * @param points os pontos
 	 */
 	public static void addXp(ServerPlayer player, int points) {

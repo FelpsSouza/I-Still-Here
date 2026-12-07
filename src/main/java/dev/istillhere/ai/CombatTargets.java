@@ -49,7 +49,7 @@ public final class CombatTargets {
 		if (entity instanceof Player || entity instanceof AbstractGolem || entity instanceof Npc) {
 			return false; // jogadores, golems (de ferro, de neve...) e aldeões nunca
 		}
-		// OwnableEntity: entidade que pode ter dono (lobo, gato, papagaio...). Com dono = pet de alguém.
+		// OwnableEntity: entidade que pode ter jogador (lobo, gato, papagaio...). Com jogador = pet de alguém.
 		if (entity instanceof OwnableEntity ownable && ownable.getOwnerReference() != null) {
 			return false;
 		}

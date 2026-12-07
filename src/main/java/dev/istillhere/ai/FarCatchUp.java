@@ -32,7 +32,7 @@
  *     mudas; com menos, não planta (as mudas ficam na bolsa).
  *  6. Para quando acaba o tempo, a lista ou o espaço da bolsa. O resto da patrulha segue normal.
  *
- * Com fome ("sem comida") as árvores ficam de fora, como ao vivo. Na entrada do DONO (o JNPC não volta
+ * Com fome ("sem comida") as árvores ficam de fora, como ao vivo. Na entrada do JOGADOR (o JNPC não volta
  * ao mundo), nada disso acontece: as plantas e as árvores ficam para ele.
  *
  * CONEXÕES: criado pela PatrolBehavior (um por patrulha); usa BlockBreaker.breakInstantly,
@@ -407,7 +407,7 @@ public class FarCatchUp {
 	 * loot table real do bloco com essa ferramenta (Block.getDrops: modificadores de loot de outros mods
 	 * valem) vão para a bolsa (o que não couber cai no chão no lugar do bloco, como os drops de caça ao
 	 * vivo), mais o XP, o desgaste da ferramenta (ItemStack.mineBlock, o mesmo do jogo) e a estatística
-	 * "minerado" do dono; depois o bloco vira ar (ou a água que tinha, se estava alagado).
+	 * "minerado" do jogador; depois o bloco vira ar (ou a água que tinha, se estava alagado).
 	 *
 	 * <p>Não passa: o BlockDropsEvent (mods que mexem nos drops por esse evento, como ímãs, não veem a
 	 * árvore) e a animação de quebra.

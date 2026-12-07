@@ -1,14 +1,14 @@
 /*
- * OwnerNotices.java: avisos que o JNPC deixa para o dono ler no chat no próximo login (ex.: "não
+ * OwnerNotices.java: avisos que o JNPC deixa para o jogador ler no chat no próximo login (ex.: "não
  * consegui guardar a bolsa no Baú de Expedição: o baú está cheio").
  *
- * POR QUE UM ATTACHMENT: o dono está offline quando o problema acontece. O aviso fica num attachment
+ * POR QUE UM ATTACHMENT: o jogador está offline quando o problema acontece. O aviso fica num attachment
  * do jogador (ModAttachments.OWNER_NOTICES), gravado no mesmo playerdata/<uuid>.dat que o JNPC usa.
- * Quando o dono entra, ele lê esse .dat, e o BagDelivery mostra os avisos no chat e os apaga. É o
+ * Quando o jogador entra, ele lê esse .dat, e o BagDelivery mostra os avisos no chat e os apaga. É o
  * mesmo caminho da bolsa de expedição.
  *
  * LIMITE (DESIGN.md): no máximo 10 avisos guardados. Se o JNPC repetir problemas, os mais antigos
- * saem, para o chat do dono não ser inundado. Um aviso igual ao último não é repetido.
+ * saem, para o chat do jogador não ser inundado. Um aviso igual ao último não é repetido.
  *
  * CONEXÕES: escrito pelo DepositBehavior e pelo JnpcBrain (bolsa cheia sem baú); lido e apagado pelo
  * BagDelivery; o attachment é registrado em ModAttachments.
@@ -21,7 +21,7 @@ import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Avisos pendentes para o dono.
+ * Avisos pendentes para o jogador.
  */
 public final class OwnerNotices {
 
@@ -39,8 +39,8 @@ public final class OwnerNotices {
 	 * Acrescenta um aviso. Um aviso igual ao último não é repetido; acima de MAX_NOTICES, o mais
 	 * antigo sai.
 	 *
-	 * @param player o JNPC (os avisos viajam no .dat dele até o dono)
-	 * @param text   o texto, já em português, como o dono vai ler
+	 * @param player o JNPC (os avisos viajam no .dat dele até o jogador)
+	 * @param text   o texto, já em português, como o jogador vai ler
 	 */
 	public static void add(ServerPlayer player, String text) {
 		List<String> notices = new ArrayList<>(player.getData(ModAttachments.OWNER_NOTICES.get()));
@@ -55,7 +55,7 @@ public final class OwnerNotices {
 	}
 
 	/**
-	 * Tira e devolve todos os avisos (usado no login do dono).
+	 * Tira e devolve todos os avisos (usado no login do jogador).
 	 *
 	 * <p>{@code removeData} apaga o attachment: o .dat seguinte já sai sem os avisos.
 	 *

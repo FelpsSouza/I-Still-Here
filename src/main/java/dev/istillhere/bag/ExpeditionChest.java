@@ -6,7 +6,7 @@
  *     o baú no livro (onRightClickBlock).
  *  2. DEPÓSITO: o JNPC abre o baú pelo caminho normal do jogador e passa a bolsa de expedição para
  *     dentro dele (deposit). Quem anda até o baú é o DepositBehavior. No cálculo longe (Fase 4,
- *     etapa 7c, FarDeposit), quem guarda pode ser o dono ou o JNPC ainda sem conexão: aí o mod só
+ *     etapa 7c, FarDeposit), quem guarda pode ser o jogador ou o JNPC ainda sem conexão: aí o mod só
  *     dispara o evento de clique, sem abrir a tela (depositByEvent).
  *
  * REGRAS (DESIGN.md, "Regras da bolsa e do Baú de Expedição", e decisões da etapa 5 da Fase 3):
@@ -14,7 +14,7 @@
  *    de outros mods). O mod nunca pergunta "é um baú?": pergunta ao NeoForge se ali há um inventário;
  *  - exceto os blocos da tag i_still_here:jnpc_chest_refused (fornalhas, funil, suporte de poções...:
  *    têm inventário, mas não servem para guardar coisas) e o baú de sobra (some quando fica vazio);
- *  - só o dono do livro escolhe; um livro sem dono passa a ser de quem escolheu;
+ *  - só o jogador do livro escolhe; um livro sem jogador passa a ser de quem escolheu;
  *  - só vale um baú que o jogador poderia abrir normalmente: área protegida (proteção do spawn,
  *    borda do mundo), tranca e mods de claim recusam;
  *  - clicar em outro baú troca o escolhido; clicar de novo no mesmo baú desmarca.
@@ -161,7 +161,7 @@ public final class ExpeditionChest {
 		}
 		Optional<UUID> owner = ToDoListBook.getOwner(book);
 		if (owner.isPresent() && !owner.get().equals(player.getUUID())) {
-			player.sendSystemMessage(Component.literal("Este To Do List é de outro jogador: só o dono escolhe o Baú de Expedição."));
+			player.sendSystemMessage(Component.literal("Este To Do List é de outro jogador: só ele escolhe o Baú de Expedição."));
 			return;
 		}
 		problem = accessProblem(player, level, pos);
@@ -274,7 +274,7 @@ public final class ExpeditionChest {
 	 * <p>LIMITAÇÃO: um armazenamento de outro mod que não tem tela (não "abre") conta como recusado,
 	 * porque é a tela aberta que prova que o JNPC tinha permissão.
 	 *
-	 * <p>O XP da bolsa não vai para o baú (não é item): ele continua na bolsa até o dono entrar.
+	 * <p>O XP da bolsa não vai para o baú (não é item): ele continua na bolsa até o jogador entrar.
 	 *
 	 * <p>ARMADILHA da gravação: não forçamos gravar nada aqui. A bolsa (no .dat do JNPC) e o baú (no
 	 * chunk) são gravados juntos na gravação automática do servidor; num crash, os dois voltam ao
@@ -328,20 +328,20 @@ public final class ExpeditionChest {
 	}
 
 	/**
-	 * Depósito SEM o clique de verdade, para quando quem "guarda" é o dono que acabou de entrar (Fase 4,
-	 * etapa 7c: o JNPC era só dados e o rendimento longe é calculado no dono). Um jogador real não pode
+	 * Depósito SEM o clique de verdade, para quando quem "guarda" é o jogador que acabou de entrar (Fase 4,
+	 * etapa 7c: o JNPC era só dados e o rendimento longe é calculado no jogador). Um jogador real não pode
 	 * clicar no baú pelo servidor sem abrir a tela dele no cliente; por isso (decisão do usuário em
 	 * 2026-12-06) o mod dispara para ele o MESMO evento de clique com o botão direito que os mods de
 	 * claim escutam (CommonHooks.onRightClickBlock), sem abrir nada. Se ninguém cancelar nem negar o uso
 	 * do bloco, a bolsa passa pela capability, como no depósito do JNPC.
 	 *
 	 * <p>Também confere o que o jogo conferiria antes do clique: o bloco ainda serve, a proteção da
-	 * área (mayInteract) e a tranca (canOpen, com o item da mão principal do dono).
+	 * área (mayInteract) e a tranca (canOpen, com o item da mão principal do jogador).
 	 *
 	 * <p>ARMADILHA: o ouvinte de escolha do baú deste mod (onRightClickBlock) também recebe o evento;
 	 * ele só age com Shift apertado e o livro na mão, o que um jogador entrando no servidor não tem.
 	 *
-	 * @param player o dono
+	 * @param player o jogador
 	 * @param level  a dimensão do baú (o chunk precisa estar carregado)
 	 * @param pos    o baú
 	 * @param keep   itens que ficam na bolsa: item → quantos (as mudas reservadas)
@@ -370,7 +370,7 @@ public final class ExpeditionChest {
 	/**
 	 * Passa a bolsa para o baú (a parte comum dos dois depósitos), numa transação só.
 	 *
-	 * @param player dono da bolsa (o JNPC ou o dono)
+	 * @param player jogador da bolsa (o JNPC ou o jogador)
 	 * @param level  a dimensão do baú
 	 * @param pos    o baú
 	 * @param face   por qual face os itens entram (se o bloco recusar, tenta pelo bloco inteiro)

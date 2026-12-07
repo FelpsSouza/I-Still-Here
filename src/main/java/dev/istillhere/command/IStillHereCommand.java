@@ -240,10 +240,10 @@ public final class IStillHereCommand {
 	}
 
 	/**
-	 * Acha o JNPC (no mundo) cujo dono tem o nome digitado.
+	 * Acha o JNPC (no mundo) cujo jogador tem o nome digitado.
 	 *
 	 * @param source quem digitou (para avisar se não achar)
-	 * @param name nome do dono
+	 * @param name nome do jogador
 	 * @return o JNPC, ou vazio (já com o aviso enviado)
 	 */
 	private static Optional<JnpcPlayer> findJnpc(CommandSourceStack source, String name) {
@@ -257,8 +257,8 @@ public final class IStillHereCommand {
 
 	/**
 	 * Executa /istillhere debug restart &lt;jogador&gt;: relê o livro To Do List do JNPC e recomeça da
-	 * primeira linha, como se o dono tivesse acabado de sair. Serve para testar tarefas (ex.: "seguir"
-	 * com o alvo já online) sem precisar relogar o dono.
+	 * primeira linha, como se o jogador tivesse acabado de sair. Serve para testar tarefas (ex.: "seguir"
+	 * com o alvo já online) sem precisar relogar o jogador.
 	 *
 	 * @param context contexto do comando
 	 * @return 1 se o JNPC existe, 0 se não
@@ -392,7 +392,7 @@ public final class IStillHereCommand {
 				.orElse("nenhum");
 		source.sendSuccess(() -> Component.literal("Baú de Expedição: " + chest), false);
 		List<String> notices = found.get().getData(ModAttachments.OWNER_NOTICES.get());
-		source.sendSuccess(() -> Component.literal("Avisos guardados para o dono: " + notices.size()), false);
+		source.sendSuccess(() -> Component.literal("Avisos guardados para o Jogador: " + notices.size()), false);
 		for (String notice : notices) {
 			source.sendSuccess(() -> Component.literal("- " + notice), false);
 		}
@@ -401,7 +401,7 @@ public final class IStillHereCommand {
 
 	/**
 	 * Executa /istillhere debug depositfail &lt;jogador&gt;: o próximo depósito do JNPC no Baú de
-	 * Expedição falha de propósito (uma vez), para testar o aviso ao dono e a troca de tarefa sem
+	 * Expedição falha de propósito (uma vez), para testar o aviso ao jogador e a troca de tarefa sem
 	 * precisar trancar ou quebrar o baú.
 	 *
 	 * @param context contexto do comando
@@ -518,7 +518,7 @@ public final class IStillHereCommand {
 
 	/**
 	 * Executa /istillhere debug overflow &lt;jogador&gt;: cria um baú de sobra perto de um jogador
-	 * real, com pilhas de pedregulho, para testar as regras do baú (só o dono abre primeiro, ninguém
+	 * real, com pilhas de pedregulho, para testar as regras do baú (só o jogador abre primeiro, ninguém
 	 * quebra, some quando esvazia).
 	 *
 	 * @param context contexto do comando
@@ -633,7 +633,7 @@ public final class IStillHereCommand {
 	 * Executa /istillhere debug farclock &lt;jogador&gt; &lt;minutos&gt; (teste da Fase 4, etapa 2): adianta o
 	 * relógio de um JNPC "longe", como se ele estivesse longe há mais {@code minutos} minutos. Muda só
 	 * a ficha (o começo da sessão e o fim previsto andam para trás); o cálculo de verdade acontece
-	 * quando ele volta, quando o dono entra ou quando a hora do fim chega.
+	 * quando ele volta, quando o jogador entra ou quando a hora do fim chega.
 	 *
 	 * @param context o contexto do comando
 	 * @return 1 se adiantou, 0 se o JNPC não está longe

@@ -1,7 +1,7 @@
 /*
  * PlayerTouchMixin.java: o JNPC não pega nada do chão (itens, orbes de XP, flechas, tridentes).
  *
- * Regra do DESIGN.md ("Itens e XP do chão"): o dono precisa voltar com o inventário e o XP
+ * Regra do DESIGN.md ("Itens e XP do chão"): o jogador precisa voltar com o inventário e o XP
  * idênticos. Um jogador "pega" coisas quando encosta nelas: a cada tick, Player.aiStep procura as
  * entidades encostadas e chama Player.touch(entidade), que chama entidade.playerTouch(jogador).
  * Cada tipo de entidade decide ali o que fazer (o item vai para o inventário, o orbe dá XP, a flecha

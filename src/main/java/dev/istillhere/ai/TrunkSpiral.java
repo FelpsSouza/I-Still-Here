@@ -20,12 +20,12 @@
  *
  * NO TOPO (o degrau seguinte não é mais tronco), começa a DESCIDA: em cada altura, o JNPC quebra todo
  * tronco ao alcance que esteja na altura dos pés ou acima (as 4 colunas e os galhos da árvore que o
- * dono indicar), e desce um degrau para a coluna anterior. Os degraus de baixo ficam até ele passar
+ * jogador indicar), e desce um degrau para a coluna anterior. Os degraus de baixo ficam até ele passar
  * por eles. No chão, o tronco inteiro saiu. Ele nunca quebra o bloco em que pisa
  * (BlockReach.canHitSafely).
  *
  * QUANDO SERVE (plan): tronco 2x2 natural com pelo menos MIN_HEIGHT andares inteiros, com um lugar
- * de pé do lado de fora, no pé de uma das colunas (a "entrada"). Fora disso o dono usa o caminho de
+ * de pé do lado de fora, no pé de uma das colunas (a "entrada"). Fora disso o jogador usa o caminho de
  * sempre (do chão e a torre de blocos de reserva).
  *
  * CASOS ANORMAIS (luta, troca de tarefa, saída do mundo, bolsa cheia, bloco recusado): a escada para
@@ -114,9 +114,9 @@ public final class TrunkSpiral {
 		STANDING
 	}
 
-	/** O que {@link #tick()} responde ao dono. */
+	/** O que {@link #tick()} responde ao jogador. */
 	public enum Status {
-		/** Trabalhando: o dono espera. */
+		/** Trabalhando: o jogador espera. */
 		WORKING,
 		/** Acabou: o JNPC está no chão, no pé do tronco. */
 		DONE,
@@ -124,7 +124,7 @@ public final class TrunkSpiral {
 		FAILED
 	}
 
-	/** O cérebro dono desta escada. */
+	/** O cérebro jogador desta escada. */
 	private final JnpcBrain brain;
 
 	/** Estado atual. */
@@ -151,7 +151,7 @@ public final class TrunkSpiral {
 	/** {@code true} enquanto o BlockBreaker quebra o primeiro bloco da fila. */
 	private boolean breaking;
 
-	/** {@code true} se o bloco sendo quebrado é tronco (só troncos são avisados ao dono). */
+	/** {@code true} se o bloco sendo quebrado é tronco (só troncos são avisados ao jogador). */
 	private boolean breakingLog;
 
 	/** Para onde o JNPC está passando (o lugar dos pés), no estado MOVING. */
@@ -176,11 +176,11 @@ public final class TrunkSpiral {
 	/** Diz se um bloco é galho da árvore, para ser cortado de dentro (além das 4 colunas). */
 	private Predicate<BlockPos> branchTest = pos -> false;
 
-	/** Avisado a cada tronco quebrado (o dono conta e anota os troncos cortados). */
+	/** Avisado a cada tronco quebrado (o jogador conta e anota os troncos cortados). */
 	private Consumer<BlockPos> onBroken = pos -> {
 	};
 
-	/** Por que a última escada parou antes (para o log do dono). */
+	/** Por que a última escada parou antes (para o log do jogador). */
 	private String problem = "";
 
 	/**
@@ -409,7 +409,7 @@ public final class TrunkSpiral {
 	}
 
 	/**
-	 * Um tick da escada. O dono chama a cada tick enquanto a usa.
+	 * Um tick da escada. O jogador chama a cada tick enquanto a usa.
 	 *
 	 * @return o que está acontecendo
 	 */

@@ -434,7 +434,7 @@ public final class FarCombat {
 	/**
 	 * Prepara o plano de luta de uma sessão longe.
 	 *
-	 * @param player       quem luta (o JNPC, ou o dono no login: mesmo inventário e mesma armadura)
+	 * @param player       quem luta (o JNPC, ou o jogador no login: mesmo inventário e mesma armadura)
 	 * @param record       a ficha (perfil de perigo e começo da sessão)
 	 * @param clockAtStart relógio do dia do Overworld no começo do cálculo
 	 * @return o plano, ou {@code null} se não há luta possível (Pacífico, taxa 0, nenhum monstro)
@@ -510,7 +510,7 @@ public final class FarCombat {
 	/**
 	 * Calcula os números de uma luta contra um monstro.
 	 *
-	 * @param player o JNPC (ou o dono)
+	 * @param player o JNPC (ou o jogador)
 	 * @param level  a dimensão
 	 * @param weapon a arma (ou vazio = mão)
 	 * @param entry  o monstro no perfil de perigo
@@ -590,7 +590,7 @@ public final class FarCombat {
 	/**
 	 * A parte comum das duas contas de luta: quantos golpes, quanto tempo, quanto o monstro bate.
 	 *
-	 * @param player         o JNPC (ou o dono)
+	 * @param player         o JNPC (ou o jogador)
 	 * @param level          a dimensão
 	 * @param mob            a cópia do monstro
 	 * @param entry          o monstro no perfil de perigo
@@ -662,13 +662,13 @@ public final class FarCombat {
 	 * depósito. Se não der para guardar (sem baú, baú em outra dimensão, recusado ou cheio), a sobra se
 	 * perde, como itens que ficariam no chão longe, e não se tenta mais o baú nesta conta. A bolsa
 	 * cheia segue para quem a recebe: o JNPC que volta ao mundo cuida dela ao vivo (leva ao baú ou entra
-	 * no "modo bolsa cheia" da patrulha); o dono que entra recebe a bolsa no inventário.
+	 * no "modo bolsa cheia" da patrulha); o jogador que entra recebe a bolsa no inventário.
 	 *
 	 * <p>ARMADILHA: os drops são sorteados só aqui, no fim da conta; o relógio longe (FarClock) não sabe
 	 * em que momento a bolsa encheu. Por isso o modo bolsa cheia não começa no meio da sessão longe,
 	 * e sim quando o JNPC volta ao mundo.
 	 *
-	 * @param player  quem recebe (o JNPC que reaparece ou o dono no login)
+	 * @param player  quem recebe (o JNPC que reaparece ou o jogador no login)
 	 * @param summary o resumo das lutas
 	 * @param record  a ficha da sessão longe (para o depósito: mudas reservadas)
 	 * @return os ticks gastos nas idas ao baú (quem chama os tira do tempo de trabalho longe)
@@ -799,7 +799,7 @@ public final class FarCombat {
 	 * itens na bolsa de expedição. Usado pelas lutas esperadas (monstros) e pela caça longe (etapa 6b,
 	 * animais; ver FarWork). O que não couber na bolsa se perde (como itens no chão longe).
 	 *
-	 * @param player quem derrotou (o JNPC ou o dono)
+	 * @param player quem derrotou (o JNPC ou o jogador)
 	 * @param id     o ID do tipo de entidade
 	 * @param rolls  quantas vezes sortear
 	 * @return {itens que entraram na bolsa, itens que não couberam}; {0, 0} se o tipo não existe mais
@@ -813,7 +813,7 @@ public final class FarCombat {
 	 * na bolsa em vez de perder. Usado pela caça longe (FarWork, ajuste 7c.6 da Fase 5): com a bolsa
 	 * cheia, o JNPC "vai" ao Baú de Expedição e a sobra do animal entra na bolsa depois do depósito.
 	 *
-	 * @param player   quem derrotou (o JNPC ou o dono)
+	 * @param player   quem derrotou (o JNPC ou o jogador)
 	 * @param id       o ID do tipo de entidade
 	 * @param rolls    quantas vezes sortear
 	 * @param overflow onde pôr as pilhas que não couberam; {@code null} = perder (como antes)
@@ -862,7 +862,7 @@ public final class FarCombat {
 	 * Os números de uma caça longe (etapa 6b): a mesma conta de uma luta ({@link #foe}), com a melhor
 	 * arma de perto do inventário, contra um animal. Animais sem ataque não causam dano.
 	 *
-	 * @param player o JNPC (ou o dono)
+	 * @param player o JNPC (ou o jogador)
 	 * @param animal o ID do tipo do animal
 	 * @return golpes, cansaço e XP da caça, ou {@code null} se o animal não existe mais ou não pode ser
 	 *         derrotado com essa arma

@@ -310,10 +310,10 @@ public class BlockBreaker {
 	 * {@link #chooseTool} (Fase 4, etapa 6: o minerar longe por valor esperado usa a mesma ferramenta
 	 * que o JNPC usaria no mundo, para a loot table e o desgaste baterem).
 	 *
-	 * <p>Aceita qualquer jogador (ServerPlayer): longe, a conta roda também no DONO que acabou de
+	 * <p>Aceita qualquer jogador (ServerPlayer): longe, a conta roda também no JOGADOR que acabou de
 	 * entrar, com o mesmo inventário do JNPC.
 	 *
-	 * @param player     o jogador (o JNPC ou o dono)
+	 * @param player     o jogador (o JNPC ou o jogador)
 	 * @param state      o bloco
 	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
 	 * @return a pilha DE VERDADE do inventário (mudá-la muda o inventário), {@link ItemStack#EMPTY}
@@ -427,7 +427,7 @@ public class BlockBreaker {
 	 *
 	 * <p>A mão principal é o espaço selecionado da barra de atalhos (hotbar, espaços 0 a 8). Se a
 	 * ferramenta já está na hotbar, só troca a seleção. Se está no resto do inventário, troca de
-	 * lugar com o item da mão (o dono pode voltar com esses dois itens trocados de lugar).
+	 * lugar com o item da mão (o jogador pode voltar com esses dois itens trocados de lugar).
 	 *
 	 * <p>Para a MÃO: escolhe um espaço da hotbar vazio ou com um item que não gasta durabilidade
 	 * (senão a ferramenta da mão se desgastaria à toa, porque o jogo gasta a ferramenta segurada em

@@ -314,12 +314,12 @@ public record JnpcRecord(GameProfile profile, int modelCustomisation, HumanoidAr
 		return this.farPos.isPresent() && !this.isTraveling();
 	}
 
-	/** @return UUID do jogador dono do JNPC (o JNPC usa o mesmo UUID) */
+	/** @return UUID do jogador jogador do JNPC (o JNPC usa o mesmo UUID) */
 	public UUID uuid() {
 		return this.profile.id();
 	}
 
-	/** @return nome do jogador dono do JNPC */
+	/** @return nome do jogador jogador do JNPC */
 	public String name() {
 		return this.profile.name();
 	}

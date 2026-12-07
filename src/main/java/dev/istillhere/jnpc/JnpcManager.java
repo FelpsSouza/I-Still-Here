@@ -7,7 +7,7 @@
  * IDEIA CENTRAL: o estado do jogador (inventário, posição, vida, XP...) nunca é copiado à mão.
  * Ele "viaja" pelo arquivo do jogador (world/playerdata/<uuid>.dat):
  *   - no logout, o jogo grava o .dat; o JNPC nasce LENDO esse arquivo;
- *   - quando o dono entra, o jogo tira o JNPC pelo caminho de "logado de outro lugar", que GRAVA o
+ *   - quando o jogador entra, o jogo tira o JNPC pelo caminho de "logado de outro lugar", que GRAVA o
  *     .dat de novo; só então o jogador real é carregado, lendo o arquivo que o JNPC deixou.
  * Como nunca existem duas entidades com o mesmo UUID ao mesmo tempo, não há como duplicar itens.
  *
@@ -95,7 +95,7 @@ public final class JnpcManager {
 	private static final Map<UUID, PendingSpawn> PENDING = new LinkedHashMap<>();
 
 	/**
-	 * UUIDs cujo JNPC acabou de ser removido para o dono entrar. Serve só para escrever no log, no
+	 * UUIDs cujo JNPC acabou de ser removido para o jogador entrar. Serve só para escrever no log, no
 	 * login, que o estado veio do JNPC.
 	 */
 	private static final Map<UUID, Boolean> RECENTLY_REMOVED = new LinkedHashMap<>();
@@ -312,7 +312,7 @@ public final class JnpcManager {
 		if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof JnpcPlayer) {
 			return; // O próprio JNPC também "entra" pelo placeNewPlayer; ignorado.
 		}
-		// A árvore que o JNPC cortava (TreeCut, Fase 5) fica para o dono: a anotação some do .dat.
+		// A árvore que o JNPC cortava (TreeCut, Fase 5) fica para o jogador: a anotação some do .dat.
 		player.removeData(ModAttachments.TREE_CUT.get());
 		// A sessão de trabalho acaba (WorkPace): a próxima saída começa sem cansaço. ORDEM: depois do
 		// cálculo longe (FarSimulation.onPlayerLoggedIn, prioridade HIGH), que ainda usa o começo da sessão.
@@ -321,7 +321,7 @@ public final class JnpcManager {
 			IStillHere.LOGGER.info("{} logged in: state restored from their JNPC (at {} in {})",
 					player.getPlainTextName(), player.blockPosition().toShortString(), player.level().dimension().identifier());
 		}
-		// O dono entrou enquanto o JNPC viajava ou era "só dados": não há JNPC no mundo para o jogo
+		// O jogador entrou enquanto o JNPC viajava ou era "só dados": não há JNPC no mundo para o jogo
 		// tirar, então só falta apagar a ficha. O .dat já diz onde o jogador aparece: na base (viagem,
 		// ver JnpcPlayer.saveWithoutId) ou onde o JNPC saiu do mundo (longe).
 		JnpcSavedData data = JnpcSavedData.get(player.level().getServer());
@@ -378,8 +378,8 @@ public final class JnpcManager {
 	 * <p>Para cada pedido:
 	 * <ul>
 	 *   <li>o jogador real ainda está na lista: espera mais um tick (até o limite);</li>
-	 *   <li>já existe outro jogador com o mesmo UUID (o dono voltou): cancela;</li>
-	 *   <li>o dono está no meio de um novo login: cancela (regra "login no meio da criação");</li>
+	 *   <li>já existe outro jogador com o mesmo UUID (o jogador voltou): cancela;</li>
+	 *   <li>o jogador está no meio de um novo login: cancela (regra "login no meio da criação");</li>
 	 *   <li>senão: grava a ficha e cria o JNPC.</li>
 	 * </ul>
 	 *
@@ -444,7 +444,7 @@ public final class JnpcManager {
 	 *
 	 * <p>Ordem (importa):
 	 * <ol>
-	 *   <li>conferências: ninguém com o mesmo UUID no mundo, dono não banido e na whitelist, .dat existe;</li>
+	 *   <li>conferências: ninguém com o mesmo UUID no mundo, jogador não banido e na whitelist, .dat existe;</li>
 	 *   <li>lê dimensão e posição do .dat e carrega o chunk;</li>
 	 *   <li>cria o JnpcPlayer e chama {@code load}: copia inventário, armadura, vida, XP etc. do .dat;</li>
 	 *   <li>dispara o evento {@code PlayerEvent.LoadFromFile}, como o login normal do NeoForge faz, para
@@ -579,7 +579,7 @@ public final class JnpcManager {
 			jnpc.loadAndSpawnEnderPearls(input);
 			jnpc.loadAndSpawnParentVehicle(input);
 
-			// Cérebro: as tarefas vêm do livro To Do List que está no inventário (o do dono no logout).
+			// Cérebro: as tarefas vêm do livro To Do List que está no inventário (o do jogador no logout).
 			// Retoma a linha gravada na ficha (0 num JNPC novo; outra depois de um reinício).
 			List<JnpcTask> tasks = ToDoListBook.readTasks(jnpc);
 			JnpcBrain brain = new JnpcBrain(jnpc, tasks);
@@ -663,7 +663,7 @@ public final class JnpcManager {
 	 * do tick por {@link #processDeaths}.
 	 *
 	 * @param jnpc   o JNPC
-	 * @param killer quem matou, em texto (para o aviso ao dono)
+	 * @param killer quem matou, em texto (para o aviso ao jogador)
 	 */
 	public static void requestDeath(JnpcPlayer jnpc, String killer) {
 		DEATHS.putIfAbsent(jnpc, killer);
@@ -672,7 +672,7 @@ public final class JnpcManager {
 	/**
 	 * Executa as mortes: aplica a punição (JnpcDeath.punish), "renasce" o JNPC com vida e fome cheias,
 	 * marca a base como posição no .dat e tira o JNPC do servidor. A ficha é apagada (onJnpcRemoved):
-	 * o dono, ao entrar, aparece na base, sem tela de morte, e lê o aviso.
+	 * o jogador, ao entrar, aparece na base, sem tela de morte, e lê o aviso.
 	 *
 	 * @param server o servidor
 	 */
@@ -685,7 +685,7 @@ public final class JnpcManager {
 		for (Map.Entry<JnpcPlayer, String> death : requests.entrySet()) {
 			JnpcPlayer jnpc = death.getKey();
 			if (jnpc.isRemoved()) {
-				continue; // o dono entrou neste mesmo tick: o JNPC já saiu (sem punição; ver PROXIMOS_PASSOS)
+				continue; // o jogador entrou neste mesmo tick: o JNPC já saiu (sem punição; ver PROXIMOS_PASSOS)
 			}
 			// ORDEM IMPORTA: a base é calculada antes de mexer no jogador, e a punição vem antes da saída
 			// (a saída grava o .dat com tudo já aplicado).
@@ -700,7 +700,7 @@ public final class JnpcManager {
 	/**
 	 * Executa as saídas por fome: o JNPC fala no chat uma frase sorteada do motivo "starvation" dos
 	 * arquivos de falas (JnpcMessages), para todos os jogadores online, e sai pelo mesmo caminho do
-	 * /istillhere clear. A ficha é apagada: o JNPC não volta, e o dono entra onde ele estava.
+	 * /istillhere clear. A ficha é apagada: o JNPC não volta, e o jogador entra onde ele estava.
 	 *
 	 * @param server o servidor
 	 */
@@ -712,7 +712,7 @@ public final class JnpcManager {
 		STARVATION_LEAVES.clear();
 		for (JnpcPlayer jnpc : requests) {
 			if (jnpc.isRemoved()) {
-				continue; // o dono entrou neste mesmo tick
+				continue; // o jogador entrou neste mesmo tick
 			}
 			sayToEveryone(server, jnpc, JnpcMessages.STARVATION);
 			IStillHere.LOGGER.info("JNPC of {} is leaving the server: out of food", jnpc.getPlainTextName());
@@ -795,7 +795,7 @@ public final class JnpcManager {
 	 * Executa as saídas por bolsa cheia: o JNPC fala no chat de todos uma frase sorteada do motivo
 	 * "full_bag_leave" dos arquivos de falas (decisão do usuário: como fala do JNPC, não em amarelo) e
 	 * sai pelo mesmo caminho do /istillhere clear. A bolsa e os avisos ficam no
-	 * arquivo do dono e são entregues no próximo login (BagDelivery).
+	 * arquivo do jogador e são entregues no próximo login (BagDelivery).
 	 *
 	 * @param server o servidor
 	 */
@@ -807,7 +807,7 @@ public final class JnpcManager {
 		FULL_BAG_LEAVES.clear();
 		for (JnpcPlayer jnpc : requests) {
 			if (jnpc.isRemoved()) {
-				continue; // o dono entrou neste mesmo tick
+				continue; // o jogador entrou neste mesmo tick
 			}
 			sayToEveryone(server, jnpc, JnpcMessages.FULL_BAG_LEAVE);
 			IStillHere.LOGGER.info("JNPC of {} is leaving the server: expedition bag full with nowhere to store it",
@@ -890,7 +890,7 @@ public final class JnpcManager {
 			Optional<JnpcRecord> record = data.get(jnpc.getUUID());
 			Long depositMillis = DEPOSIT_TRIP_MILLIS.remove(jnpc.getUUID());
 			if (jnpc.isRemoved() || record.isEmpty()) {
-				continue; // já saiu (dono entrou, /istillhere clear...)
+				continue; // já saiu (jogador entrou, /istillhere clear...)
 			}
 			if (depositMillis != null) {
 				// Viagem de depósito (etapa 7c): destino = o próprio lugar; sem partida (não é encontrável).
@@ -975,7 +975,7 @@ public final class JnpcManager {
 
 	/**
 	 * Confere as viagens que terminaram e faz o JNPC reaparecer na base (lendo o .dat, que já diz
-	 * "na base"). Se o dono está online ou entrando, não faz nada: o login dele encerra a viagem.
+	 * "na base"). Se o jogador está online ou entrando, não faz nada: o login dele encerra a viagem.
 	 *
 	 * <p>Fase 4: se nenhum jogador real está perto da base na chegada, o JNPC não nasce: a ficha vira
 	 * "só dados" na base (a FarSimulation o traz quando alguém chegar perto).
@@ -1024,7 +1024,7 @@ public final class JnpcManager {
 	 * Se o JNPC está no mundo, sai pelo caminho normal (grava o .dat); se só existe a ficha, apaga a ficha.
 	 *
 	 * @param server servidor
-	 * @param uuid   UUID do dono
+	 * @param uuid   UUID do jogador
 	 * @param reason motivo (aparece no log)
 	 * @return {@code true} se havia algo para remover
 	 */
@@ -1046,7 +1046,7 @@ public final class JnpcManager {
 	/**
 	 * Chamado pela {@link JnpcConnection} depois que o JNPC saiu do mundo e o .dat foi gravado.
 	 *
-	 * <p>No desligamento, a ficha fica na lista (o JNPC volta no próximo início). Nos outros casos (dono
+	 * <p>No desligamento, a ficha fica na lista (o JNPC volta no próximo início). Nos outros casos (jogador
 	 * entrou, /istillhere clear) a ficha é apagada.
 	 *
 	 * @param jnpc   o JNPC que saiu

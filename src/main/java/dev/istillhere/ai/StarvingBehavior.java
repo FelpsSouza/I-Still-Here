@@ -5,11 +5,11 @@
  *  1. patrulha em volta da base por hunger.starving_patrol_time (padrão 10 min);
  *  2. fica parado por hunger.starving_idle_time (padrão 2 min);
  *  3. sai do servidor de vez: fala no chat uma frase dramática sobre a fome (sorteada do motivo
- *     "starvation" dos arquivos de falas, JnpcMessages) e é removido. O dono volta onde o JNPC estava.
+ *     "starvation" dos arquivos de falas, JnpcMessages) e é removido. O jogador volta onde o JNPC estava.
  *
  * A patrulha usa o raio e o modo da patrulha que o JNPC estava fazendo; se ele fazia outra coisa
  * (seguir, por exemplo), usa o raio e o modo padrão da config. Na patrulha ativa, a partir da etapa
- * 6, ele ainda busca comida para o dono (colher, caçar), mas isso NÃO prolonga o tempo offline.
+ * 6, ele ainda busca comida para o jogador (colher, caçar), mas isso NÃO prolonga o tempo offline.
  *
  * O TEMPO NÃO FICA AQUI: o relógio do "sem comida" fica no JnpcHunger (e na ficha do JNPC). Este
  * comportamento pode ser recriado (ex.: o JNPC estava longe, voltou para casa e só então patrulha);

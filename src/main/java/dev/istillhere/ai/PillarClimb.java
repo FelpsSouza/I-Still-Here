@@ -5,7 +5,7 @@
  * quebrando a torre, e os blocos voltam para a bolsa.
  *
  * REGRAS (decisões do usuário no fechamento da Fase 3):
- *  - Os blocos saem SÓ da bolsa de expedição (nunca do inventário do dono), e só os da tag de item
+ *  - Os blocos saem SÓ da bolsa de expedição (nunca do inventário do jogador), e só os da tag de item
  *    i_still_here:jnpc_pillar_blocks (terra, pedregulho, netherrack...). Sem bloco na bolsa, sem torre.
  *  - A torre é sempre desmontada depois (pelo caminho normal de quebrar, BlockBreaker), e os blocos
  *    voltam para a bolsa.
@@ -28,8 +28,8 @@
  * a cada bloco posto ou tirado, e o JNPC desfaz a torre ao renascer.
  *
  * QUEM USA: o JnpcBrain tem UMA torre (pillar()), usada pelo GatherBehavior (troncos e blocos altos)
- * e pelo TreeReplantBehavior (folhas altas). Só um comportamento por vez: o "dono" (owner). Se o
- * comportamento atual do cérebro deixar de ser o dono, a torre é desfeita (JnpcBrain.tick).
+ * e pelo TreeReplantBehavior (folhas altas). Só um comportamento por vez: o "jogador" (owner). Se o
+ * comportamento atual do cérebro deixar de ser o jogador, a torre é desfeita (JnpcBrain.tick).
  */
 package dev.istillhere.ai;
 
@@ -106,17 +106,17 @@ public final class PillarClimb {
 		WALKING,
 		/** Subindo, um bloco por pulo. */
 		CLIMBING,
-		/** Parado no topo: o dono quebra o que alcança. */
+		/** Parado no topo: o jogador quebra o que alcança. */
 		READY,
 		/** Descendo: quebrando o bloco de baixo dos pés, um por vez. */
 		DESCENDING
 	}
 
-	/** O que {@link #tick()} responde ao dono. */
+	/** O que {@link #tick()} responde ao jogador. */
 	public enum Status {
-		/** Andando, subindo ou descendo: o dono espera. */
+		/** Andando, subindo ou descendo: o jogador espera. */
 		WORKING,
-		/** No topo e parado: o dono pode quebrar o que alcança. */
+		/** No topo e parado: o jogador pode quebrar o que alcança. */
 		READY,
 		/** Não deu (sem caminho, bloco recusado, caiu): a torre já foi desfeita. Ver problem(). */
 		FAILED,
@@ -135,7 +135,7 @@ public final class PillarClimb {
 	public record Plan(BlockPos column, int height, int limit) {
 	}
 
-	/** O cérebro dono desta torre. */
+	/** O cérebro jogador desta torre. */
 	private final JnpcBrain brain;
 
 	/** Estado atual. */
@@ -162,7 +162,7 @@ public final class PillarClimb {
 	/** {@code true} enquanto o BlockBreaker quebra o bloco de cima da torre (descida). */
 	private boolean breakingTop;
 
-	/** Por que a última torre falhou (para o log do dono). */
+	/** Por que a última torre falhou (para o log do jogador). */
 	private String problem = "";
 
 	/**
@@ -434,7 +434,7 @@ public final class PillarClimb {
 		}
 	}
 
-	/** Começa a descer (desmontando a torre). Chamado pelo dono quando acabou o que alcança dali. */
+	/** Começa a descer (desmontando a torre). Chamado pelo jogador quando acabou o que alcança dali. */
 	public void descend() {
 		if (this.state == State.READY || this.state == State.CLIMBING) {
 			this.brain.jnpc().setJumping(false);
@@ -445,7 +445,7 @@ public final class PillarClimb {
 	}
 
 	/**
-	 * Um tick da torre. O dono chama a cada tick enquanto usa a torre, e age conforme a resposta.
+	 * Um tick da torre. O jogador chama a cada tick enquanto usa a torre, e age conforme a resposta.
 	 *
 	 * @return o que está acontecendo (ver Status)
 	 */
@@ -558,7 +558,7 @@ public final class PillarClimb {
 	}
 
 	/**
-	 * Para de subir antes da altura desejada. Com algum bloco já posto, fica com o que tem (o dono vê
+	 * Para de subir antes da altura desejada. Com algum bloco já posto, fica com o que tem (o jogador vê
 	 * se alcança dali); sem nenhum, a torre falhou.
 	 *
 	 * @param reason o motivo, para o log
@@ -581,7 +581,7 @@ public final class PillarClimb {
 	 * na bolsa). Repete até o chão.
 	 *
 	 * <p>ARMADILHA: com a bolsa totalmente cheia, o bloco quebrado cai no chão (é a regra da bolsa).
-	 * Os donos descem antes de a bolsa encher de vez, mas um tronco grande pode lotá-la no último golpe.
+	 * Os jogadores descem antes de a bolsa encher de vez, mas um tronco grande pode lotá-la no último golpe.
 	 *
 	 * @return WORKING ou DONE
 	 */

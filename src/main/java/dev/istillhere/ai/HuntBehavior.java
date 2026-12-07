@@ -5,7 +5,7 @@
  * mesmas regras e o mesmo intervalo da caça da patrulha: o HuntWork escolhe o animal (HuntRules:
  * protegidos, cercado, população mínima) e o combate caça. A carne, o couro e o XP vão para a bolsa
  * de expedição (ExpeditionBag.onLivingDrops). Vale qualquer que seja o modo da patrulha: a tarefa é
- * um pedido explícito do dono.
+ * um pedido explícito do jogador.
  *
  * ENQUANTO ESPERA o intervalo da caça consciente (patrol.hunt_interval), o JNPC passeia em volta da
  * base, dentro do raio da caça, sem colher nada, gastando menos comida (hunger.hunt_wait_cost;

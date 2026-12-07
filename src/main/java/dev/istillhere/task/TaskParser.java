@@ -89,7 +89,7 @@ public final class TaskParser {
 	 * Lê todas as páginas do livro.
 	 *
 	 * @param pages     texto de cada página
-	 * @param ownerName nome do dono (para recusar "seguir" a si mesmo); pode ser {@code null}
+	 * @param ownerName nome do jogador (para recusar "seguir" a si mesmo); pode ser {@code null}
 	 * @return as tarefas e os avisos
 	 */
 	public static Result parse(List<String> pages, @Nullable String ownerName) {
@@ -175,7 +175,7 @@ public final class TaskParser {
 	 *
 	 * @param words     palavras da linha
 	 * @param where     "página X, linha Y"
-	 * @param ownerName nome do dono, ou {@code null}
+	 * @param ownerName nome do jogador, ou {@code null}
 	 * @param tasks     lista de tarefas
 	 * @param problems  lista de avisos
 	 */
@@ -191,7 +191,7 @@ public final class TaskParser {
 			return;
 		}
 		if (ownerName != null && target.equalsIgnoreCase(ownerName)) {
-			problems.add(where + ": o JNPC não pode seguir o próprio dono.");
+			problems.add(where + ": o JNPC não pode seguir a si mesmo (ele é o próprio personagem do jogador).");
 			return;
 		}
 		tasks.add(new JnpcTask.Follow(target));

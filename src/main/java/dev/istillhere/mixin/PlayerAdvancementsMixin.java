@@ -1,7 +1,7 @@
 /*
- * PlayerAdvancementsMixin.java: o JNPC não ganha conquistas (advancements) em nome do dono.
+ * PlayerAdvancementsMixin.java: o JNPC não ganha conquistas (advancements) em nome do jogador.
  *
- * Regra do DESIGN.md ("Conquistas"): o progresso que o dono já tinha fica intacto, mas nada novo é
+ * Regra do DESIGN.md ("Conquistas"): o progresso que o jogador já tinha fica intacto, mas nada novo é
  * ganho enquanto ele está offline, e nenhum anúncio aparece no chat (ex.: "Alice has made the
  * advancement [We Need to Go Deeper]" ao seguir alguém pelo portal).
  *
@@ -33,7 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class PlayerAdvancementsMixin {
 
 	/**
-	 * O jogador dono deste progresso. {@code @Shadow} = "este campo já existe na classe do jogo; só
+	 * O jogador jogador deste progresso. {@code @Shadow} = "este campo já existe na classe do jogo; só
 	 * quero lê-lo daqui".
 	 */
 	@Shadow

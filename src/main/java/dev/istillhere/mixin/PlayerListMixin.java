@@ -38,7 +38,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class PlayerListMixin {
 
 	/**
-	 * Regra do DESIGN.md: o JNPC não ocupa vaga no limite de jogadores (senão o dono poderia ficar
+	 * Regra do DESIGN.md: o JNPC não ocupa vaga no limite de jogadores (senão o jogador poderia ficar
 	 * preso do lado de fora com o servidor "cheio" de JNPCs).
 	 *
 	 * <p>Em {@code canPlayerLogin}, o jogo compara {@code players.size()} com o máximo. Aqui o tamanho

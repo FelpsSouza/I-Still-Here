@@ -1,5 +1,5 @@
 /*
- * JnpcPlayer.java: o próprio JNPC, o "jogador falso" que fica no mundo enquanto o dono está offline.
+ * JnpcPlayer.java: o próprio JNPC, o "jogador falso" que fica no mundo enquanto o jogador está offline.
  *
  * JOGADOR FALSO: em vez de criar um mob novo, o mod cria um ServerPlayer (a mesma classe dos jogadores
  * de verdade) sem ninguém conectado do outro lado. Para o jogo e para outros mods, ele É um jogador:
@@ -41,7 +41,7 @@ import org.jetbrains.annotations.Nullable;
  * JNPC não tem cliente, então quem chama {@code doTick()} é o próprio JNPC, dentro do {@link #tick()}
  * (que o mundo chama a cada tick para toda entidade). Ele só faz isso enquanto está "acordado"
  * ({@link #isAwake()}): andando ou terminando de cair. Fora disso fica congelado, como na Fase 1,
- * e o dono volta com o estado idêntico.
+ * e o jogador volta com o estado idêntico.
  *
  * <p><b>Phantoms.</b> Enquanto acordado, o {@code doTick()} soma o "tempo sem dormir" (estatística
  * TIME_SINCE_REST) como num jogador real; depois de 3 dias sem dormir, Phantoms podem aparecer para o
@@ -81,7 +81,7 @@ public class JnpcPlayer extends ServerPlayer {
 	private @Nullable HomePoint travelDestination;
 
 	/**
-	 * Base onde o DONO vai aparecer depois da morte do JNPC (Fase 4, etapa 5), ou {@code null}. Ligada
+	 * Base onde o JOGADOR vai aparecer depois da morte do JNPC (Fase 4, etapa 5), ou {@code null}. Ligada
 	 * por {@link #markDead} logo antes de o JNPC sair do servidor; como a viagem, muda a posição gravada
 	 * no .dat (ver {@link #saveWithoutId}). Diferente da viagem, a ficha é apagada na saída.
 	 */
@@ -98,7 +98,7 @@ public class JnpcPlayer extends ServerPlayer {
 	 * {@code PlayerList.placeNewPlayer}, como o jogo faz com qualquer jogador que entra.
 	 *
 	 * <p>ORDEM IMPORTA: a barra de fome do JNPC (com o piso do "sem comida") é trocada aqui, no
-	 * construtor, ANTES de o JnpcManager chamar {@code load()}. Assim a fome salva no .dat do dono é lida dentro dela.
+	 * construtor, ANTES de o JnpcManager chamar {@code load()}. Assim a fome salva no .dat do jogador é lida dentro dela.
 	 *
 	 * @param server            o servidor
 	 * @param level             a dimensão (Overworld, Nether, End...) onde ele vai aparecer
@@ -168,10 +168,10 @@ public class JnpcPlayer extends ServerPlayer {
 	}
 
 	/**
-	 * Marca o JNPC como morto (etapa 5): na saída, o .dat grava a base como posição, para o dono
+	 * Marca o JNPC como morto (etapa 5): na saída, o .dat grava a base como posição, para o jogador
 	 * "renascer" lá ao entrar.
 	 *
-	 * @param home a base do dono
+	 * @param home a base do jogador
 	 */
 	public void markDead(HomePoint home) {
 		this.deathHome = home;

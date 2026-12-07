@@ -5,7 +5,7 @@
  * REGRAS (DESIGN.md, "Animais protegidos"; decisões do usuário na Fase 3):
  *  - só animais da tag i_still_here:jnpc_huntable (vaca, porco, galinha, ovelha, coelho, coguvaca),
  *    mudável por datapack;
- *  - nunca: com nome (etiqueta), preso na guia, domesticado (tem dono), selado ou filhote. Tudo isso o
+ *  - nunca: com nome (etiqueta), preso na guia, domesticado (tem jogador), selado ou filhote. Tudo isso o
  *    jogo já guarda na própria entidade;
  *  - nunca em cercado ou fazenda: TESTE DE SAÍDA. O JNPC "anda" mentalmente pelos blocos a partir do
  *    animal, como o animal andaria (sobe degraus de até 1 bloco, desce até 3); se não chega à borda de um quadrado
@@ -99,7 +99,7 @@ public final class HuntRules {
 	}
 
 	/**
-	 * Proteções guardadas na própria entidade: nome, guia, dono, sela, filhote.
+	 * Proteções guardadas na própria entidade: nome, guia, jogador, sela, filhote.
 	 *
 	 * @param animal o animal
 	 * @return o motivo, ou {@code null} se nenhuma vale
@@ -111,7 +111,7 @@ public final class HuntRules {
 		if (animal instanceof Leashable leashable && leashable.isLeashed()) {
 			return "está na guia";
 		}
-		// Domesticado: lobos e gatos (TamableAnimal), cavalos (AbstractHorse) e qualquer bicho com dono
+		// Domesticado: lobos e gatos (TamableAnimal), cavalos (AbstractHorse) e qualquer bicho com jogador
 		// (OwnableEntity), inclusive de outros mods que usam essas classes do jogo.
 		if ((animal instanceof TamableAnimal tamable && tamable.isTame())
 				|| (animal instanceof AbstractHorse horse && horse.isTamed())

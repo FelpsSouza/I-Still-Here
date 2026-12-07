@@ -50,7 +50,7 @@ public class JnpcSavedData extends SavedData {
 	public static final SavedDataType<JnpcSavedData> TYPE = new SavedDataType<>(
 			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpcs"), JnpcSavedData::new, CODEC);
 
-	/** Fichas por UUID do dono. LinkedHashMap mantém a ordem de criação (o /istillhere list fica estável). */
+	/** Fichas por UUID do jogador. LinkedHashMap mantém a ordem de criação (o /istillhere list fica estável). */
 	private final Map<UUID, JnpcRecord> records = new LinkedHashMap<>();
 
 	/** Cria uma lista vazia (mundo novo ou mundo sem o arquivo ainda). */
@@ -92,7 +92,7 @@ public class JnpcSavedData extends SavedData {
 	/**
 	 * Tira a ficha de um JNPC da lista.
 	 *
-	 * @param uuid UUID do dono
+	 * @param uuid UUID do jogador
 	 * @return a ficha removida, ou vazio se não havia
 	 */
 	public Optional<JnpcRecord> remove(UUID uuid) {
@@ -104,7 +104,7 @@ public class JnpcSavedData extends SavedData {
 	}
 
 	/**
-	 * @param uuid UUID do dono
+	 * @param uuid UUID do jogador
 	 * @return a ficha do JNPC desse jogador, ou vazio
 	 */
 	public Optional<JnpcRecord> get(UUID uuid) {
@@ -112,7 +112,7 @@ public class JnpcSavedData extends SavedData {
 	}
 
 	/**
-	 * Procura uma ficha pelo nome do dono, sem diferenciar maiúsculas (usado pelo /istillhere clear).
+	 * Procura uma ficha pelo nome do jogador, sem diferenciar maiúsculas (usado pelo /istillhere clear).
 	 *
 	 * @param name nome do jogador
 	 * @return a ficha, ou vazio

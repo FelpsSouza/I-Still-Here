@@ -8,10 +8,10 @@
  *    direção ao alvo seguido (ou à base) e evita a área por raids.avoid_time minutos;
  *  - encurralado (sem caminho para fugir, com o pillager perto), tenta se defender.
  *
- * MAU PRESSÁGIO (DESIGN.md, "Mau Presságio do dono"): o efeito que o dono já tinha continua no JNPC
+ * MAU PRESSÁGIO (DESIGN.md, "Mau Presságio do jogador"): o efeito que o jogador já tinha continua no JNPC
  * até acabar. Enquanto ele durar, o JNPC não entra em área de vila; se a base fica numa vila, ele
  * espera do lado de fora. Motivo: um jogador com Mau Presságio dentro de uma vila começa uma raid
- * (BadOmenMobEffect troca o efeito por "Presságio de Raid"), e ninguém quer raid com o dono offline.
+ * (BadOmenMobEffect troca o efeito por "Presságio de Raid"), e ninguém quer raid com o jogador offline.
  * Rede de segurança: CombatEvents.onEffectApplicable recusa o Presságio de Raid no JNPC.
  *
  * VILA: o jogo considera "vila" a área perto de camas, sinos e locais de trabalho de aldeões
@@ -99,7 +99,7 @@ public class RaiderAvoidance {
 	private record AvoidZone(ResourceKey<Level> dimension, Vec3 center, long untilTick) {
 	}
 
-	/** O cérebro dono desta fuga. */
+	/** O cérebro jogador desta fuga. */
 	private final JnpcBrain brain;
 
 	/** Áreas a evitar (perdidas num reinício do servidor, o que é aceitável: duram poucos minutos). */

@@ -18,7 +18,7 @@
  *
  * ARMADILHAS:
  *  - O acumulador fica só na memória (mapa fraco por item): se o servidor reinicia ou o item vai para
- *    o dono, a sobra (menos de 1 ponto) se perde. É sempre a favor do jogador, e nunca soma dano a mais.
+ *    o jogador, a sobra (menos de 1 ponto) se perde. É sempre a favor do jogador, e nunca soma dano a mais.
  *  - O Inquebrável e o modo criativo agem ANTES: o extra é calculado sobre o desgaste que sobrou deles
  *    (ao vivo). Longe, o extra entra antes, e o Inquebrável decide ponto a ponto depois.
  *
@@ -159,7 +159,7 @@ public final class ExtraWear {
 	 * @param amount o desgaste normal somado
 	 * @param cap    o máximo de pontos que a conta pode tirar (o extra não passa disso)
 	 * @param level  o mundo
-	 * @param player o jogador (o JNPC ou o dono, conforme quem recebe a conta)
+	 * @param player o jogador (o JNPC ou o jogador, conforme quem recebe a conta)
 	 */
 	public static void hurtFar(ItemStack stack, int amount, int cap, ServerLevel level, ServerPlayer player) {
 		// hurtAndBreak (dentro de hurtFarRaw) aplica o Inquebrável, ponto a ponto, e dispara os eventos do jogo.

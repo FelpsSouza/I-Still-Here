@@ -1,10 +1,10 @@
 /*
- * BagDelivery.java: entrega a bolsa de expedição ao dono quando ele entra no servidor.
+ * BagDelivery.java: entrega a bolsa de expedição ao jogador quando ele entra no servidor.
  *
  * REGRAS (decididas na Fase 3):
- *  - os itens da bolsa vão para o inventário do dono;
+ *  - os itens da bolsa vão para o inventário do jogador;
  *  - o que não couber vai para o baú de sobra (OverflowChests), perto dele;
- *  - o XP guardado é somado ao XP do dono;
+ *  - o XP guardado é somado ao XP do jogador;
  *  - a bolsa fica vazia (o attachment é apagado);
  *  - antes da bolsa, os avisos que o JNPC deixou (OwnerNotices: baú cheio, recusado, sem baú...)
  *    aparecem no chat e são apagados, mesmo que a bolsa esteja vazia.

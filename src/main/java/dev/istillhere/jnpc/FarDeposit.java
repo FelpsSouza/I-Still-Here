@@ -8,7 +8,7 @@
  * REGRAS (decisões do usuário de 2026-12-06):
  *  - baú em outra dimensão (o JNPC não conhece portais): não vai; a bolsa fica para o login;
  *  - permissão: o mesmo evento de clique com o botão direito que os mods de claim escutam
- *    (ExpeditionChest.depositByEvent), sem abrir a tela. Vale para o dono que entrou e também para o
+ *    (ExpeditionChest.depositByEvent), sem abrir a tela. Vale para o jogador que entrou e também para o
  *    JNPC que está voltando ao mundo: neste momento do spawn ele ainda não tem conexão, e o clique de
  *    verdade (que abre a tela e manda pacotes) não pode ser usado;
  *  - o tempo de ida e volta usa a velocidade da viagem para casa (patrol.travel_speed), sem o freio
@@ -61,7 +61,7 @@ public final class FarDeposit {
 	 * <p>ORDEM: acha o baú no livro → confere a dimensão → mede a ida e volta → carrega o chunk do baú
 	 * → deposita (o depósito confere o bloco, a área, a tranca e o evento de clique).
 	 *
-	 * @param player quem tem a bolsa (o JNPC voltando ao mundo, ou o dono que entrou), no lugar onde o
+	 * @param player quem tem a bolsa (o JNPC voltando ao mundo, ou o jogador que entrou), no lugar onde o
 	 *               JNPC trabalhava
 	 * @param record a ficha da sessão longe (mudas reservadas para replantio 2x2 ficam na bolsa)
 	 * @return os ticks gastos na ida e volta, ou {@link #NOT_DEPOSITED} se nada foi guardado

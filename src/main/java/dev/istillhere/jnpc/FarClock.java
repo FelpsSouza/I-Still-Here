@@ -2,7 +2,7 @@
  * FarClock.java: o relógio da simulação longe (Fase 4, etapa 2).
  *
  * Enquanto o JNPC é "só dados" (ver FarSimulation), nada roda no mundo. Quando ele volta (um jogador
- * chegou perto), quando o dono entra, ou na hora prevista do fim, esta classe calcula de uma vez o que
+ * chegou perto), quando o jogador entra, ou na hora prevista do fim, esta classe calcula de uma vez o que
  * o tempo passado longe teria feito com a fome dele, com as MESMAS regras de quando ele está no mundo:
  *  - custo de fome da atividade da linha atual do livro (área hunger da config: work_cost, walk_cost,
  *    hunt_wait_cost), cobrado em "cansaço" (exaustão: cada 4,0 gasta 1 de saturação ou 1 de fome);
@@ -29,7 +29,7 @@
  * O que fica DE FORA de propósito: efeitos de comer (ex.: o veneno do baiacu, o teleporte da fruta do
  * coro). O cálculo só soma fome e saturação, para nada acontecer "no vazio" fora do mundo.
  *
- * CONEXÕES: usado pela FarSimulation (previsão do fim ao sair do mundo e aplicação no login do dono),
+ * CONEXÕES: usado pela FarSimulation (previsão do fim ao sair do mundo e aplicação no login do jogador),
  * pelo JnpcManager (aplicação ao reaparecer e previsão no desligamento e na viagem); lê o livro com
  * ToDoListBook.readTasksQuietly e marca a sessão aplicada no attachment FAR_CLOCK_APPLIED.
  */
@@ -102,7 +102,7 @@ public final class FarClock {
 		/**
 		 * A vida acabou numa luta esperada (etapa 4). O cálculo deixa 1 de vida e a morte de verdade
 		 * (punição, JnpcDeath) é aplicada por quem chamou: JnpcManager (JNPC voltando) ou FarSimulation
-		 * (dono entrando).
+		 * (jogador entrando).
 		 */
 		DEATH
 	}
@@ -170,7 +170,7 @@ public final class FarClock {
 	 * (5) aplica o acontecimento. Para quando o tempo pedido acaba ou quando a sessão acaba (fome,
 	 * bolsa cheia ou vida no fim).
 	 *
-	 * @param player       o jogador com o estado de partida (o JNPC, ou o dono no login)
+	 * @param player       o jogador com o estado de partida (o JNPC, ou o jogador no login)
 	 * @param record       a ficha (linha do livro, relógios do "sem comida" e da bolsa cheia, perigo)
 	 * @param ticks        quantos ticks calcular
 	 * @param clockAtStart relógio do dia do Overworld no começo da sessão (dia ou noite nas lutas)
@@ -473,7 +473,7 @@ public final class FarClock {
 	}
 
 	/**
-	 * Aplica a um jogador (o JNPC que acabou de nascer ou o dono que entrou) o tempo passado na sessão
+	 * Aplica a um jogador (o JNPC que acabou de nascer ou o jogador que entrou) o tempo passado na sessão
 	 * longe da ficha: tira do inventário a comida comida e acerta fome, saturação, cansaço e vida.
 	 *
 	 * <p>ANTI-DUPLICAÇÃO: a sessão aplicada é marcada no attachment FAR_CLOCK_APPLIED, gravado no mesmo

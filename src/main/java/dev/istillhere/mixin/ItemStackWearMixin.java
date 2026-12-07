@@ -2,9 +2,9 @@
  * ItemStackWearMixin.java: soma o desgaste a mais (Fase 5, anti-farm) aos itens do JNPC ao vivo.
  *
  * Todo desgaste de item no jogo (bloco quebrado, golpe, flecha atirada, dano na armadura, uso de
- * enxada, isqueiro, tesoura...) passa por ItemStack.processDurabilityChange(quantia, mundo, dono):
+ * enxada, isqueiro, tesoura...) passa por ItemStack.processDurabilityChange(quantia, mundo, jogador):
  * ali o jogo aplica o Inquebrável, zera o desgaste no modo criativo e devolve quantos pontos o item
- * vai perder. Este mixin pega esse número na saída e, se o dono for um JNPC, soma o extra (ExtraWear).
+ * vai perder. Este mixin pega esse número na saída e, se o jogador for um JNPC, soma o extra (ExtraWear).
  *
  * POR QUE MIXIN (e não eventos): o NeoForge 26.1.2 não tem evento de desgaste de item (conferido na
  * lista de eventos do jar do NeoForge). Interceptar um ponto só cobre também as ferramentas, armas e

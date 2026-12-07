@@ -10,12 +10,12 @@
  * FALHAS NO BAÚ (cheio, destruído, recusado por tranca ou claim), com o JNPC já ao alcance dele:
  * decisão do usuário no fechamento da Fase 3, o JNPC guarda o resto em BAÚS TEMPORÁRIOS ao lado do
  * Baú de Expedição (primeiro nos que já existem, depois cria novos, até gather.max_temporary_chests;
- * ver OverflowChests.placeTemporary) e segue como se o depósito tivesse dado certo. O dono recebe um
+ * ver OverflowChests.placeTemporary) e segue como se o depósito tivesse dado certo. O jogador recebe um
  * aviso no próximo login dizendo onde estão.
  *
  * FALHAS SEM SOLUÇÃO (baú em outra dimensão, longe, sem caminho, ou sem lugar para o baú temporário)
- * → o JNPC passa para a linha de falha do livro, e o dono recebe um aviso no chat no próximo login
- * (OwnerNotices). O que não coube continua na bolsa e é entregue ao dono no login (BagDelivery).
+ * → o JNPC passa para a linha de falha do livro, e o jogador recebe um aviso no chat no próximo login
+ * (OwnerNotices). O que não coube continua na bolsa e é entregue ao jogador no login (BagDelivery).
  *
  * BAÚ LONGE (Fase 4, etapa 7c; decisão do usuário: "viagem de depósito"): na mesma dimensão e a mais
  * de gather.chest_max_distance blocos, o JNPC anda na direção do baú enquanto alguém o vê (até
@@ -222,7 +222,7 @@ public class DepositBehavior implements JnpcBehavior {
 	 * bolsa ficar sem itens, segue como sucesso; senão, é uma falha comum.
 	 *
 	 * @param brain   o cérebro
-	 * @param problem por que o Baú de Expedição não aceitou (para o aviso ao dono)
+	 * @param problem por que o Baú de Expedição não aceitou (para o aviso ao jogador)
 	 */
 	private void storeInTemporaryChests(JnpcBrain brain, String problem) {
 		JnpcPlayer jnpc = brain.jnpc();
@@ -293,7 +293,7 @@ public class DepositBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Não deu para guardar: deixa um aviso para o dono e passa para a linha de falha do livro.
+	 * Não deu para guardar: deixa um aviso para o jogador e passa para a linha de falha do livro.
 	 *
 	 * @param brain  o cérebro
 	 * @param reason o motivo, em português

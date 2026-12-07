@@ -7,19 +7,19 @@
  *  - COM keepInventory ou mod de lápide: nenhum item se perde, mas TODO item com durabilidade do
  *    inventário perde de 75% a 90% da durabilidade que resta, e o XP da bolsa cai pela metade;
  *  - o desgaste nunca quebra o item (sobra pelo menos 1 de durabilidade);
- *  - o dono NÃO vê tela de morte: na próxima entrada ele aparece na BASE, com vida e fome cheias
+ *  - o jogador NÃO vê tela de morte: na próxima entrada ele aparece na BASE, com vida e fome cheias
  *    (como um renascimento comum), e lê um aviso de que o JNPC morreu na exploração.
  *
  * POR QUE O JNPC NÃO MORRE "PELO JOGO": se o jogador falso morresse de verdade (ServerPlayer.die), o
- * jogo soltaria o inventário no chão (ou um mod de lápide criaria uma lápide) e o dono veria a tela de
+ * jogo soltaria o inventário no chão (ou um mod de lápide criaria uma lápide) e o jogador veria a tela de
  * morte. O golpe letal continua sendo anulado (CombatEvents) e este arquivo aplica a punição por conta
  * própria; depois o JNPC sai do servidor e a ficha é apagada.
  *
  * DOIS CAMINHOS LEVAM AQUI:
  *  - ao vivo: um golpe letal (CombatEvents -> JnpcBrain.onLethalHit -> JnpcManager.requestDeath);
  *  - longe: o relógio da simulação acabou em DEATH (FarClock + FarCombat). Se o JNPC reaparece
- *    (jogador perto ou hora do fim), ele passa pelo mesmo requestDeath; se é o dono que entra, a
- *    FarSimulation chama {@link #punish} e {@link #sendHome} direto no dono.
+ *    (jogador perto ou hora do fim), ele passa pelo mesmo requestDeath; se é o jogador que entra, a
+ *    FarSimulation chama {@link #punish} e {@link #sendHome} direto no jogador.
  *
  * SEM COBRANÇA DUPLA: a punição muda o inventário e a bolsa do jogador, que são gravados no .dat junto
  * com a marca da sessão longe já aplicada (FAR_CLOCK_APPLIED). Ao vivo, o JNPC sai do servidor no mesmo
@@ -79,8 +79,8 @@ public final class JnpcDeath {
 	}
 
 	/**
-	 * Aplica a punição da morte no jogador (o JNPC ao vivo, o JNPC que acabou de reaparecer ou o dono
-	 * que entrou) e deixa o aviso para o dono.
+	 * Aplica a punição da morte no jogador (o JNPC ao vivo, o JNPC que acabou de reaparecer ou o jogador
+	 * que entrou) e deixa o aviso para o jogador.
 	 *
 	 * @param player o jogador
 	 * @param killer quem matou, já em texto (ex.: "Zombie"), para o aviso e o log
@@ -121,7 +121,7 @@ public final class JnpcDeath {
 	 * Tira uma fração da bolsa: de cada pilha, essa fração dos itens (arredondada por sorteio, para
 	 * pilhas pequenas também perderem às vezes), e a mesma fração do XP.
 	 *
-	 * @param player o dono da bolsa
+	 * @param player o jogador da bolsa
 	 * @param loss   fração perdida (0,6 a 0,8)
 	 * @param random sorteio
 	 * @return texto do que aconteceu, para o aviso
@@ -188,10 +188,10 @@ public final class JnpcDeath {
 	}
 
 	/**
-	 * Leva o DONO (que acabou de entrar) para a base, como um renascimento. Usado quando ele entra e o
+	 * Leva o JOGADOR (que acabou de entrar) para a base, como um renascimento. Usado quando ele entra e o
 	 * JNPC tinha morrido longe (ele apareceria onde o JNPC saiu do mundo).
 	 *
-	 * @param player o dono
+	 * @param player o jogador
 	 */
 	public static void sendHome(ServerPlayer player) {
 		HomePoint home = HomePoint.of(player);

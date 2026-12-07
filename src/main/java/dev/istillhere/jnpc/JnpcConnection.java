@@ -7,7 +7,7 @@
  *
  * CONEXÕES:
  *  - JnpcManager cria uma JnpcConnection para cada JNPC e a entrega a PlayerList.placeNewPlayer.
- *  - Quando o JNPC sai do mundo (dono entrou, /istillhere clear, desligamento), o jogo chama
+ *  - Quando o JNPC sai do mundo (jogador entrou, /istillhere clear, desligamento), o jogo chama
  *    handleDisconnection, que avisa o JnpcManager.onJnpcRemoved.
  */
 package dev.istillhere.jnpc;

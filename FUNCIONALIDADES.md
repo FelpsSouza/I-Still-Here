@@ -102,6 +102,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ Phantoms não nascem por causa do JNPC; o JNPC não conta para dormir nem aparece no `/list`.
 - ⬜ Configuração completa: as constantes de regras do jogo vão para a config.
 - ⬜ Compatibilidade com o All The Mods 11: lápide (epitaphs), FTB Chunks, armazenamentos, mochilas.
+- ⬜ Teste do "baú infinito": funil embaixo do Baú de Expedição levando os itens para outro baú duplo.
 
 ### Fase 6 — Eventos
 - ⬜ Pedido de Socorro: o JNPC em perigo, perto de um jogador, avisa com fogos ou chifre; quem ajuda ganha recompensa.
@@ -112,7 +113,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ Tela com botões para o To Do List; itens e blocos com visual próprio.
 
 ## Atualização antes do release final
-- ⬜ Chamar o jogador de "Jogador" (nunca "dono"), com um comando para escolher como ser chamado.
+- 🟡 Chamar o jogador de "Jogador" (nunca "dono"), com um comando para escolher como ser chamado. Feito: nenhum texto do mod usa mais a palavra (falas, avisos, config, comentários). Falta: o comando.
 
 ### Versão beta 0.2 (depois do primeiro grande release)
 - ⬜ Falas do JNPC na voz dele, como um ser vivo daquele mundo.

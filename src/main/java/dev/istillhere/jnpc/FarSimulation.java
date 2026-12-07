@@ -23,7 +23,7 @@
  * comida, vida, relógios do "sem comida" e da bolsa cheia). Ao sair do mundo, o FarClock também
  * PREVÊ quando a sessão acabaria (fome ou bolsa cheia); nessa hora o JNPC é trazido de volta por um
  * instante, mesmo sem ninguém perto, só para sair pelo caminho normal (frase no chat e saída de vez).
- * O dono que entra com o JNPC longe recebe o mesmo cálculo (onPlayerLoggedIn).
+ * O jogador que entra com o JNPC longe recebe o mesmo cálculo (onPlayerLoggedIn).
  * Perigo, lutas e rendimento da tarefa longe: ver FarClock, FarCombat e FarWork (etapas 3 a 6).
  *
  * VIAGEM PARA CASA (etapa 7b): durante a viagem, o JNPC "está" num ponto da linha reta da partida até
@@ -72,7 +72,7 @@ public final class FarSimulation {
 	static final int CHECK_INTERVAL_TICKS = 20;
 
 	/**
-	 * Segundos seguidos sem jogador real perto, por JNPC no mundo (UUID do dono). Só na memória: depois
+	 * Segundos seguidos sem jogador real perto, por JNPC no mundo (UUID do jogador). Só na memória: depois
 	 * de um reinício a contagem recomeça, o que só atrasa a saída em alguns segundos.
 	 */
 	private static final Map<UUID, Integer> SECONDS_ALONE = new HashMap<>();
@@ -129,7 +129,7 @@ public final class FarSimulation {
 			GlobalPos pos = record.farPos().orElseThrow();
 			ServerLevel level = server.getLevel(pos.dimension());
 			if (level == null) {
-				continue; // dimensão que não existe mais (mod removido): a ficha fica até o dono entrar
+				continue; // dimensão que não existe mais (mod removido): a ficha fica até o jogador entrar
 			}
 			if (hasRealPlayerNear(level, ChunkPos.containing(pos.pos()), simulationDistance)) {
 				comeBack(server, data, record, "a real player came near");
@@ -368,7 +368,7 @@ public final class FarSimulation {
 		long endsAt = FarClock.predictEnd(jnpc, far, now);
 		if (endsAt > 0L && endsAt <= now) {
 			// O fim já passou e o JNPC não saiu (não deveria acontecer): sem previsão, para ele não ficar
-			// voltando e saindo em ciclo. Ele volta quando alguém chegar perto ou o dono entrar.
+			// voltando e saindo em ciclo. Ele volta quando alguém chegar perto ou o jogador entrar.
 			IStillHere.LOGGER.warn("JNPC of {}: its far session should already have ended; no end predicted", jnpc.getPlainTextName());
 			endsAt = 0L;
 		}
@@ -383,7 +383,7 @@ public final class FarSimulation {
 
 	/**
 	 * Traz o JNPC de volta ao mundo (um jogador real chegou perto). Nasce lendo o .dat, que diz onde
-	 * ele saiu. Se o dono estiver online ou no meio de um login, não faz nada: o login dele apaga a
+	 * ele saiu. Se o jogador estiver online ou no meio de um login, não faz nada: o login dele apaga a
 	 * ficha (JnpcManager.onPlayerLoggedIn).
 	 *
 	 * @param server o servidor
@@ -429,7 +429,7 @@ public final class FarSimulation {
 	}
 
 	/**
-	 * Evento "jogador entrou" (prioridade ALTA): o dono entrou com o JNPC longe. Aplica nele o tempo
+	 * Evento "jogador entrou" (prioridade ALTA): o jogador entrou com o JNPC longe. Aplica nele o tempo
 	 * passado longe (FarClock), como teria acontecido com o JNPC: a comida comida sai do inventário,
 	 * fome e vida chegam calculadas. A ficha é apagada depois, pelo JnpcManager.onPlayerLoggedIn.
 	 *
@@ -451,7 +451,7 @@ public final class FarSimulation {
 				.flatMap(record -> FarClock.catchUp(player, record, server.overworld().getGameTime()))
 				.filter(result -> result.end() == FarClock.End.DEATH)
 				.ifPresent(result -> {
-					// Etapa 5: o JNPC morreu longe antes de o dono entrar. Punição no próprio dono, vida e
+					// Etapa 5: o JNPC morreu longe antes de o jogador entrar. Punição no próprio jogador, vida e
 					// fome cheias e ele vai para a base (decisão do usuário: "renasce" na base, sem tela de
 					// morte). O aviso é mostrado logo depois, pelo login da bolsa (prioridade normal).
 					JnpcDeath.punish(player, JnpcDeath.killerName(result.fights().killer()));
@@ -463,7 +463,7 @@ public final class FarSimulation {
 	/**
 	 * Esquece a contagem de um JNPC (ele saiu do mundo por outro motivo).
 	 *
-	 * @param uuid UUID do dono
+	 * @param uuid UUID do jogador
 	 */
 	static void forget(UUID uuid) {
 		SECONDS_ALONE.remove(uuid);

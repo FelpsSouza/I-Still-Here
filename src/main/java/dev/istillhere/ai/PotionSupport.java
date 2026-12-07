@@ -102,7 +102,7 @@ public class PotionSupport {
 	/** A mira só vale se a poção passar a até isto (blocos) do centro do alvo. */
 	private static final double AIM_MAX_MISS = 1.0;
 
-	/** O cérebro dono deste apoio. */
+	/** O cérebro jogador deste apoio. */
 	private final JnpcBrain brain;
 
 	/** Ticks que faltam para o próximo arremesso. */

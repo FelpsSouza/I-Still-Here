@@ -138,7 +138,7 @@ public class JnpcCombat {
 	/** Na retirada com vida baixa, quantos blocos atrás do alvo seguido o JNPC fica. */
 	private static final double RETREAT_BEHIND_DISTANCE = 3.0;
 
-	/** O cérebro dono deste combate. */
+	/** O cérebro jogador deste combate. */
 	private final JnpcBrain brain;
 
 	/** O inimigo atual, ou {@code null} se não está lutando. */

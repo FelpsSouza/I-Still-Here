@@ -1,17 +1,17 @@
 /*
- * OverflowChests.java: o "baú de sobra". Quando o dono loga e a bolsa de expedição não cabe no
+ * OverflowChests.java: o "baú de sobra". Quando o jogador loga e a bolsa de expedição não cabe no
  * inventário dele, o resto vai para um baú criado perto dele (DESIGN.md, "Baú de sobra").
  *
  * REGRAS (decididas na Fase 3):
- *  - o baú aparece no bloco livre mais próximo do dono, num raio de gather.overflow_chest_radius
- *    (padrão 5). "Livre" = ar, com um bloco firme embaixo e fora do corpo do dono;
- *  - sem lugar livre no raio, a sobra cai aos pés do dono;
- *  - só o dono abre na primeira vez; depois disso, qualquer um;
+ *  - o baú aparece no bloco livre mais próximo do jogador, num raio de gather.overflow_chest_radius
+ *    (padrão 5). "Livre" = ar, com um bloco firme embaixo e fora do corpo do jogador;
+ *  - sem lugar livre no raio, a sobra cai aos pés do jogador;
+ *  - só o jogador abre na primeira vez; depois disso, qualquer um;
  *  - ninguém quebra o baú (senão ele viraria um baú de graça). Ele some sozinho, SEM soltar o
  *    bloco, quando fica vazio e fechado. Com itens dentro, continua lá: nenhum item se perde.
  *
  * COMO O MOD SABE QUAIS BAÚS SÃO "DE SOBRA": uma lista salva no mundo (SavedData, arquivo
- * world/data/i_still_here/overflow_chests.dat) com posição, dono e "já foi aberto". A cada segundo
+ * world/data/i_still_here/overflow_chests.dat) com posição, jogador e "já foi aberto". A cada segundo
  * o mod olha os baús da lista que estão carregados: vazio e sem ninguém olhando → some.
  * Se o bloco já não for um baú (explosão, outro mod), ele sai da lista.
  *
@@ -22,10 +22,10 @@
  * BAÚ TEMPORÁRIO (decisão do usuário no fechamento da Fase 3): quando o JNPC chega ao Baú de
  * Expedição e não consegue guardar a bolsa (baú cheio, quebrado, trancado, área protegida), ele cria
  * um baú temporário ao lado do Baú de Expedição e guarda nele (placeTemporary). Vale tudo o que vale
- * para o baú de sobra (só o dono abre primeiro, ninguém quebra, some vazio); a diferença é que quem o
+ * para o baú de sobra (só o jogador abre primeiro, ninguém quebra, some vazio); a diferença é que quem o
  * coloca é o JNPC, pelo caminho normal de colocar um bloco: o evento EntityPlaceEvent do NeoForge, o
- * mesmo que os mods de claim ouvem, pode recusar. No máximo gather.max_temporary_chests por dono.
- * Os próximos depósitos tentam primeiro o Baú de Expedição (o dono pode tê-lo esvaziado) e depois
+ * mesmo que os mods de claim ouvem, pode recusar. No máximo gather.max_temporary_chests por jogador.
+ * Os próximos depósitos tentam primeiro o Baú de Expedição (o jogador pode tê-lo esvaziado) e depois
  * os baús temporários que já existem.
  *
  * SAVED DATA: dados do mundo (não de um jogador) que o jogo grava junto com o mundo (ver
@@ -83,8 +83,8 @@ public class OverflowChests extends SavedData {
 	 * Um baú de sobra.
 	 *
 	 * @param pos    dimensão e posição do baú
-	 * @param owner  UUID do dono (o único que abre na primeira vez)
-	 * @param opened    {@code true} depois que o dono abriu pela primeira vez
+	 * @param owner  UUID do jogador (o único que abre na primeira vez)
+	 * @param opened    {@code true} depois que o jogador abriu pela primeira vez
 	 * @param temporary {@code true} se é um baú temporário do JNPC (ao lado do Baú de Expedição);
 	 *                  {@code false} se é um baú de sobra do login
 	 */
@@ -103,7 +103,7 @@ public class OverflowChests extends SavedData {
 
 	/**
 	 * Até quantos blocos (em cada direção) do Baú de Expedição o baú temporário pode aparecer. 2 = bem
-	 * ao lado, para o dono achar; o JNPC também precisa alcançá-lo com o braço de onde está.
+	 * ao lado, para o jogador achar; o JNPC também precisa alcançá-lo com o braço de onde está.
 	 */
 	private static final int TEMPORARY_CHEST_SPREAD = 2;
 
@@ -152,10 +152,10 @@ public class OverflowChests extends SavedData {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Guarda pilhas num ou mais baús de sobra perto do dono. O que não couber em nenhum baú (sem
-	 * lugar livre no raio) cai aos pés do dono.
+	 * Guarda pilhas num ou mais baús de sobra perto do jogador. O que não couber em nenhum baú (sem
+	 * lugar livre no raio) cai aos pés do jogador.
 	 *
-	 * @param owner  o dono (jogador real, já no mundo)
+	 * @param owner  o jogador (jogador real, já no mundo)
 	 * @param stacks as pilhas que não couberam no inventário
 	 * @return as posições dos baús criados (vazia se tudo caiu no chão)
 	 */
@@ -168,14 +168,14 @@ public class OverflowChests extends SavedData {
 		int index = 0;
 		while (index < stacks.size()) {
 			if (next >= free.size()) {
-				// Sem lugar: o resto cai aos pés do dono, como um item jogado no chão.
+				// Sem lugar: o resto cai aos pés do jogador, como um item jogado no chão.
 				for (; index < stacks.size(); index++) {
 					owner.drop(stacks.get(index).copy(), false, false);
 				}
 				break;
 			}
 			BlockPos pos = free.get(next++);
-			// Baú virado para o dono. O tipo fica SINGLE (padrão): setBlock não junta baús vizinhos.
+			// Baú virado para o jogador. O tipo fica SINGLE (padrão): setBlock não junta baús vizinhos.
 			BlockState state = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, owner.getDirection().getOpposite());
 			level.setBlock(pos, state, Block.UPDATE_ALL);
 			if (!(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)) {
@@ -194,11 +194,11 @@ public class OverflowChests extends SavedData {
 	}
 
 	/**
-	 * Os baús temporários de um dono que já existem perto de um ponto (o Baú de Expedição), do mais
+	 * Os baús temporários de um jogador que já existem perto de um ponto (o Baú de Expedição), do mais
 	 * perto para o mais longe. Usado pelo depósito para encher primeiro os que já existem.
 	 *
 	 * @param level  o mundo
-	 * @param owner  UUID do dono
+	 * @param owner  UUID do jogador
 	 * @param center o Baú de Expedição
 	 * @return as posições
 	 */
@@ -214,11 +214,11 @@ public class OverflowChests extends SavedData {
 	}
 
 	/**
-	 * Quantos baús temporários um dono tem no mundo (todos, em qualquer lugar), para o limite
+	 * Quantos baús temporários um jogador tem no mundo (todos, em qualquer lugar), para o limite
 	 * gather.max_temporary_chests.
 	 *
 	 * @param server o servidor
-	 * @param owner  UUID do dono
+	 * @param owner  UUID do jogador
 	 * @return a contagem
 	 */
 	public static int temporaryChestCount(MinecraftServer server, UUID owner) {
@@ -235,7 +235,7 @@ public class OverflowChests extends SavedData {
 	 * como o jogo faz quando um jogador coloca um bloco. Se algum mod cancelar, o bloco anterior volta
 	 * (BlockSnapshot.restore) e o próximo lugar é tentado.
 	 *
-	 * <p>O baú não sai do inventário do dono, mas também nunca vira item: ninguém o quebra e ele some
+	 * <p>O baú não sai do inventário do jogador, mas também nunca vira item: ninguém o quebra e ele some
 	 * sem soltar o bloco. Não há como duplicar baús.
 	 *
 	 * @param jnpc   o JNPC (ao alcance do Baú de Expedição)
@@ -284,12 +284,12 @@ public class OverflowChests extends SavedData {
 	}
 
 	/**
-	 * Procura lugares livres para baús em volta do dono, do mais perto para o mais longe.
+	 * Procura lugares livres para baús em volta do jogador, do mais perto para o mais longe.
 	 *
 	 * <p>"Livre": o bloco é ar, o de baixo é firme em cima (o baú não flutua) e o lugar não encosta
-	 * no corpo do dono (senão ele ficaria preso dentro do baú).
+	 * no corpo do jogador (senão ele ficaria preso dentro do baú).
 	 *
-	 * @param owner o dono
+	 * @param owner o jogador
 	 * @return os lugares, ordenados pela distância
 	 */
 	private static List<BlockPos> findFreePositions(ServerPlayer owner) {
@@ -331,7 +331,7 @@ public class OverflowChests extends SavedData {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Evento "jogador clicou com o botão direito num bloco": antes da primeira abertura, só o dono
+	 * Evento "jogador clicou com o botão direito num bloco": antes da primeira abertura, só o jogador
 	 * abre. Cancelar o evento impede o clique (o baú não abre).
 	 *
 	 * @param event o evento (jogador, mundo, posição)
@@ -347,8 +347,8 @@ public class OverflowChests extends SavedData {
 			return;
 		}
 		if (event.getEntity() instanceof JnpcPlayer) {
-			// O JNPC (mesmo UUID do dono!) guardando a bolsa num baú temporário: pode abrir, mas isso
-			// não conta como "o dono já abriu".
+			// O JNPC (mesmo UUID do jogador!) guardando a bolsa num baú temporário: pode abrir, mas isso
+			// não conta como "o jogador já abriu".
 			return;
 		}
 		if (!event.getEntity().getUUID().equals(entry.owner())) {

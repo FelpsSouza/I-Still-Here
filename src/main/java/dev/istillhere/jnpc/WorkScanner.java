@@ -17,7 +17,7 @@
  *
  * CAÇA (etapa 6b, mesma decisão do usuário): para a linha "caçar" e para a patrulha ATIVA, anota os
  * animais em volta da base que o JNPC poderia caçar, com as regras do HuntRules e da HuntWork: tag
- * jnpc_huntable e alvo da linha, sem proteção (nome, guia, dono, sela, filhote), fora de cercado, no
+ * jnpc_huntable e alvo da linha, sem proteção (nome, guia, jogador, sela, filhote), fora de cercado, no
  * raio da tarefa e até HUNT_VERTICAL_RANGE blocos acima ou abaixo da base. Da população de cada espécie
  * na área, patrol.min_adults adultos ficam sempre de fora (a população mínima).
  *

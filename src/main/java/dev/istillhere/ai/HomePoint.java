@@ -35,7 +35,7 @@ public record HomePoint(ServerLevel level, Vec3 position, float yaw) {
 	 * <p>{@code false} no primeiro argumento: só consulta, sem gastar uma carga da âncora de
 	 * renascimento. {@code DO_NOTHING}: não faz nada "depois do teleporte" (não há teleporte aqui).
 	 *
-	 * @param player o JNPC (tem os mesmos dados de renascimento do dono)
+	 * @param player o JNPC (tem os mesmos dados de renascimento do jogador)
 	 * @return a base
 	 */
 	public static HomePoint of(ServerPlayer player) {

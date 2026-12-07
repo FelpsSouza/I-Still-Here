@@ -11,15 +11,15 @@
  * para mods e mapas guardarem o que quiserem. O texto do livro fica em WRITABLE_BOOK_CONTENT
  * (editável) ou WRITTEN_BOOK_CONTENT (depois de assinado).
  *
- * DONO: gravado na primeira edição feita por um jogador (ou já no livro entregue no primeiro login).
- * Livro de outro dono é ignorado pelo JNPC.
+ * JOGADOR: gravado na primeira edição feita por um jogador (ou já no livro entregue no primeiro login).
+ * Livro de outro jogador é ignorado pelo JNPC.
  *
  * BAÚ DE EXPEDIÇÃO (Fase 3): escolhido com Shift + botão direito segurando o livro (ExpeditionChest).
  * A dimensão e a posição ficam na mesma pasta do mod, na chave "expedition_chest". O baú viaja com o
- * livro: o JNPC nasce com o inventário do dono e lê o baú do livro que estiver nele.
+ * livro: o JNPC nasce com o inventário do jogador e lê o baú do livro que estiver nele.
  *
  * QUANDO AS TAREFAS VALEM: as tarefas são lidas do livro que está no inventário quando o JNPC nasce
- * (que é o inventário do dono no logout). Não existe cópia guardada em outro lugar.
+ * (que é o inventário do jogador no logout). Não existe cópia guardada em outro lugar.
  *
  * CONEXÕES:
  *  - IStillHere liga onPlayerLoggedIn ao evento de login;
@@ -68,7 +68,7 @@ public final class ToDoListBook {
 	/** Marca "este livro é um To Do List" dentro da pasta do mod. A receita grava a mesma marca. */
 	private static final String MARK_KEY = "to_do_list";
 
-	/** UUID do dono, em texto, dentro da pasta do mod. */
+	/** UUID do jogador, em texto, dentro da pasta do mod. */
 	private static final String OWNER_KEY = "owner";
 
 	/**
@@ -90,7 +90,7 @@ public final class ToDoListBook {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Cria um livro To Do List novo, sem dono e sem texto.
+	 * Cria um livro To Do List novo, sem jogador e sem texto.
 	 *
 	 * @return a pilha com um livro
 	 */
@@ -119,10 +119,10 @@ public final class ToDoListBook {
 	}
 
 	/**
-	 * Lê o dono do livro.
+	 * Lê o jogador do livro.
 	 *
 	 * @param stack o livro
-	 * @return o UUID do dono, ou vazio se o livro ainda não tem dono
+	 * @return o UUID do jogador, ou vazio se o livro ainda não tem jogador
 	 */
 	public static Optional<UUID> getOwner(ItemStack stack) {
 		Optional<String> text = modData(stack).getString(OWNER_KEY);
@@ -132,16 +132,16 @@ public final class ToDoListBook {
 		try {
 			return Optional.of(UUID.fromString(text.get()));
 		} catch (IllegalArgumentException e) {
-			// Texto que não é um UUID (marca editada à mão): tratado como "sem dono".
+			// Texto que não é um UUID (marca editada à mão): tratado como "sem jogador".
 			return Optional.empty();
 		}
 	}
 
 	/**
-	 * Grava o dono no livro.
+	 * Grava o jogador no livro.
 	 *
 	 * @param stack o livro
-	 * @param owner UUID do dono
+	 * @param owner UUID do jogador
 	 */
 	public static void setOwner(ItemStack stack, UUID owner) {
 		CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
@@ -183,7 +183,7 @@ public final class ToDoListBook {
 	}
 
 	/**
-	 * Apaga o Baú de Expedição do livro (o dono clicou de novo no mesmo baú).
+	 * Apaga o Baú de Expedição do livro (o jogador clicou de novo no mesmo baú).
 	 *
 	 * @param stack o To Do List
 	 */
@@ -199,7 +199,7 @@ public final class ToDoListBook {
 	 * Atalho: o Baú de Expedição do livro do próprio jogador (ou JNPC), se houver.
 	 *
 	 * @param player o jogador ou JNPC
-	 * @return o baú, ou vazio se não há livro do dono ou nenhum baú escolhido
+	 * @return o baú, ou vazio se não há livro do jogador ou nenhum baú escolhido
 	 */
 	public static Optional<GlobalPos> findExpeditionChest(Player player) {
 		return findOwnedBook(player).flatMap(ToDoListBook::getExpeditionChest);
@@ -263,7 +263,7 @@ public final class ToDoListBook {
 
 	/**
 	 * Lê as tarefas do livro do próprio jogador. Sem livro (ou só com livros de outros), lista vazia.
-	 * As tarefas e as linhas recusadas vão para o log do servidor (o dono já viu os avisos no chat ao
+	 * As tarefas e as linhas recusadas vão para o log do servidor (o jogador já viu os avisos no chat ao
 	 * fechar o livro; o log ajuda o host a entender o que o JNPC está fazendo).
 	 *
 	 * @param player o JNPC
@@ -285,7 +285,7 @@ public final class ToDoListBook {
 	 * Lê as tarefas do livro do jogador SEM escrever no log. Usado pelo FarClock (Fase 4), que lê o
 	 * livro para saber o que o JNPC fazia longe (o log normal diria "JNPC leu o livro" a cada conta).
 	 *
-	 * @param player o JNPC ou o dono
+	 * @param player o JNPC ou o jogador
 	 * @return as tarefas, na ordem do livro (vazia sem livro)
 	 */
 	public static List<JnpcTask> readTasksQuietly(Player player) {
@@ -299,7 +299,7 @@ public final class ToDoListBook {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Evento "jogador entrou": no primeiro login, entrega o livro, já com o dono gravado.
+	 * Evento "jogador entrou": no primeiro login, entrega o livro, já com o jogador gravado.
 	 *
 	 * <p>ARMADILHA: o próprio JNPC também "entra" (pelo placeNewPlayer); ele é ignorado, senão o
 	 * JNPC de quem nunca recebeu o livro ganharia um.
@@ -327,7 +327,7 @@ public final class ToDoListBook {
 
 	/**
 	 * Chamado pelo BookEditMixin quando o jogador fecha (ou assina) um livro e o servidor já gravou o
-	 * texto novo. Marca o dono (se o livro não tinha), valida o texto e avisa os erros no chat.
+	 * texto novo. Marca o jogador (se o livro não tinha), valida o texto e avisa os erros no chat.
 	 *
 	 * @param player quem editou
 	 * @param slot   espaço do inventário onde está o livro editado

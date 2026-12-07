@@ -10,7 +10,7 @@
  *    "Não posso ir para lá." e volta para casa;
  *  - não chega ao portal no prazo (follow.portal_timeout), ou o alvo some sem portal (/tp, pérola,
  *    morte, logout), ou fica mais longe que follow.lose_distance: desiste ("Estou voltando para casa.");
- *  - desistiu: a tarefa não volta até o dono relogar (o cérebro passa para a linha seguinte depois
+ *  - desistiu: a tarefa não volta até o jogador relogar (o cérebro passa para a linha seguinte depois
  *    de chegar em casa).
  *
  * PORTAIS DE OUTROS MODS: o mod não procura o portal do Nether pelo nome. Ele usa o bloco por onde o
@@ -292,7 +292,7 @@ public class FollowBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Desiste: avisa o alvo e volta para casa (a tarefa só volta quando o dono relogar).
+	 * Desiste: avisa o alvo e volta para casa (a tarefa só volta quando o jogador relogar).
 	 *
 	 * @param brain   o cérebro
 	 * @param target  o alvo, que recebe a fala

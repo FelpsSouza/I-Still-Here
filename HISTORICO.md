@@ -208,6 +208,11 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** metades certas e `debug setchest` sempre DEPOIS de trocar o livro.
 **Lição:** quando o estado mora num item (o livro), substituir o item apaga o estado.
 
+### A palavra "dono"
+**Problema (apontado pelo usuário):** falas e avisos do mod chamavam o jogador de "dono" do JNPC. Fora de contexto, isso pode remeter a temas como escravidão.
+**Solução:** as falas, os avisos, os comentários da config e os comentários do código passaram a dizer "jogador" ("o Jogador" nas falas do JNPC). Os nomes em inglês do código (`owner`) ficaram, por serem identificadores. O `DESIGN.md` e o `CLAUDE.md` mudam no fechamento da fase. Falta o comando para o jogador escolher como quer ser chamado.
+**Lição:** o vocabulário do mod também é design: palavras com peso histórico pedem cuidado mesmo em comentários.
+
 ---
 
 ## Lições gerais

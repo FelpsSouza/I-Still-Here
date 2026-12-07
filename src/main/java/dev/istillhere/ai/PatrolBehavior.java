@@ -307,7 +307,7 @@ public class PatrolBehavior implements JnpcBehavior {
 	 *   <li>já no modo bolsa cheia: avança o relógio (que pede a saída no fim) e só patrulha;</li>
 	 *   <li>a bolsa acabou de encher: entra no modo ANTES de tentar guardar. Com baú, pede o depósito
 	 *       (depois dele, esta mesma patrulha continua e o modo acaba); se o depósito falhar, a
-	 *       patrulha recomeça já no modo e não tenta de novo. Sem baú, avisa o dono e só patrulha.</li>
+	 *       patrulha recomeça já no modo e não tenta de novo. Sem baú, avisa o jogador e só patrulha.</li>
 	 * </ol>
 	 *
 	 * @param brain o cérebro

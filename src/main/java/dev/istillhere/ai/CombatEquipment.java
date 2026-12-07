@@ -9,8 +9,8 @@
  * atributos que o próprio item declara (dano e velocidade de ataque), do mesmo jeito que a dica do
  * item mostra no jogo. Espadas, machados e armas de outros mods entram sem configuração.
  *
- * CONEXÕES: usado por JnpcCombat. Mexe só no inventário do próprio JNPC (o do dono): nunca cria nem
- * apaga itens, só troca de lugar (o dono volta com o mesmo conteúdo, talvez em outra posição).
+ * CONEXÕES: usado por JnpcCombat. Mexe só no inventário do próprio JNPC (o do jogador): nunca cria nem
+ * apaga itens, só troca de lugar (o jogador volta com o mesmo conteúdo, talvez em outra posição).
  */
 package dev.istillhere.ai;
 
@@ -42,7 +42,7 @@ public final class CombatEquipment {
 
 	/**
 	 * Diz se um item pode ser usado sem risco de quebrar: arma com gather.min_tool_durability (10)
-	 * ou menos de durabilidade restante não é usada, para o JNPC não quebrar a espada do dono. É a
+	 * ou menos de durabilidade restante não é usada, para o JNPC não quebrar a espada do jogador. É a
 	 * mesma regra (e a mesma chave da config) das ferramentas, em BlockBreaker.
 	 *
 	 * @param stack o item
@@ -75,9 +75,9 @@ public final class CombatEquipment {
 	 * Procura a melhor arma corpo a corpo do inventário principal.
 	 *
 	 * <p>Recebe um ServerPlayer (e não só o JnpcPlayer) porque o combate esperado da Fase 4 (FarCombat)
-	 * também roda sobre o dono real, no login, com o mesmo inventário.
+	 * também roda sobre o jogador real, no login, com o mesmo inventário.
 	 *
-	 * @param jnpc o JNPC (ou o dono, no cálculo do tempo longe)
+	 * @param jnpc o JNPC (ou o jogador, no cálculo do tempo longe)
 	 * @return a posição no inventário, ou {@link #NOT_FOUND} se nada é melhor que a mão vazia
 	 */
 	public static int bestMeleeSlot(ServerPlayer jnpc) {

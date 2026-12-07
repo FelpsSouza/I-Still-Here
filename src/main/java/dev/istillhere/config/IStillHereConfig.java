@@ -174,9 +174,9 @@ public final class IStillHereConfig {
 
 	/** Espaços (pilhas) da bolsa de expedição. */
 	public static final ModConfigSpec.IntValue GATHER_BAG_SLOTS;
-	/** Raio (blocos) em volta do dono onde o baú de sobra pode aparecer no login. */
+	/** Raio (blocos) em volta do jogador onde o baú de sobra pode aparecer no login. */
 	public static final ModConfigSpec.IntValue GATHER_OVERFLOW_CHEST_RADIUS;
-	/** Ferramenta ou arma com esta durabilidade restante ou menos não é usada (para não quebrar a do dono). */
+	/** Ferramenta ou arma com esta durabilidade restante ou menos não é usada (para não quebrar a do jogador). */
 	public static final ModConfigSpec.IntValue GATHER_MIN_TOOL_DURABILITY;
 	/** Raio (blocos) de minerar/coletar quando o livro não diz o raio. */
 	public static final ModConfigSpec.IntValue GATHER_DEFAULT_RADIUS;
@@ -191,12 +191,12 @@ public final class IStillHereConfig {
 	/**
 	 * Distância máxima (blocos, em linha reta) do JNPC até o Baú de Expedição para ele ir guardar a
 	 * bolsa a pé. Mais longe, na mesma dimensão: "viagem de depósito" (Fase 4, etapa 7c; ver
-	 * DepositBehavior). Noutra dimensão, o depósito falha, o dono recebe um aviso e a bolsa fica para o login.
+	 * DepositBehavior). Noutra dimensão, o depósito falha, o jogador recebe um aviso e a bolsa fica para o login.
 	 */
 	public static final ModConfigSpec.IntValue GATHER_CHEST_MAX_DISTANCE;
 	/**
 	 * Quantos baús temporários (criados pelo JNPC ao lado do Baú de Expedição quando não consegue
-	 * guardar nele) um dono pode ter ao mesmo tempo. 0 = nunca cria.
+	 * guardar nele) um jogador pode ter ao mesmo tempo. 0 = nunca cria.
 	 */
 	public static final ModConfigSpec.IntValue GATHER_MAX_TEMPORARY_CHESTS;
 
@@ -466,15 +466,15 @@ public final class IStillHereConfig {
 				.defineInRange("starving_idle_time", 2.0, 0.0, 1440.0));
 		builder.pop();
 
-		builder.comment("Minerar, coletar e a bolsa de expedição (o que o JNPC junta fica separado do inventário do dono).").push("gather");
+		builder.comment("Minerar, coletar e a bolsa de expedição (o que o JNPC junta fica separado do inventário do jogador).").push("gather");
 		GATHER_BAG_SLOTS = register(builder
 				.comment("Espaços (pilhas) da bolsa de expedição. Bolsa cheia: o JNPC leva tudo ao Baú de Expedição.")
 				.defineInRange("bag_slots", 27, 1, 1000));
 		GATHER_OVERFLOW_CHEST_RADIUS = register(builder
-				.comment("No login, o que não cabe no inventário do dono vai para um baú de sobra a até esta distância (blocos) dele. Sem lugar, cai aos pés dele.")
+				.comment("No login, o que não cabe no inventário do jogador vai para um baú de sobra a até esta distância (blocos) dele. Sem lugar, cai aos pés dele.")
 				.defineInRange("overflow_chest_radius", 5, 1, 16));
 		GATHER_MIN_TOOL_DURABILITY = register(builder
-				.comment("Ferramenta ou arma com esta durabilidade restante ou menos não é usada, para o JNPC não quebrar a do dono.")
+				.comment("Ferramenta ou arma com esta durabilidade restante ou menos não é usada, para o JNPC não quebrar a do jogador.")
 				.defineInRange("min_tool_durability", 10, 0, 10000));
 		GATHER_DEFAULT_RADIUS = register(builder
 				.comment("Raio (blocos) em volta da base para minerar/coletar quando o livro não diz o raio.")

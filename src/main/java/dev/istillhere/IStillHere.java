@@ -92,21 +92,21 @@ public final class IStillHere {
 		// Jogadores saindo e entrando.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedOut);
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerLoggedIn);
-		// Prioridade ALTA: aplica o tempo passado longe no dono antes da entrega da bolsa (BagDelivery).
+		// Prioridade ALTA: aplica o tempo passado longe no jogador antes da entrega da bolsa (BagDelivery).
 		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, FarSimulation::onPlayerLoggedIn);
 		// Troca de dimensão: o JNPC precisa avisar o jogo de que terminou; o "seguir" usa a do alvo.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onPlayerChangedDimension);
 		// Dano no JNPC: o golpe que mataria vira viagem para casa; quem bate vira alvo da autodefesa.
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onLivingDamagePre);
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onLivingDamagePost);
-		// Sem raid com o dono offline: o JNPC recusa o Presságio de Raid.
+		// Sem raid com o jogador offline: o JNPC recusa o Presságio de Raid.
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onEffectApplicable);
 		// Orbes de XP não voam até o JNPC (ele não as pega; ficariam girando em volta dele).
 		NeoForge.EVENT_BUS.addListener(JnpcXpOrbs::onXpOrbTargeting);
 		// Primeiro login: entrega do livro To Do List.
 		NeoForge.EVENT_BUS.addListener(ToDoListBook::onPlayerLoggedIn);
-		// Bolsa de expedição (Fase 3): o que o JNPC quebra vai para a bolsa; o dono a recebe no login;
-		// o que não couber vai para um baú de sobra, que só o dono abre primeiro e ninguém quebra.
+		// Bolsa de expedição (Fase 3): o que o JNPC quebra vai para a bolsa; o jogador a recebe no login;
+		// o que não couber vai para um baú de sobra, que só o jogador abre primeiro e ninguém quebra.
 		NeoForge.EVENT_BUS.addListener(ExpeditionBag::onBlockDrops);
 		// Drops e XP dos mobs que o JNPC mata (etapa 7b): também para a bolsa.
 		NeoForge.EVENT_BUS.addListener(ExpeditionBag::onLivingDrops);

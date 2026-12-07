@@ -12,11 +12,11 @@
  * também ficam anotados, para subir de novo pelos mesmos degraus.
  *
  * ONDE FICA: num attachment do jogador (ModAttachments.TREE_CUT), gravado no .dat junto com o
- * inventário. A ficha do JNPC (JnpcRecord) já tem os 16 campos que o codec aceita. Quando o dono entra
+ * inventário. A ficha do JNPC (JnpcRecord) já tem os 16 campos que o codec aceita. Quando o jogador entra
  * no servidor, a anotação é apagada (a árvore fica para ele).
  *
  * CONEXÕES: gravado e lido pelo GatherBehavior (modo árvore); retomado pela PatrolBehavior; apagado no
- * login do dono pelo JnpcManager.
+ * login do jogador pelo JnpcManager.
  */
 package dev.istillhere.data;
 

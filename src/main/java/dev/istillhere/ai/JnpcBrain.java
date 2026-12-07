@@ -5,7 +5,7 @@
  * REGRAS DE ESCOLHA (DESIGN.md, "Prioridade entre tarefas"):
  *  - a ordem das linhas do livro é a prioridade;
  *  - tarefa que não pode começar agora passa para a próxima linha;
- *  - tarefa abandonada não é tentada de novo até o dono relogar (o índice só anda para a frente);
+ *  - tarefa abandonada não é tentada de novo até o jogador relogar (o índice só anda para a frente);
  *  - sem tarefa sobrando, o JNPC fica parado (congelado, como na Fase 1).
  *
  * O número da linha atual é gravado na ficha do JNPC (JnpcRecord.taskIndex), para um reinício do
@@ -325,7 +325,7 @@ public class JnpcBrain {
 			// Bolsa cheia diante de um minerar/coletar/caçar: a tarefa não começaria (GatherBehavior.tryStart
 			// recusa; a caça não teria onde pôr a carne). Acontece num reinício no meio do caminho até o baú. Com baú, primeiro esvazia a
 			// bolsa nele e volta a esta linha; se não der, segue para a próxima (sem laço: a linha
-			// avança). Sem baú, avisa o dono e a tarefa é pulada logo abaixo.
+			// avança). Sem baú, avisa o jogador e a tarefa é pulada logo abaixo.
 			if ((this.tasks.get(i) instanceof JnpcTask.Gather || this.tasks.get(i) instanceof JnpcTask.Hunt)
 					&& ExpeditionBag.of(this.jnpc).isFull()) {
 				if (ToDoListBook.findExpeditionChest(this.jnpc).isPresent()) {
@@ -377,7 +377,7 @@ public class JnpcBrain {
 
 	/**
 	 * Abandona a tarefa atual: volta para casa e, ao chegar, segue para a PRÓXIMA linha do livro.
-	 * A tarefa abandonada só volta quando o dono relogar (o índice só anda para a frente).
+	 * A tarefa abandonada só volta quando o jogador relogar (o índice só anda para a frente).
 	 */
 	public void abandonTask() {
 		IStillHere.LOGGER.info("JNPC of {} abandoned task {}", this.jnpc.getPlainTextName(), this.taskIndex);
@@ -423,9 +423,9 @@ public class JnpcBrain {
 	 * com a bolsa cheia (continua a mesma tarefa) e ao terminar (segue para a próxima linha).
 	 *
 	 * <p>Sem itens na bolsa não há o que guardar: segue direto como "deu certo" (o XP não vai para o
-	 * baú). Sem baú escolhido no livro: segue como "falhou"; se a bolsa estiver cheia, o dono recebe
+	 * baú). Sem baú escolhido no livro: segue como "falhou"; se a bolsa estiver cheia, o jogador recebe
 	 * um aviso (decisão da etapa 5). A bolsa só parcialmente cheia, sem baú, é o caso normal: tudo
-	 * chega ao dono no login.
+	 * chega ao jogador no login.
 	 *
 	 * <p>O baú é lido do livro na hora: o livro está no inventário do JNPC desde o logout.
 	 *
@@ -460,7 +460,7 @@ public class JnpcBrain {
 	}
 
 	/**
-	 * Bolsa cheia e nenhum Baú de Expedição no livro: deixa um aviso para o dono (decisão da etapa 5).
+	 * Bolsa cheia e nenhum Baú de Expedição no livro: deixa um aviso para o jogador (decisão da etapa 5).
 	 * Avisos iguais seguidos não se repetem (OwnerNotices).
 	 */
 	void noticeFullBagWithoutChest() {
@@ -607,7 +607,7 @@ public class JnpcBrain {
 	 * Um golpe ia matar o JNPC (CombatEvents já anulou o dano). Fase 4, etapa 5: é a morte do JNPC. A
 	 * punição (JnpcDeath) e a saída do servidor acontecem no fim do tick (JnpcManager.processDeaths).
 	 *
-	 * @param killer quem matou, em texto (para o aviso ao dono)
+	 * @param killer quem matou, em texto (para o aviso ao jogador)
 	 */
 	public void onLethalHit(String killer) {
 		IStillHere.LOGGER.info("JNPC of {} took a lethal hit from {}: it dies", this.jnpc.getPlainTextName(), killer);

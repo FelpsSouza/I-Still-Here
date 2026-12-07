@@ -3,7 +3,7 @@
  *
  * O PROBLEMA: uma orbe de XP (ExperienceOrb) procura, uma vez por segundo, o jogador mais próximo a
  * até 8 blocos e voa na direção dele. O JNPC é um jogador falso, então a orbe o escolhe. Mas o
- * PlayerTouchMixin impede o JNPC de pegar a XP (o dono precisa voltar com o XP idêntico). Resultado:
+ * PlayerTouchMixin impede o JNPC de pegar a XP (o jogador precisa voltar com o XP idêntico). Resultado:
  * as orbes ficavam girando em volta do JNPC, sem nunca serem pegas, até sumirem (5 min).
  *
  * A SOLUÇÃO: o NeoForge dispara o XpOrbTargetingEvent quando a orbe escolhe quem seguir, e deixa o
