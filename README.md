@@ -159,6 +159,16 @@ O mod é **obrigatório no servidor e no cliente**: jogadores sem o mod não ent
 | `/istillhere <área> [chave] [valor]` | Mostra ou muda a configuração, sem reiniciar (ver abaixo). |
 | `/istillhere debug ...` | Comandos de teste: `walk`, `restart`, `hunger`, `speed`, `starve`, `bag`, `bagitem`, `fillbag`, `pillarblocks`, `depositfail`, `overflow`, `break`, `setchest`, `sleep`, `huntcheck`, `risk`, `combat`, `farclock` e `worktime`. Cada um está descrito no cabeçalho de `IStillHereCommand.java`. |
 
+### Radar dos JNPCs (fora do jogo)
+
+Para acompanhar os JNPCs num mapa em forma de radar (ou gravar material de divulgação):
+
+1. No servidor: `/istillhere radar enabled true` (e `/istillhere radar history true` para gravar um replay).
+2. Abra `tools/radar/radar.html` no navegador. Não precisa de internet nem de servidor web.
+3. Clique em **Abrir radar.json** e escolha `<mundo>/i_still_here/radar/radar.json`. No Chrome e no Edge a página se atualiza sozinha; no Firefox, use **Recarregar**. **Abrir histórico** lê o `history.jsonl` da mesma pasta. **Demonstração** mostra dados inventados.
+
+Privacidade: por padrão as coordenadas saem deslocadas por um valor sorteado a cada início do servidor (o mapa mantém a forma, mas não revela onde ficam as bases). `show_names false` troca os nomes por "JNPC 1", "Jogador 1"; `include_players false` tira os jogadores reais.
+
 ---
 
 ## Configuração do servidor
@@ -184,6 +194,7 @@ Os operadores também podem mudar os valores no jogo, sem reiniciar:
 | `far` | `vanish_delay`, `work_time_multiplier`, `walk_seconds_per_block`, `hunt_interval_multiplier`, `blocks_per_tick`, `trees_per_tick`, `big_tree_blocks`, `big_tree_blocks_per_tick`, `travel_safe_minutes` |
 | `risk` | `encounters_per_hour`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods`, `danger_radius`, `unknown_day_factor`, `unknown_easy_factor`, `unknown_hard_factor` |
 | `balance` | `extra_wear`, `efficiency`, `fatigue_step_hours`, `fatigue_per_step`, `min_performance`, `inactivity_hours`, `max_jnpcs` |
+| `radar` | `enabled`, `interval_seconds`, `hide_coordinates`, `show_names`, `include_players`, `history` |
 
 ### Datapacks
 

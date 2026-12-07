@@ -225,6 +225,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Causa:** a gamerule `advance_time` estava desligada, sobra de testes anteriores. Sem ela, o jogo acorda quem dormiu, mas não pula a noite.
 **Solução:** ligar a gamerule só durante o teste (e desligar depois). A noite passou, com o JNPC presente.
 **Lição:** antes de concluir que o código falhou, confira o estado do mundo de teste; regras mudadas em testes antigos continuam valendo.
+### Nomes anônimos que trocavam de lugar no radar
+**Problema (teste do radar):** com `radar.show_names false`, o Watcher virou "Jogador 1" e o JNPC do Bob virou "JNPC 2": uma só contagem para os dois tipos, refeita a cada retrato.
+**Causa:** a lista de nomes anônimos nascia vazia a cada gravação. Se a ordem dos jogadores mudasse, os números trocariam de dono, e os rastros e o replay da página iriam ligar pontos de pessoas diferentes.
+**Solução:** uma contagem por tipo, guardada na memória enquanto o servidor estiver ligado (zerada ao desligar).
+**Lição:** o que identifica alguém numa série de dados precisa ser estável no tempo, mesmo quando é anônimo.
+
 ---
 
 ## Lições gerais

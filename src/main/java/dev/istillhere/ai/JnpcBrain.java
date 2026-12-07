@@ -281,6 +281,15 @@ public class JnpcBrain {
 	}
 
 	/**
+	 * A tarefa atual do livro (Fase 5, radar: o tipo e o raio vão para o arquivo do radar).
+	 *
+	 * @return a tarefa, ou {@code null} se o índice está fora da lista (sem tarefas, ou todas acabaram)
+	 */
+	public @Nullable JnpcTask currentTask() {
+		return this.taskIndex >= 0 && this.taskIndex < this.tasks.size() ? this.tasks.get(this.taskIndex) : null;
+	}
+
+	/**
 	 * O comportamento atual (para quem precisa saber o que o JNPC está fazendo, como o combate).
 	 *
 	 * @return o comportamento, ou {@code null} se parado

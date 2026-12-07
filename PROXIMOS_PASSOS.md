@@ -148,6 +148,13 @@ Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
 
+### Radar dos JNPCs, caminho 1 (pedido do usuário em 2026-12-07)
+
+O usuário pediu uma visão de radar dos JNPCs fora do jogo, para acompanhamento e material de divulgação; se o público gostar, vira funcionalidade com configurações de privacidade. **Caminho 1 (feito):** o servidor grava `<mundo>/i_still_here/radar/radar.json` (`jnpc/RadarExport.java`, troca atômica do arquivo) e a página `tools/radar/radar.html` desenha o radar sem internet e sem servidor web (ao vivo no Chrome/Edge, replay do `history.jsonl`, modo demonstração). Área nova `radar`: `enabled` (padrão desligado), `interval_seconds`, `hide_coordinates` (padrão ligado: desloca tudo por um valor sorteado a cada início do servidor, guardado só na memória), `show_names`, `include_players` e `history`. Nomes anônimos têm contagem separada por tipo e ficam iguais enquanto o servidor estiver ligado; o jogador e o JNPC dele recebem números sem relação.
+**Testado:** JNPC longe, JNPC ao vivo (tarefa, base, raio, ritmo, vida, fome), jogadores, `show_names false`, `history true` (uma linha por retrato) e `hide_coordinates false`; a página desenhou o retrato real.
+**Caminho 2 (futuro):** marcadores no BlueMap/Dynmap.
+**Confirmar com o usuário:** se o radar entra no release (e com quais padrões de privacidade) ou fica como ferramenta de divulgação.
+
 ### Criativo e espectador não viram JNPC (pergunta do usuário em 2026-12-07)
 
 O usuário notou que o Bob saiu no criativo e o JNPC continuou no criativo (o modo de jogo vem do `.dat`): invencível, sem fome, sem desgaste e sem drops (bolsa vazia), e longe a conta o trataria como sobrevivência. **Decisão do usuário:** quem sai no criativo ou no espectador **não vira JNPC**. Feito em `JnpcManager.onPlayerLoggedOut` e conferido de novo no `JnpcManager.spawn` (fichas antigas, reinício, fila, volta do "longe"): a ficha é apagada e o `.dat` fica como estava. Testado: depois do reinício, a ficha do Bob (salvo no criativo) foi recusada ("saved player is in creative mode"); o Watcher saiu no criativo e nenhum JNPC foi criado.

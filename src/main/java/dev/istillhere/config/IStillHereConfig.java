@@ -455,6 +455,23 @@ public final class IStillHereConfig {
 	/** risk.unknown_hard_factor (Fase 5, etapa 7): Terras desconhecidas: multiplicador do perigo na dificuldade Difícil. */
 	public static final ModConfigSpec.DoubleValue RISK_UNKNOWN_HARD_FACTOR;
 
+	// ---------------------------------------------------------------------------------------------
+	// radar: arquivo de dados para a página do radar (tools/radar/radar.html), fora do jogo
+	// ---------------------------------------------------------------------------------------------
+
+	/** radar.enabled: grava ou não o arquivo do radar (RadarExport). Desligado por padrão (privacidade). */
+	public static final ModConfigSpec.BooleanValue RADAR_ENABLED;
+	/** radar.interval_seconds: de quantos em quantos segundos o arquivo é regravado. */
+	public static final ModConfigSpec.DoubleValue RADAR_INTERVAL_SECONDS;
+	/** radar.hide_coordinates: desloca todas as posições por um valor sorteado, escondendo onde ficam as bases. */
+	public static final ModConfigSpec.BooleanValue RADAR_HIDE_COORDINATES;
+	/** radar.show_names: mostra os nomes dos jogadores; desligado, viram "JNPC 1", "Jogador 1"... */
+	public static final ModConfigSpec.BooleanValue RADAR_SHOW_NAMES;
+	/** radar.include_players: põe também os jogadores reais no radar. */
+	public static final ModConfigSpec.BooleanValue RADAR_INCLUDE_PLAYERS;
+	/** radar.history: guarda também um histórico (uma linha por gravação) para o replay da página. */
+	public static final ModConfigSpec.BooleanValue RADAR_HISTORY;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -816,6 +833,27 @@ public final class IStillHereConfig {
 		BALANCE_MAX_JNPCS = register(builder
 				.comment("Quantos JNPCs podem existir ao mesmo tempo (no mundo, longe ou viajando). Quem sai do servidor com o limite cheio entra numa fila: o personagem não come nem trabalha. Quando abre uma vaga, o primeiro da fila vira JNPC. Entrar no servidor tira o jogador da fila. 0 = ninguém vira JNPC.")
 				.defineInRange("max_jnpcs", 5, 0, 1000));
+		builder.pop();
+
+		builder.comment("Radar (material de acompanhamento e divulgação): o servidor grava um arquivo com a posição e o estado dos JNPCs, lido pela página tools/radar/radar.html do repositório, fora do jogo. Arquivo: <mundo>/i_still_here/radar/radar.json.").push("radar");
+		RADAR_ENABLED = register(builder
+				.comment("Grava o arquivo do radar. Desligado por padrão: o arquivo mostra onde estão os JNPCs e as bases.")
+				.define("enabled", false));
+		RADAR_INTERVAL_SECONDS = register(builder
+				.comment("De quantos em quantos segundos o arquivo do radar é regravado.")
+				.defineInRange("interval_seconds", 2.0, 1.0, 60.0));
+		RADAR_HIDE_COORDINATES = register(builder
+				.comment("Privacidade: desloca todas as posições (X e Z) por um valor sorteado a cada início do servidor. As distâncias entre as coisas continuam certas, mas as coordenadas reais das bases ficam escondidas.")
+				.define("hide_coordinates", true));
+		RADAR_SHOW_NAMES = register(builder
+				.comment("Privacidade: mostra os nomes dos jogadores. Desligado, eles viram \"JNPC 1\", \"Jogador 1\"...")
+				.define("show_names", true));
+		RADAR_INCLUDE_PLAYERS = register(builder
+				.comment("Mostra também os jogadores reais (online) no radar.")
+				.define("include_players", true));
+		RADAR_HISTORY = register(builder
+				.comment("Guarda também um histórico (history.jsonl, uma linha por gravação) para o replay da página. Cresce cerca de 1 KB por gravação: ligue só para gravar material.")
+				.define("history", false));
 		builder.pop();
 
 		SPEC = builder.build();

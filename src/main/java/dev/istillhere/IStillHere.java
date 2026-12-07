@@ -24,6 +24,7 @@ import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.FarSimulation;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPresence;
+import dev.istillhere.jnpc.RadarExport;
 import dev.istillhere.jnpc.JnpcMessages;
 import dev.istillhere.jnpc.JnpcXpOrbs;
 import dev.istillhere.network.ModNetwork;
@@ -135,6 +136,8 @@ public final class IStillHere {
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);
+		// Radar (fora do jogo): arquivo com o estado dos JNPCs, com radar.enabled ligado.
+		NeoForge.EVENT_BUS.addListener(RadarExport::onServerTick);
 
 		// Comandos de depuração /istillhere (só OPs).
 		NeoForge.EVENT_BUS.addListener(IStillHereCommand::onRegisterCommands);

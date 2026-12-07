@@ -188,6 +188,7 @@ public final class JnpcManager {
 		FULL_BAG_LEAVES.clear();
 		INACTIVITY_DUE.clear();
 		FarSimulation.reset();
+		RadarExport.reset();
 	}
 
 	/**
