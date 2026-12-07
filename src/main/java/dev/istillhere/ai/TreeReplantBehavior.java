@@ -7,7 +7,7 @@
  *  - FOLHAS: só as naturais (persistent=false) e "soltas": as que ficaram sem tronco por perto
  *    (distância 7, a mesma em que o jogo as faz cair sozinhas). Folhas de árvores vizinhas em pé
  *    nunca são quebradas para ganhar mudas. Primeiro as que o JNPC alcança do chão; depois, as mais
- *    altas, de cima de UMA torre de blocos (PillarClimb, etapa 9e), até LEAF_MAX_HEIGHT + a altura
+ *    altas, de cima de UMA torre de blocos (PillarClimb, etapa 9e), até gather.leaf_max_height + a altura
  *    máxima da torre acima da base. Quebradas com enxada ou com a mão, nunca com tesoura (BlockBreaker).
  *  - SEM MUDA: se as folhas soltas não derem nenhuma muda desta árvore, o replantio é pulado.
  *  - TRONCOS ALTOS: já foram cortados antes, pelo GatherBehavior, de cima de uma torre de blocos.
@@ -28,7 +28,7 @@
  *    4 mudas (vão para a bolsa) e volta à patrulha. O pinheiro comum 1x1 continua sendo replantado.
  *  - COMO UM JOGADOR: planta pelo clique normal (Planting.plantFromBag: claims e eventos valem).
  *
- * LIMITES: a fase das folhas dura no máximo LEAVES_MAX_TICKS (o JNPC não fica preso numa copa
+ * LIMITES: a fase das folhas dura no máximo gather.leaves_max_seconds (o JNPC não fica preso numa copa
  * difícil); bolsa cheia encerra as folhas e passa ao replantio (que libera espaço).
  *
  * Não é gravado na ficha: depois de um reinício, o JNPC simplesmente volta à patrulha.
@@ -83,20 +83,6 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	 * para a copa inteira ficar marcada como solta.
 	 */
 	private static final int SETTLE_TICKS = 10;
-
-	/**
-	 * Até quantos blocos acima da base as folhas são procuradas, SEM contar a torre (a altura máxima
-	 * da torre, gather.max_pillar_height, é somada). Os olhos do JNPC ficam a 1,62 bloco do chão e o
-	 * braço alcança 4,5 blocos: de pé logo embaixo, ele chega a uns 6 blocos de altura. Quem decide de
-	 * verdade é o teste de alcance (BlockReach.canHit); este número só limita a área examinada.
-	 */
-	private static final int LEAF_MAX_HEIGHT = 6;
-
-	/** Até quantos blocos para os lados dos troncos as folhas são procuradas (copas largas: 3). */
-	private static final int LEAF_SPREAD = 3;
-
-	/** Tempo máximo (ticks) da fase das folhas. 1200 ticks = 60 s. */
-	private static final int LEAVES_MAX_TICKS = 1200;
 
 	/** Tempo máximo (ticks) para chegar a uma folha ou ao lugar da muda. 200 ticks = 10 s. */
 	private static final int TARGET_TIMEOUT_TICKS = 200;
@@ -281,7 +267,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Acha as folhas soltas em volta dos troncos cortados, até LEAF_MAX_HEIGHT acima da base.
+	 * Acha as folhas soltas em volta dos troncos cortados, até gather.leaf_max_height acima da base.
 	 *
 	 * @param level o mundo
 	 */
@@ -298,8 +284,8 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			minZ = Math.min(minZ, log.getZ());
 			maxZ = Math.max(maxZ, log.getZ());
 		}
-		for (BlockPos pos : BlockPos.betweenClosed(minX - LEAF_SPREAD, baseY, minZ - LEAF_SPREAD,
-				maxX + LEAF_SPREAD, baseY + LEAF_MAX_HEIGHT + PillarClimb.maxHeight(), maxZ + LEAF_SPREAD)) {
+		for (BlockPos pos : BlockPos.betweenClosed(minX - IStillHereConfig.GATHER_LEAF_SPREAD.get(), baseY, minZ - IStillHereConfig.GATHER_LEAF_SPREAD.get(),
+				maxX + IStillHereConfig.GATHER_LEAF_SPREAD.get(), baseY + IStillHereConfig.GATHER_LEAF_MAX_HEIGHT.get() + PillarClimb.maxHeight(), maxZ + IStillHereConfig.GATHER_LEAF_SPREAD.get())) {
 			BlockState state = BlockReach.loadedState(level, pos);
 			if (state != null && isLooseLeaf(state)) {
 				this.leaves.add(pos.immutable()); // betweenClosed reaproveita o mesmo objeto
@@ -329,7 +315,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	 */
 	private void chooseLeaf(JnpcBrain brain) {
 		JnpcPlayer jnpc = brain.jnpc();
-		if (this.ticks > LEAVES_MAX_TICKS || ExpeditionBag.of(jnpc).isFull()) {
+		if (this.ticks > IStillHereConfig.ticks(IStillHereConfig.GATHER_LEAVES_MAX_SECONDS) || ExpeditionBag.of(jnpc).isFull()) {
 			this.startPlanting(brain);
 			return;
 		}
@@ -474,7 +460,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	private boolean tryStartPillar(JnpcBrain brain) {
 		this.pillarUsed = true;
 		JnpcPlayer jnpc = brain.jnpc();
-		if (this.ticks > LEAVES_MAX_TICKS || ExpeditionBag.of(jnpc).isFull() || PillarClimb.maxHeight() <= 0) {
+		if (this.ticks > IStillHereConfig.ticks(IStillHereConfig.GATHER_LEAVES_MAX_SECONDS) || ExpeditionBag.of(jnpc).isFull() || PillarClimb.maxHeight() <= 0) {
 			return false;
 		}
 		List<BlockPos> high = new ArrayList<>();
@@ -512,7 +498,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 			case FAILED, DONE -> this.phase = Phase.CHOOSING_LEAF;
 			case READY -> {
 				JnpcPlayer jnpc = brain.jnpc();
-				if (this.ticks > LEAVES_MAX_TICKS || ExpeditionBag.of(jnpc).isFull()) {
+				if (this.ticks > IStillHereConfig.ticks(IStillHereConfig.GATHER_LEAVES_MAX_SECONDS) || ExpeditionBag.of(jnpc).isFull()) {
 					pillar.descend();
 					return;
 				}

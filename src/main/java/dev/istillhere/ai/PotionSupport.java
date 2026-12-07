@@ -68,17 +68,11 @@ public class PotionSupport {
 	/** Buffs de combate, na ordem em que são jogados. */
 	private static final List<Holder<MobEffect>> COMBAT_BUFFS = List.of(MobEffects.STRENGTH, MobEffects.SPEED, MobEffects.RESISTANCE);
 
-	/** Distância máxima (blocos) entre o JNPC e o alvo para jogar uma poção. */
-	private static final double THROW_MAX_DISTANCE = 6.0;
-
 	/**
 	 * Raio (blocos) do respingo, conferido nos fontes (AbstractThrownPotion.SPLASH_RANGE = 4). Usado
 	 * para ver se há mob hostil perto o bastante para também receber o efeito.
 	 */
 	private static final double SPLASH_RANGE = 4.0;
-
-	/** Alvo "ficando sem ar": menos que esta fração do ar máximo (1/2). */
-	private static final double LOW_AIR_FRACTION = 0.5;
 
 	/** Valores do arremesso, iguais aos de ThrowablePotionItem.use na 26.1.2. */
 	private static final float THROW_PITCH_OFFSET = -20.0F;
@@ -139,7 +133,7 @@ public class PotionSupport {
 		ServerPlayer target = follow.target(this.brain);
 		JnpcPlayer jnpc = this.brain.jnpc();
 		if (target == null || target.level() != jnpc.level()
-				|| jnpc.distanceToSqr(target) > THROW_MAX_DISTANCE * THROW_MAX_DISTANCE || !jnpc.hasLineOfSight(target)) {
+				|| jnpc.distanceToSqr(target) > IStillHereConfig.POTIONS_THROW_MAX_DISTANCE.get() * IStillHereConfig.POTIONS_THROW_MAX_DISTANCE.get() || !jnpc.hasLineOfSight(target)) {
 			return false;
 		}
 		Holder<MobEffect> wanted = this.chooseEffect(target);
@@ -183,7 +177,7 @@ public class PotionSupport {
 		if ((target.isOnFire() || target.isInLava()) && this.needs(target, MobEffects.FIRE_RESISTANCE)) {
 			return MobEffects.FIRE_RESISTANCE;
 		}
-		if (target.isUnderWater() && target.getAirSupply() < target.getMaxAirSupply() * LOW_AIR_FRACTION
+		if (target.isUnderWater() && target.getAirSupply() < target.getMaxAirSupply() * IStillHereConfig.POTIONS_LOW_AIR_FRACTION.get()
 				&& this.needs(target, MobEffects.WATER_BREATHING)) {
 			return MobEffects.WATER_BREATHING;
 		}

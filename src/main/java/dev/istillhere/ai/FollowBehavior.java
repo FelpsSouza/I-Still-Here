@@ -41,12 +41,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public class FollowBehavior implements JnpcBehavior {
 
-	/** Distância (blocos) em que o JNPC para perto do alvo, para não ficar "empurrando" o jogador. */
-	private static final double KEEP_DISTANCE = 3.0;
-
-	/** Mais longe que isto (blocos), o JNPC corre para alcançar o alvo. */
-	private static final double SPRINT_DISTANCE = 8.0;
-
 	/** De quantos em quantos ticks recalcular o caminho até o alvo (o alvo se move). 10 = 0,5 s. */
 	private static final int REPATH_INTERVAL_TICKS = 10;
 
@@ -175,7 +169,7 @@ public class FollowBehavior implements JnpcBehavior {
 			this.giveUp(brain, target, JnpcMessages.FOLLOW_GOING_HOME);
 			return;
 		}
-		if (distance <= KEEP_DISTANCE) {
+		if (distance <= IStillHereConfig.FOLLOW_KEEP_DISTANCE.get()) {
 			navigator.stop();
 			navigator.lookAt(target);
 			return;
@@ -183,7 +177,7 @@ public class FollowBehavior implements JnpcBehavior {
 		// Recalcula de tempos em tempos, ou logo se parou (chegou ou ficou preso).
 		if (!navigator.isMoving() || this.stateTicks % REPATH_INTERVAL_TICKS == 0) {
 			// Precisão 2: chegar a até 2 blocos do alvo já basta.
-			navigator.moveTo(target.blockPosition(), 2, distance > SPRINT_DISTANCE);
+			navigator.moveTo(target.blockPosition(), 2, distance > IStillHereConfig.FOLLOW_SPRINT_DISTANCE.get());
 		}
 	}
 

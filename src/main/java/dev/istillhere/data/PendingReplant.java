@@ -33,12 +33,6 @@ public record PendingReplant(List<BlockPos> spots, Item sapling) {
 	public static final int SQUARE_SAPLINGS = 4;
 
 	/**
-	 * Quantos replantios podem ficar reservados ao mesmo tempo. Cada um prende até 4 mudas na bolsa;
-	 * 4 replantios = no máximo 16 mudas paradas. Passando disso, o mais antigo é esquecido.
-	 */
-	public static final int MAX_PENDING = 4;
-
-	/**
 	 * Codec: a "receita" para gravar em NBT. A muda é gravada pelo nome do item ("minecraft:
 	 * dark_oak_sapling"). ARMADILHA: se o mod da muda sair do servidor, o nome fica desconhecido e a
 	 * leitura falha; por isso a ficha lê a lista com lenientOptionalFieldOf (ver JnpcRecord): numa

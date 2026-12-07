@@ -218,7 +218,7 @@ public final class WorkScanner {
 	private static List<WorkProfile.AnimalCount> scanAnimals(JnpcPlayer jnpc, HuntTarget target, int radius) {
 		HomePoint home = HomePoint.of(jnpc);
 		ServerLevel level = home.level();
-		AABB area = new AABB(home.blockPos()).inflate(radius, HuntWork.HUNT_VERTICAL_RANGE, radius);
+		AABB area = new AABB(home.blockPos()).inflate(radius, IStillHereConfig.HUNT_VERTICAL_RANGE.get(), radius);
 		// getEntitiesOfClass só vê entidades de chunks carregados: um animal num chunk descarregado
 		// não conta (como ao vivo, onde o JNPC também não o veria).
 		List<Animal> animals = level.getEntitiesOfClass(Animal.class, area, animal ->

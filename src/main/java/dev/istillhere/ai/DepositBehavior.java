@@ -55,12 +55,6 @@ public class DepositBehavior implements JnpcBehavior {
 	/** Quantas vezes tenta um caminho novo até o baú antes de desistir. */
 	private static final int MAX_PATH_ATTEMPTS = 3;
 
-	/**
-	 * Tempo máximo (ticks) para chegar ao baú. 1200 ticks = 60 s: a 64 blocos, andando, o JNPC
-	 * chega em cerca de 15 s; o resto é folga para desvios.
-	 */
-	private static final int TIMEOUT_TICKS = 1200;
-
 	/** Baú longe (etapa 7c): tamanho (blocos) de cada passo pedido ao andar na direção dele. */
 	private static final double TRIP_WALK_STEP = 24.0;
 
@@ -128,7 +122,7 @@ public class DepositBehavior implements JnpcBehavior {
 			this.depositNow(brain);
 			return;
 		}
-		if (++this.ticks > TIMEOUT_TICKS) {
+		if (++this.ticks > IStillHereConfig.ticks(IStillHereConfig.GATHER_DEPOSIT_TIMEOUT_SECONDS)) {
 			this.fail(brain, "não consegui chegar ao baú a tempo");
 			return;
 		}

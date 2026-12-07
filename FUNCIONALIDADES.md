@@ -92,7 +92,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - 🟡 Desgaste a mais da arma, do arco e da armadura nas lutas longe (mesma função, sem teste em jogo).
 
 ### Cena 13. Para o host do servidor
-- ✅ `/istillhere <área> <chave> [valor]` muda as regras sem reiniciar. As áreas são follow, potions, patrol, raids, hunger, gather, far, risk e balance.
+- ✅ `/istillhere <área> <chave> [valor]` muda as regras sem reiniciar. As áreas são follow, potions, patrol, raids, combat, hunt, hunger, gather, far, risk e balance.
+- ✅ Configuração completa: distâncias de combate, creeper, arco e escudo, fuga dos pillagers, alcance das poções, regras da caça, escada caracol, folhas do replantio, terras desconhecidas e outros 41 valores saíram do código para a config.
 - ✅ `/istillhere list` e `/istillhere clear <jogador>`.
 - ✅ Apelidos de alvo, falas do JNPC, comidas proibidas e blocos da torre podem ser trocados por datapack.
 
@@ -101,7 +102,6 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ## Parte 2 — O que está planejado
 
 ### Fase 5 — Equilíbrio (etapas que faltam)
-- ⬜ Configuração completa: as constantes de regras do jogo vão para a config.
 - ⬜ Compatibilidade com o All The Mods 11: lápide (epitaphs), FTB Chunks, armazenamentos, mochilas.
 - ⬜ Teste do "baú infinito": funil embaixo do Baú de Expedição levando os itens para outro baú duplo.
 - ⬜ Teste de corte de todas as árvores do Minecraft vanilla (e rever o corte das vinhas da selva com tesoura).

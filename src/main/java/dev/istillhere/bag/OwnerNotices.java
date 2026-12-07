@@ -15,6 +15,7 @@
  */
 package dev.istillhere.bag;
 
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.ModAttachments;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,18 +26,12 @@ import net.minecraft.server.level.ServerPlayer;
  */
 public final class OwnerNotices {
 
-	/**
-	 * Quantos avisos guardar no máximo (DESIGN.md, "Regras da bolsa e do Baú de Expedição"). Para
-	 * mudar, troque aqui e no DESIGN.md.
-	 */
-	public static final int MAX_NOTICES = 10;
-
 	/** Construtor privado: a classe só tem métodos estáticos. */
 	private OwnerNotices() {
 	}
 
 	/**
-	 * Acrescenta um aviso. Um aviso igual ao último não é repetido; acima de MAX_NOTICES, o mais
+	 * Acrescenta um aviso. Um aviso igual ao último não é repetido; acima de gather.max_notices, o mais
 	 * antigo sai.
 	 *
 	 * @param player o JNPC (os avisos viajam no .dat dele até o jogador)
@@ -48,7 +43,7 @@ public final class OwnerNotices {
 			return;
 		}
 		notices.add(text);
-		while (notices.size() > MAX_NOTICES) {
+		while (notices.size() > IStillHereConfig.GATHER_MAX_NOTICES.get()) {
 			notices.removeFirst();
 		}
 		player.setData(ModAttachments.OWNER_NOTICES.get(), List.copyOf(notices));

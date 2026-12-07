@@ -499,13 +499,13 @@ public class JnpcBrain {
 
 	/**
 	 * Reserva um replantio 2x2 (o TreeReplantBehavior não tinha 4 mudas). Passando de
-	 * PendingReplant.MAX_PENDING, o mais antigo é esquecido.
+	 * gather.max_pending_replants, o mais antigo é esquecido.
 	 *
 	 * @param pending o replantio
 	 */
 	void addPendingReplant(PendingReplant pending) {
 		this.pendingReplants.add(pending);
-		while (this.pendingReplants.size() > PendingReplant.MAX_PENDING) {
+		while (this.pendingReplants.size() > IStillHereConfig.GATHER_MAX_PENDING_REPLANTS.get()) {
 			PendingReplant dropped = this.pendingReplants.removeFirst();
 			IStillHere.LOGGER.info("JNPC of {} forgot the oldest pending 2x2 replant at {}", this.jnpc.getPlainTextName(),
 					dropped.spots().getFirst().toShortString());

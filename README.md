@@ -129,7 +129,7 @@ Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há ma
 | 6. Eventos | Pedido de Socorro, avisos com fogos e chifre, Diário de Expedição | Planejada |
 | 7. Cliente | Telas e visuais próprios | Planejada |
 
-**Ainda na Fase 5:** as regras fixas no código passando para a config; compatibilidade com lápides, FTB Chunks, armazenamentos e mochilas do ATM11.
+**Ainda na Fase 5:** compatibilidade com lápides, FTB Chunks, armazenamentos e mochilas do ATM11.
 
 A lista completa do que já funciona e do que está planejado fica em [FUNCIONALIDADES.md](FUNCIONALIDADES.md). As regras de cada fase estão no [DESIGN.md](DESIGN.md).
 
@@ -171,14 +171,16 @@ Os operadores também podem mudar os valores no jogo, sem reiniciar:
 
 | Área | Chaves |
 |---|---|
-| `follow` | `defend_range`, `chase_limit`, `retreat_health`, `assist_attack`, `start_distance`, `lose_distance`, `portal_timeout`, `dimensions` |
-| `potions` | `heal_below`, `cooldown` |
-| `patrol` | `default_mode`, `max_radius`, `default_radius`, `home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`, `full_bag_patrol_time`, `min_adults`, `pen_radius`, `hunt_interval` |
-| `raids` | `flee_distance`, `avoid_time` |
+| `follow` | `defend_range`, `chase_limit`, `retreat_health`, `assist_attack`, `start_distance`, `lose_distance`, `portal_timeout`, `dimensions`, `keep_distance`, `sprint_distance` |
+| `potions` | `heal_below`, `cooldown`, `throw_max_distance`, `low_air_fraction` |
+| `patrol` | `default_mode`, `max_radius`, `default_radius`, `home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`, `full_bag_patrol_time`, `min_adults`, `pen_radius`, `hunt_interval`, `min_radius`, `pause_min_seconds`, `pause_max_seconds`, `harvest_scan_seconds`, `harvest_retry_minutes` |
+| `raids` | `flee_distance`, `avoid_time`, `flee_step`, `cornered_distance`, `cornered_after_seconds`, `cornered_seconds` |
+| `combat` | `self_defense_range`, `give_up_seconds`, `creeper_safe_distance`, `ranged_min_distance`, `ranged_max_distance`, `shield_raise_distance`, `invader_vertical_range` |
+| `hunt` | `max_escapes`, `escape_retry_seconds`, `rejected_seconds`, `empty_scans_to_finish`, `vertical_range`, `far_min_interval_seconds` |
 | `hunger` | `work_cost`, `walk_cost`, `hunt_wait_cost`, `starving_level`, `starving_patrol_time`, `starving_idle_time` |
-| `gather` | `bag_slots`, `overflow_chest_radius`, `min_tool_durability`, `default_radius`, `max_radius`, `access_blocks`, `chest_max_distance`, `max_temporary_chests`, `max_pillar_height`, `max_tree_pillar_height` |
+| `gather` | `bag_slots`, `overflow_chest_radius`, `min_tool_durability`, `default_radius`, `max_radius`, `access_blocks`, `chest_max_distance`, `max_temporary_chests`, `max_pillar_height`, `max_tree_pillar_height`, `min_radius`, `max_pillars`, `max_spiral_attempts`, `spiral_min_height`, `spiral_branch_radius`, `leaf_max_height`, `leaf_spread`, `leaves_max_seconds`, `max_pending_replants`, `deposit_timeout_seconds`, `max_notices` |
 | `far` | `vanish_delay`, `work_time_multiplier`, `walk_seconds_per_block`, `hunt_interval_multiplier`, `blocks_per_tick`, `trees_per_tick`, `big_tree_blocks`, `big_tree_blocks_per_tick`, `travel_safe_minutes` |
-| `risk` | `encounters_per_hour`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods` |
+| `risk` | `encounters_per_hour`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods`, `danger_radius`, `unknown_day_factor`, `unknown_easy_factor`, `unknown_hard_factor` |
 | `balance` | `extra_wear`, `efficiency`, `fatigue_step_hours`, `fatigue_per_step`, `min_performance`, `inactivity_hours`, `max_jnpcs` |
 
 ### Datapacks

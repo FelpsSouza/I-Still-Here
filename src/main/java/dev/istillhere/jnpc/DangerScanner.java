@@ -30,6 +30,7 @@
  */
 package dev.istillhere.jnpc;
 
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.IStillHere;
 import dev.istillhere.ai.HomePoint;
 import dev.istillhere.book.ToDoListBook;
@@ -100,12 +101,6 @@ public final class DangerScanner {
 	 * demorada (a conta roda uma vez por saída para longe). 32 fica bem abaixo de 1 ms por monstro.
 	 */
 	private static final int SPOTS = 32;
-
-	/**
-	 * Raio (em blocos) olhado em volta do próprio JNPC quando ele não tem tarefa com área (ou só "seguir").
-	 * Era 16; o usuário pediu o dobro (2026-12-06) para ver como o JNPC se comporta.
-	 */
-	private static final int AROUND_RADIUS = 32;
 
 	/**
 	 * Patrulha e caça andam na superfície perto da altura da base: o lugar é procurado de
@@ -185,12 +180,12 @@ public final class DangerScanner {
 					case JnpcTask.Patrol patrol -> patrol.radius();
 					case JnpcTask.Hunt hunt -> hunt.radius();
 					case JnpcTask.Gather gather -> gather.radius();
-					default -> AROUND_RADIUS;
+					default -> IStillHereConfig.RISK_DANGER_RADIUS.get();
 				};
 				return new Area(home.level(), home.blockPos(), radius, !(task instanceof JnpcTask.Gather), task.toString());
 			}
 		}
-		return new Area(jnpc.level(), jnpc.blockPosition(), AROUND_RADIUS, false, "entorno do JNPC");
+		return new Area(jnpc.level(), jnpc.blockPosition(), IStillHereConfig.RISK_DANGER_RADIUS.get(), false, "entorno do JNPC");
 	}
 
 	/**

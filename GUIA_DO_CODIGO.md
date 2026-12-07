@@ -510,6 +510,12 @@ JnpcManager.onServerTick → FarSimulation (a cada 1 s)
 | Desgaste a mais dos itens do JNPC (anti-farm) | config `balance.extra_wear` (0.15 = 15%; 0 = desgaste normal) |
 | Velocidade de trabalho do JNPC comparada a um jogador | config `balance.efficiency` (0.7 = 70%) |
 | Rendimento decrescente (a cada quantas horas, quanto a mais, piso) | config `balance.fatigue_step_hours` (3), `balance.fatigue_per_step` (0.15), `balance.min_performance` (0.4) |
+| Combate do JNPC (autodefesa, desistir, creeper, arco, escudo, invasores) | config `combat.*` (Fase 5, etapa 7) |
+| Regras da caça (fugas, recusas, fim da tarefa, altura, intervalo mínimo longe) | config `hunt.*` (Fase 5, etapa 7) |
+| Pausas da patrulha, procura de plantações, raios mínimos do livro | config `patrol.pause_min_seconds`, `pause_max_seconds`, `harvest_scan_seconds`, `harvest_retry_minutes`, `patrol.min_radius`, `gather.min_radius` |
+| Escada caracol, torres, folhas do replantio, depósito, avisos guardados | config `gather.max_pillars`, `max_spiral_attempts`, `spiral_min_height`, `spiral_branch_radius`, `leaf_max_height`, `leaf_spread`, `leaves_max_seconds`, `max_pending_replants`, `deposit_timeout_seconds`, `max_notices` |
+| Fuga dos pillagers e "encurralado"; poções; distâncias do seguir | config `raids.flee_step`, `cornered_*`; `potions.throw_max_distance`, `low_air_fraction`; `follow.keep_distance`, `sprint_distance` |
+| Terras desconhecidas e raio do perigo | config `risk.unknown_day_factor`, `unknown_easy_factor`, `unknown_hard_factor`, `danger_radius` |
 | Horas de sessão até o JNPC ir embora de vez | config `balance.inactivity_hours` (24; 0 = nunca) |
 | Máximo de JNPCs ao mesmo tempo (o resto espera na fila) | config `balance.max_jnpcs` (5) |
 | Monstros que não contam no perigo / com regras próprias / das terras desconhecidas | datapack: tags de entidade `jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` |

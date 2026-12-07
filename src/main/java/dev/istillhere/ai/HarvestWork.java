@@ -35,7 +35,7 @@
  *  - não pisoteia a terra arada (onFarmlandTrample).
  *
  * ONDE PROCURA: no cubo do raio da patrulha em volta da base (também para cima e para baixo, como o
- * minerar), aos poucos (SCAN_BLOCKS_PER_TICK por tick), e de novo a cada SCAN_INTERVAL_TICKS.
+ * minerar), aos poucos (SCAN_BLOCKS_PER_TICK por tick), e de novo a cada patrol.harvest_scan_seconds.
  *
  * ÁRVORES (etapa 6b): a mesma busca anota os troncos de baixo de árvores naturais (tronco em pé sobre
  * terra, tag minecraft:dirt, ligado a folhas naturais). Quando não há planta para colher, a
@@ -51,6 +51,7 @@
  */
 package dev.istillhere.ai;
 
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.DropClaims;
 import dev.istillhere.bag.ExpeditionBag;
@@ -114,18 +115,6 @@ public class HarvestWork {
 
 	/** Blocos examinados por tick na busca (o mesmo número do minerar, ver GatherBehavior). */
 	private static final int SCAN_BLOCKS_PER_TICK = 4096;
-
-	/**
-	 * Espera (ticks) entre uma busca e a próxima, quando não sobrou nada para colher. 600 ticks = 30 s:
-	 * plantações crescem devagar, e uma busca a cada tick pesaria no servidor.
-	 */
-	private static final int SCAN_INTERVAL_TICKS = 600;
-
-	/**
-	 * Por quanto tempo (ticks) um bloco que deu errado (recusado, inalcançável) não é tentado de novo.
-	 * 6000 ticks = 5 min: a patrulha dura muito, e o motivo (um mob no caminho, um claim) pode mudar.
-	 */
-	private static final int SKIP_TICKS = 6000;
 
 	/** Distância (blocos) até o ponto de chegada que o navegador aceita como "chegou". */
 	private static final int APPROACH_ACCURACY = 1;
@@ -450,7 +439,7 @@ public class HarvestWork {
 	}
 
 	/**
-	 * Anota uma planta que deu errado: ela não é tentada de novo por SKIP_TICKS. O motivo vai para o
+	 * Anota uma planta que deu errado: ela não é tentada de novo por patrol.harvest_retry_minutes. O motivo vai para o
 	 * log do servidor.
 	 *
 	 * @param brain  o cérebro
@@ -458,7 +447,7 @@ public class HarvestWork {
 	 * @param reason o motivo, em português
 	 */
 	private void skip(JnpcBrain brain, BlockPos pos, String reason) {
-		this.skipped.put(pos, brain.jnpc().level().getGameTime() + SKIP_TICKS);
+		this.skipped.put(pos, brain.jnpc().level().getGameTime() + (long) (IStillHereConfig.PATROL_HARVEST_RETRY_MINUTES.get() * 1200.0));
 		IStillHere.LOGGER.info("JNPC of {} skipped plant at {} during patrol: {}", brain.jnpc().getPlainTextName(),
 				pos.toShortString(), reason);
 	}
@@ -517,7 +506,7 @@ public class HarvestWork {
 		this.treeBases.clear();
 		this.skipped.values().removeIf(until -> until <= now);
 		this.scanning = true;
-		this.nextScanAt = now + SCAN_INTERVAL_TICKS;
+		this.nextScanAt = now + IStillHereConfig.ticks(IStillHereConfig.PATROL_HARVEST_SCAN_SECONDS);
 	}
 
 	/**
@@ -635,7 +624,7 @@ public class HarvestWork {
 
 	/**
 	 * Entrega à patrulha a árvore natural mais próxima para cortar, se houver. A árvore entregue fica
-	 * "anotada" por SKIP_TICKS: se o corte não der certo, ela não é entregue de novo logo em seguida.
+	 * "anotada" por patrol.harvest_retry_minutes: se o corte não der certo, ela não é entregue de novo logo em seguida.
 	 *
 	 * @param brain o cérebro
 	 * @return o tronco de baixo da árvore, ou {@code null} (nenhuma, com fome ou com a bolsa cheia)
@@ -655,7 +644,7 @@ public class HarvestWork {
 			}
 			this.treeBases.remove(nearest);
 			if (this.isTreeBase(level, nearest)) {
-				this.skipped.put(nearest, level.getGameTime() + SKIP_TICKS);
+				this.skipped.put(nearest, level.getGameTime() + (long) (IStillHereConfig.PATROL_HARVEST_RETRY_MINUTES.get() * 1200.0));
 				return nearest;
 			}
 		}

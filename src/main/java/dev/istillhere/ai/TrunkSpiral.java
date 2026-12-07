@@ -24,7 +24,7 @@
  * por eles. No chão, o tronco inteiro saiu. Ele nunca quebra o bloco em que pisa
  * (BlockReach.canHitSafely).
  *
- * QUANDO SERVE (plan): tronco 2x2 natural com pelo menos MIN_HEIGHT andares inteiros, com um lugar
+ * QUANDO SERVE (plan): tronco 2x2 natural com pelo menos gather.spiral_min_height andares inteiros, com um lugar
  * de pé do lado de fora, no pé de uma das colunas (a "entrada"). Fora disso o jogador usa o caminho de
  * sempre (do chão e a torre de blocos de reserva).
  *
@@ -40,6 +40,7 @@
  */
 package dev.istillhere.ai;
 
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.jnpc.JnpcPlayer;
@@ -58,12 +59,6 @@ import org.jetbrains.annotations.Nullable;
  * A escada caracol de um JNPC: planejar, entrar no tronco, subir, cortar e descer.
  */
 public final class TrunkSpiral {
-
-	/**
-	 * Altura mínima do tronco 2x2 (andares com as 4 colunas de tronco) para valer a escada. 8: abaixo
-	 * disso (ex.: carvalho escuro, com 6 a 9), o chão e a torre de blocos já alcançam tudo.
-	 */
-	public static final int MIN_HEIGHT = 8;
 
 	/** Maior tronco examinado (andares). Mais que isso não é árvore do vanilla nem de mod comum. */
 	private static final int MAX_HEIGHT = 64;
@@ -85,9 +80,6 @@ public final class TrunkSpiral {
 
 	/** Quantos blocos acima dos pés o JNPC procura tronco para cortar em cada altura (o braço alcança ~4,5). */
 	private static final int CLEAR_ABOVE = 5;
-
-	/** Raio (blocos, em volta do tronco) em que galhos da árvore são procurados para cortar de dentro. */
-	private static final int BRANCH_RADIUS = 4;
 
 	/**
 	 * Um plano de escada.
@@ -241,7 +233,7 @@ public final class TrunkSpiral {
 	 */
 	public static @Nullable Plan resume(ServerLevel level, BlockPos corner, int start) {
 		BlockPos entry = entryFor(level, corner, start);
-		return entry == null ? null : new Plan(corner.immutable(), start, entry, MIN_HEIGHT);
+		return entry == null ? null : new Plan(corner.immutable(), start, entry, IStillHereConfig.GATHER_SPIRAL_MIN_HEIGHT.get());
 	}
 
 	/**
@@ -254,7 +246,7 @@ public final class TrunkSpiral {
 	 * @return o plano, ou {@code null}
 	 */
 	private static @Nullable Plan withEntry(ServerLevel level, BlockPos corner, int height, int start) {
-		if (height < MIN_HEIGHT) {
+		if (height < IStillHereConfig.GATHER_SPIRAL_MIN_HEIGHT.get()) {
 			return null;
 		}
 		for (int i = 0; i < 4; i++) {
@@ -550,8 +542,8 @@ public final class TrunkSpiral {
 		BlockPos corner = this.plan.corner();
 		BlockPos best = null;
 		double bestDistance = Double.MAX_VALUE;
-		for (int dx = -BRANCH_RADIUS; dx <= 1 + BRANCH_RADIUS; dx++) {
-			for (int dz = -BRANCH_RADIUS; dz <= 1 + BRANCH_RADIUS; dz++) {
+		for (int dx = -IStillHereConfig.GATHER_SPIRAL_BRANCH_RADIUS.get(); dx <= 1 + IStillHereConfig.GATHER_SPIRAL_BRANCH_RADIUS.get(); dx++) {
+			for (int dz = -IStillHereConfig.GATHER_SPIRAL_BRANCH_RADIUS.get(); dz <= 1 + IStillHereConfig.GATHER_SPIRAL_BRANCH_RADIUS.get(); dz++) {
 				for (int y = this.feet; y <= this.feet + CLEAR_ABOVE; y++) {
 					BlockPos pos = new BlockPos(corner.getX() + dx, y, corner.getZ() + dz);
 					boolean trunk = isInside(corner, pos);

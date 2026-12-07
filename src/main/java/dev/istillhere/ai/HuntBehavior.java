@@ -16,7 +16,7 @@
  * (HuntWork).
  *
  * QUANDO ACABA (decisões do usuário na Fase 3):
- *  - nada mais para caçar (EMPTY_SCANS_TO_FINISH buscas seguidas sem nenhum animal do alvo que
+ *  - nada mais para caçar (hunt.empty_scans_to_finish buscas seguidas sem nenhum animal do alvo que
  *    ainda possa ser caçado, contando os deixados de lado depois de escapar; ver HuntWork): leva a
  *    bolsa ao Baú de Expedição e segue para a PRÓXIMA linha do livro;
  *  - bolsa cheia: leva ao baú e CONTINUA caçando (sem baú, ou se o depósito falhar, segue para a
@@ -37,13 +37,6 @@ import net.minecraft.util.Mth;
  * Comportamento da tarefa "caçar".
  */
 public class HuntBehavior implements JnpcBehavior {
-
-	/**
-	 * Quantas buscas seguidas sem nenhum animal (uma por segundo) para dar a tarefa por encerrada.
-	 * Mais de uma, para um animal que passou um instante fora do raio não encerrar a tarefa à toa.
-	 */
-	private static final int EMPTY_SCANS_TO_FINISH = 3;
-
 
 	/** A linha do livro (alvo e raio). */
 	private final JnpcTask.Hunt task;
@@ -95,7 +88,7 @@ public class HuntBehavior implements JnpcBehavior {
 			this.pauseTicks = 0;
 			return; // o combate assume a partir do próximo tick
 		}
-		if (this.hunt.emptyScans() >= EMPTY_SCANS_TO_FINISH) {
+		if (this.hunt.emptyScans() >= IStillHereConfig.HUNT_EMPTY_SCANS_TO_FINISH.get()) {
 			IStillHere.LOGGER.info("JNPC of {} finished \"{}\" after {} animal(s): nothing left to hunt", brain.jnpc().getPlainTextName(),
 					this.task.describe(), this.hunt.huntedCount());
 			brain.depositThen(null, brain.taskIndex() + 1, brain.taskIndex() + 1);
@@ -110,7 +103,7 @@ public class HuntBehavior implements JnpcBehavior {
 			this.pauseTicks--;
 			return;
 		}
-		this.pauseTicks = Mth.nextInt(brain.jnpc().getRandom(), PatrolBehavior.MIN_PAUSE_TICKS, PatrolBehavior.MAX_PAUSE_TICKS);
+		this.pauseTicks = Mth.nextInt(brain.jnpc().getRandom(), PatrolBehavior.minPauseTicks(), PatrolBehavior.maxPauseTicks());
 		PatrolBehavior.walkToRandomPoint(brain, home, this.task.radius());
 	}
 

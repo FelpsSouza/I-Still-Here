@@ -66,12 +66,6 @@ public final class TaskParser {
 	/** Formato de um nome de jogador do Minecraft: 1 a 16 letras, números ou "_". */
 	private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
 
-	/** Menor raio de patrulha aceito (blocos). Com menos, o JNPC mal sairia do lugar. */
-	private static final int MIN_PATROL_RADIUS = 2;
-
-	/** Menor raio de minerar/coletar aceito (blocos); o braço alcança uns 4,5 blocos. */
-	private static final int MIN_GATHER_RADIUS = 2;
-
 	/** Construtor privado: a classe só tem métodos estáticos. */
 	private TaskParser() {
 	}
@@ -159,8 +153,8 @@ public final class TaskParser {
 		}
 		int maxRadius = IStillHereConfig.PATROL_MAX_RADIUS.get();
 		int finalRadius = radius != null ? radius : IStillHereConfig.patrolDefaultRadius();
-		if (finalRadius < MIN_PATROL_RADIUS) {
-			problems.add(where + ": o raio mínimo é " + MIN_PATROL_RADIUS + " blocos.");
+		if (finalRadius < IStillHereConfig.PATROL_MIN_RADIUS.get()) {
+			problems.add(where + ": o raio mínimo é " + IStillHereConfig.PATROL_MIN_RADIUS.get() + " blocos.");
 			return;
 		}
 		if (finalRadius > maxRadius) {
@@ -249,8 +243,8 @@ public final class TaskParser {
 		}
 		int maxRadius = IStillHereConfig.GATHER_MAX_RADIUS.get();
 		int finalRadius = radius != null ? radius : IStillHereConfig.gatherDefaultRadius();
-		if (finalRadius < MIN_GATHER_RADIUS) {
-			problems.add(where + ": o raio mínimo é " + MIN_GATHER_RADIUS + " blocos.");
+		if (finalRadius < IStillHereConfig.GATHER_MIN_RADIUS.get()) {
+			problems.add(where + ": o raio mínimo é " + IStillHereConfig.GATHER_MIN_RADIUS.get() + " blocos.");
 			return;
 		}
 		if (finalRadius > maxRadius) {
@@ -317,8 +311,8 @@ public final class TaskParser {
 		}
 		int maxRadius = IStillHereConfig.GATHER_MAX_RADIUS.get();
 		int finalRadius = radius != null ? radius : IStillHereConfig.gatherDefaultRadius();
-		if (finalRadius < MIN_GATHER_RADIUS) {
-			problems.add(where + ": o raio mínimo é " + MIN_GATHER_RADIUS + " blocos.");
+		if (finalRadius < IStillHereConfig.GATHER_MIN_RADIUS.get()) {
+			problems.add(where + ": o raio mínimo é " + IStillHereConfig.GATHER_MIN_RADIUS.get() + " blocos.");
 			return;
 		}
 		if (finalRadius > maxRadius) {

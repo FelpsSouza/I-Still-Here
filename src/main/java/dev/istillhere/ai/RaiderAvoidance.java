@@ -61,24 +61,8 @@ public class RaiderAvoidance {
 	/** De quantos em quantos ticks recalcular o caminho de fuga. */
 	private static final int REPATH_INTERVAL_TICKS = 10;
 
-	/** Tamanho (blocos) de cada passo de fuga "para longe" do pillager. */
-	private static final double FLEE_STEP = 16.0;
-
 	/** Já perto do destino da fuga (blocos): dali em diante, só se afasta do pillager. */
 	private static final double DESTINATION_REACHED = 4.0;
-
-	/** Pillager a menos que isto (blocos) por {@link #CORNERED_AFTER_TICKS} seguidos, fugindo = encurralado. */
-	private static final double CORNERED_DISTANCE = 6.0;
-
-	/**
-	 * Quantos ticks seguidos o pillager pode ficar perto, durante a fuga, antes de o JNPC se
-	 * considerar encurralado (40 = 2 s). Pega tanto "sem caminho" quanto "caminho que não afasta"
-	 * (canto de parede, buraco).
-	 */
-	private static final int CORNERED_AFTER_TICKS = 40;
-
-	/** Por quanto tempo (ticks) o JNPC pode se defender depois de encurralado (200 = 10 s). */
-	private static final int CORNERED_TICKS = 200;
 
 	/** Ticks de jogo por minuto (20 por segundo × 60). */
 	private static final long TICKS_PER_MINUTE = 1200L;
@@ -114,7 +98,7 @@ public class RaiderAvoidance {
 	/** Ticks desde o começo da fuga atual. */
 	private int fleeTicks;
 
-	/** Ticks seguidos, durante a fuga, com o pillager a menos de {@link #CORNERED_DISTANCE}. */
+	/** Ticks seguidos, durante a fuga, com o pillager a menos de {@code raids.cornered_distance}. */
 	private int closeTicks;
 
 	/**
@@ -330,10 +314,10 @@ public class RaiderAvoidance {
 			this.brain.combat().clear(); // larga a luta atual: fugir vem antes
 			IStillHere.LOGGER.info("JNPC of {} is fleeing from {}", jnpc.getPlainTextName(), raider.getName().getString());
 		}
-		this.closeTicks = jnpc.distanceTo(raider) < CORNERED_DISTANCE ? this.closeTicks + 1 : 0;
-		if (this.closeTicks > CORNERED_AFTER_TICKS) {
+		this.closeTicks = jnpc.distanceTo(raider) < IStillHereConfig.RAIDS_CORNERED_DISTANCE.get() ? this.closeTicks + 1 : 0;
+		if (this.closeTicks > IStillHereConfig.ticks(IStillHereConfig.RAIDS_CORNERED_AFTER_SECONDS)) {
 			this.closeTicks = 0;
-			this.corneredTicks = CORNERED_TICKS;
+			this.corneredTicks = IStillHereConfig.ticks(IStillHereConfig.RAIDS_CORNERED_SECONDS);
 			navigator.stop();
 			IStillHere.LOGGER.info("JNPC of {} is cornered by {} and will defend itself", jnpc.getPlainTextName(), raider.getName().getString());
 			// Entrega o pillager ao combate como autodefesa (vale enquanto durar o encurralamento).
@@ -370,7 +354,7 @@ public class RaiderAvoidance {
 		}
 		Vec3 away = new Vec3(jnpc.getX() - raider.getX(), 0.0, jnpc.getZ() - raider.getZ());
 		away = away.lengthSqr() < 1.0E-6 ? new Vec3(1.0, 0.0, 0.0) : away.normalize();
-		return jnpc.position().add(away.scale(FLEE_STEP));
+		return jnpc.position().add(away.scale(IStillHereConfig.RAIDS_FLEE_STEP.get()));
 	}
 
 	/**

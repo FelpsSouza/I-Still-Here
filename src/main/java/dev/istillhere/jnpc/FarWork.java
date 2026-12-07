@@ -98,13 +98,6 @@ public final class FarWork {
 	private FarWork() {
 	}
 
-	/**
-	 * Intervalo mínimo entre duas caças longe, em ticks (600 = 30 s), para o caso de a config ter
-	 * patrol.hunt_interval = 0 (ao vivo, a própria caça leva esse tempo; longe, sem o mínimo, a conta
-	 * caçaria todos os animais no mesmo instante).
-	 */
-	private static final long MIN_HUNT_TICKS = 600L;
-
 	/** Motivo de parada "nenhuma ferramenta serve mais" (todas chegaram ao limite de durabilidade). */
 	private static final String NO_TOOL = "no usable tool left";
 
@@ -302,7 +295,7 @@ public final class FarWork {
 	 */
 	private static Summary applyHunts(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
 		RandomSource random = player.getRandom();
-		long interval = Math.max(MIN_HUNT_TICKS, (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * 1200.0
+		long interval = Math.max((long) IStillHereConfig.ticks(IStillHereConfig.HUNT_FAR_MIN_INTERVAL_SECONDS), (long) (IStillHereConfig.PATROL_HUNT_INTERVAL.get() * 1200.0
 				* IStillHereConfig.FAR_HUNT_INTERVAL_MULTIPLIER.get()));
 		// A primeira caça: quando acabar o intervalo que já corria ao sair (huntReadyAt é um tick do
 		// relógio do mundo; farSince também). 0 = já podia caçar ao sair.

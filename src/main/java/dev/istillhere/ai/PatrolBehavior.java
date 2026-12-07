@@ -47,11 +47,25 @@ import org.jetbrains.annotations.Nullable;
  */
 public class PatrolBehavior implements JnpcBehavior {
 
-	/** Pausa mínima (ticks) em cada ponto. 40 ticks = 2 s. Também usada na espera da tarefa "caçar". */
-	static final int MIN_PAUSE_TICKS = 40;
+	/**
+	 * Pausa mínima (ticks) em cada ponto da patrulha, lida da config patrol.pause_min_seconds (padrão
+	 * 2 s). Também usada na espera da tarefa "caçar" (HuntBehavior).
+	 *
+	 * @return a pausa mínima em ticks
+	 */
+	static int minPauseTicks() {
+		return IStillHereConfig.ticks(IStillHereConfig.PATROL_PAUSE_MIN_SECONDS);
+	}
 
-	/** Pausa máxima (ticks) em cada ponto. 120 ticks = 6 s. */
-	static final int MAX_PAUSE_TICKS = 120;
+	/**
+	 * Pausa máxima (ticks) em cada ponto, da config patrol.pause_max_seconds (padrão 6 s). Nunca menor
+	 * que a mínima: se o host puser a máxima abaixo da mínima, vale a mínima.
+	 *
+	 * @return a pausa máxima em ticks
+	 */
+	static int maxPauseTicks() {
+		return Math.max(minPauseTicks(), IStillHereConfig.ticks(IStillHereConfig.PATROL_PAUSE_MAX_SECONDS));
+	}
 
 	/**
 	 * Folga (blocos) além do raio antes de o JNPC "voltar para dentro". Sem folga, o arredondamento
@@ -245,7 +259,7 @@ public class PatrolBehavior implements JnpcBehavior {
 			this.pauseTicks--;
 			return;
 		}
-		this.pauseTicks = Mth.nextInt(brain.jnpc().getRandom(), MIN_PAUSE_TICKS, MAX_PAUSE_TICKS);
+		this.pauseTicks = Mth.nextInt(brain.jnpc().getRandom(), minPauseTicks(), maxPauseTicks());
 		walkToRandomPoint(brain, home, radius);
 	}
 

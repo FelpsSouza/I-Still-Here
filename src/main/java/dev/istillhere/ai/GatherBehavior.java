@@ -56,12 +56,12 @@
  * há mais nada ao alcance do chão, o JNPC constrói uma torre embaixo de si com blocos da bolsa, sobe,
  * quebra tudo o que alcança lá de cima (inclusive folhas naturais na frente de um tronco, até o
  * limite gather.access_blocks por torre), sobe mais se um bloco revelado estiver ao alcance da mesma
- * coluna, e desce desmontando a torre. Até MAX_PILLARS torres por tarefa (ou por árvore). Para
+ * coluna, e desce desmontando a torre. Até gather.max_pillars torres por tarefa (ou por árvore). Para
  * troncos, a altura máxima é a de gather.max_tree_pillar_height (ver pillarLimit).
  *
  * ESCADA CARACOL (Fase 5): o tronco escolhido faz parte de um tronco 2x2 alto? Antes de andar até
  * ele, o JNPC entra no tronco e sobe por uma escada aberta nele mesmo, cortando na descida
- * (TrunkSpiral, fase SPIRAL). Até MAX_SPIRAL_ATTEMPTS por tronco.
+ * (TrunkSpiral, fase SPIRAL). Até gather.max_spiral_attempts por tronco.
  *
  * ÁRVORE PELA METADE (Fase 5, "terminar na volta"): no modo árvore, os troncos e a escada ficam
  * anotados no jogador (TreeCut); forUnfinishedTree retoma a árvore se o JNPC saiu do mundo no meio.
@@ -184,12 +184,6 @@ public class GatherBehavior implements JnpcBehavior {
 	/** Ver VISIBLE_DEPTH_ABOVE_HEAD: na altura dos pés (ou um abaixo), só o primeiro bloco. */
 	private static final int VISIBLE_DEPTH_LOW = 1;
 
-	/**
-	 * Máximo de torres de blocos por tarefa (ou por árvore, no modo árvore). Evita que um JNPC passe a
-	 * tarefa inteira construindo torres para blocos que não consegue quebrar.
-	 */
-	private static final int MAX_PILLARS = 8;
-
 	/** O que o JNPC está fazendo agora. */
 	private enum Phase {
 		/** Escolhendo o próximo bloco (ou buscando, se a lista estiver vazia). */
@@ -203,13 +197,6 @@ public class GatherBehavior implements JnpcBehavior {
 		/** Usando a escada caracol num tronco 2x2 alto (subindo e cortando na descida). Ver TrunkSpiral. */
 		SPIRAL
 	}
-
-	/**
-	 * Quantas vezes, no máximo, a escada caracol é tentada no mesmo tronco 2x2 nesta tarefa (a
-	 * primeira e as retomadas depois de uma luta). Evita um vai e vem sem fim num tronco que sempre
-	 * falha. Mudar aqui muda o limite.
-	 */
-	private static final int MAX_SPIRAL_ATTEMPTS = 3;
 
 	/** A tarefa do livro (alvo, tag e raio). */
 	private final JnpcTask.Gather task;
@@ -285,7 +272,7 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private final Map<BlockPos, Integer> knownSpirals = new HashMap<>();
 
-	/** Quantas vezes a escada foi começada em cada tronco 2x2 (limite MAX_SPIRAL_ATTEMPTS). */
+	/** Quantas vezes a escada foi começada em cada tronco 2x2 (limite gather.max_spiral_attempts). */
 	private final Map<BlockPos, Integer> spiralAttempts = new HashMap<>();
 
 	/** O tronco que fez a escada começar (volta à lista no fim, se ainda estiver lá). */
@@ -752,7 +739,7 @@ public class GatherBehavior implements JnpcBehavior {
 	 */
 	private boolean tryStartPillar(JnpcBrain brain) {
 		JnpcPlayer jnpc = brain.jnpc();
-		while (!this.highTargets.isEmpty() && this.pillarsBuilt < MAX_PILLARS) {
+		while (!this.highTargets.isEmpty() && this.pillarsBuilt < IStillHereConfig.GATHER_MAX_PILLARS.get()) {
 			BlockPos goal = null;
 			for (BlockPos pos : this.highTargets) {
 				if (goal == null || pos.distSqr(jnpc.blockPosition()) < goal.distSqr(jnpc.blockPosition())) {
@@ -810,7 +797,7 @@ public class GatherBehavior implements JnpcBehavior {
 			plan = TrunkSpiral.plan(level, next, -1);
 		}
 		if (plan == null || !this.isInsideArea(plan.entry())
-				|| this.spiralAttempts.getOrDefault(plan.corner(), 0) >= MAX_SPIRAL_ATTEMPTS) {
+				|| this.spiralAttempts.getOrDefault(plan.corner(), 0) >= IStillHereConfig.GATHER_MAX_SPIRAL_ATTEMPTS.get()) {
 			return false;
 		}
 		JnpcPlayer jnpc = brain.jnpc();

@@ -11,13 +11,13 @@
  *  - só com espaço na bolsa de expedição (a carne e o couro vão para ela; ExpeditionBag.onLivingDrops);
  *  - caça consciente (decisão do usuário): depois de cada animal caçado, o próximo só depois de
  *    patrol.hunt_interval minutos (o relógio fica no JnpcBrain);
- *  - só animais dentro do raio da patrulha em volta da base (e até HUNT_VERTICAL_RANGE blocos acima
+ *  - só animais dentro do raio da patrulha em volta da base (e até hunt.vertical_range blocos acima
  *    ou abaixo dela).
  *
  * COMO SABE SE CAÇOU: o combate não avisa. Quando a luta acaba e a patrulha volta a chamar o tick,
  * este arquivo olha o animal que entregou: morto = caçado (conta e começa o intervalo); vivo = a caça
  * falhou (fugiu do raio, inalcançável, outra luta passou na frente) e o animal fica de lado por
- * SKIP_TICKS para o JNPC não insistir nele. Um animal que escapa MAX_ESCAPES vezes é ignorado até a
+ * hunt.escape_retry_seconds para o JNPC não insistir nele. Um animal que escapa hunt.max_escapes vezes é ignorado até a
  * patrulha ou a tarefa acabar (decisão do usuário no fechamento da Fase 3).
  *
  * "SOBROU ALGUM ANIMAL?" (emptyScans, usado pela tarefa "caçar" para acabar): conta os animais do
@@ -27,7 +27,7 @@
  *
  * CUSTO: o teste de cercado do HuntRules é caro (até 4096 blocos). Por isso a busca roda só a cada
  * SCAN_INTERVAL_TICKS, só quando a caça está liberada, e testa no máximo MAX_CHECKS_PER_SCAN animais.
- * Um animal recusado pelo HuntRules fica REJECT_TICKS sem ser testado de novo: assim a busca
+ * Um animal recusado pelo HuntRules fica hunt.rejected_seconds sem ser testado de novo: assim a busca
  * seguinte testa os próximos da fila, e "não sobrou nada para caçar" (emptyScans) só vale
  * depois de todos terem sido testados.
  *
@@ -36,6 +36,7 @@
  */
 package dev.istillhere.ai;
 
+import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.IStillHere;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.jnpc.JnpcPlayer;
@@ -62,29 +63,6 @@ public class HuntWork {
 	/** Quantos animais (os mais perto) passam pelo teste caro do HuntRules em cada busca. */
 	private static final int MAX_CHECKS_PER_SCAN = 3;
 
-	/**
-	 * Altura (blocos, para cima e para baixo da base) em que procura animais. Como nos invasores: sem
-	 * limite, um animal numa caverna embaixo da base viraria um alvo inalcançável. Pública para o
-	 * WorkScanner (caça longe, Fase 4) usar a mesma área.
-	 */
-	public static final int HUNT_VERTICAL_RANGE = 8;
-
-	/** Por quantos ticks um animal que escapou fica de lado (1200 = 1 min). */
-	private static final long SKIP_TICKS = 1200L;
-
-	/**
-	 * Quantas fugas fazem um animal ser ignorado até a patrulha ou a tarefa acabar (decisão do
-	 * usuário no fechamento da Fase 3: 3).
-	 */
-	private static final int MAX_ESCAPES = 3;
-
-	/**
-	 * Por quantos ticks um animal recusado pelo HuntRules (cercado, população mínima) fica sem ser
-	 * testado de novo (600 = 30 s). As coisas mudam (um portão abre, um filhote cresce), então não é
-	 * para sempre.
-	 */
-	private static final long REJECT_TICKS = 600L;
-
 	/** Quais animais procurar. */
 	private final HuntTarget target;
 
@@ -97,7 +75,7 @@ public class HuntWork {
 	/** Quantas vezes cada animal escapou. */
 	private final Map<UUID, Integer> escapes = new HashMap<>();
 
-	/** Animais que escaparam MAX_ESCAPES vezes: ignorados até esta caça acabar. */
+	/** Animais que escaparam hunt.max_escapes vezes: ignorados até esta caça acabar. */
 	private final Set<UUID> ignored = new HashSet<>();
 
 	/** Animais recusados pelo HuntRules: UUID → tick do jogo até quando não são testados de novo. */
@@ -167,16 +145,16 @@ public class HuntWork {
 					last.getName().getString(), this.huntedCount);
 		} else {
 			int count = this.escapes.merge(last.getUUID(), 1, Integer::sum);
-			if (count >= MAX_ESCAPES) {
+			if (count >= IStillHereConfig.HUNT_MAX_ESCAPES.get()) {
 				this.ignored.add(last.getUUID());
 			} else {
-				this.escaped.put(last.getUUID(), now + SKIP_TICKS);
+				this.escaped.put(last.getUUID(), now + (long) IStillHereConfig.ticks(IStillHereConfig.HUNT_ESCAPE_RETRY_SECONDS));
 			}
 			// Motivos comuns: o animal fugiu para fora do raio (a distância da base ajuda a ver), outra
 			// luta passou na frente, ou o JNPC não conseguiu acertar em 10 s.
 			IStillHere.LOGGER.info("JNPC of {} gave up hunting {} at {} ({} blocks from the base, escape {} of {}{})",
 					brain.jnpc().getPlainTextName(), last.getName().getString(), last.blockPosition().toShortString(),
-					Math.round(brain.home().horizontalDistanceTo(last)), count, MAX_ESCAPES, count >= MAX_ESCAPES ? ", now ignored" : "");
+					Math.round(brain.home().horizontalDistanceTo(last)), count, IStillHereConfig.HUNT_MAX_ESCAPES.get(), count >= IStillHereConfig.HUNT_MAX_ESCAPES.get() ? ", now ignored" : "");
 		}
 	}
 
@@ -196,7 +174,7 @@ public class HuntWork {
 		}
 		this.escaped.values().removeIf(until -> until <= now);
 		this.rejected.values().removeIf(until -> until <= now);
-		AABB area = new AABB(home.blockPos()).inflate(radius, HUNT_VERTICAL_RANGE, radius);
+		AABB area = new AABB(home.blockPos()).inflate(radius, IStillHereConfig.HUNT_VERTICAL_RANGE.get(), radius);
 		// Primeiro o filtro barato (tag, proteções, ignorados), depois o caro.
 		List<Animal> animals = jnpc.level().getEntitiesOfClass(Animal.class, area, animal ->
 				animal.isAlive()
@@ -219,7 +197,7 @@ public class HuntWork {
 				this.emptyScans = 0;
 				return animal;
 			}
-			this.rejected.put(id, now + REJECT_TICKS); // recusado: a próxima busca testa outros
+			this.rejected.put(id, now + (long) IStillHereConfig.ticks(IStillHereConfig.HUNT_REJECTED_SECONDS)); // recusado: a próxima busca testa outros
 		}
 		// Sobrou algum? Os de lado depois de escapar contam; os recusados pelo HuntRules não (ver o
 		// cabeçalho). ORDEM IMPORTA: conta DEPOIS dos testes desta busca, para um animal recém-recusado

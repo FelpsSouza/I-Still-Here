@@ -148,6 +148,27 @@ Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
 
+### Etapa 7 concluída (configuração completa)
+
+Decisões do usuário (2026-12-07): só as **regras de jogo** vão para a config (física, mira, desempenho e tempos de segurança ficam como constantes comentadas no código); duas **áreas novas**, `combat` e `hunt`.
+
+41 chaves novas, com os mesmos valores de antes como padrão (nada muda no comportamento sem o host mexer). Tempos em segundos (ou minutos) no arquivo, convertidos para ticks por `IStillHereConfig.ticks`:
+
+| Área | Chaves (padrão) |
+|---|---|
+| `combat` (nova) | `self_defense_range` 16, `give_up_seconds` 10, `creeper_safe_distance` 7, `ranged_min_distance` 5, `ranged_max_distance` 20, `shield_raise_distance` 5, `invader_vertical_range` 8 |
+| `hunt` (nova) | `max_escapes` 3, `escape_retry_seconds` 60, `rejected_seconds` 30, `empty_scans_to_finish` 3, `vertical_range` 8, `far_min_interval_seconds` 30 |
+| `follow` | `keep_distance` 3, `sprint_distance` 8 |
+| `potions` | `throw_max_distance` 6, `low_air_fraction` 0.5 |
+| `patrol` | `min_radius` 2, `pause_min_seconds` 2, `pause_max_seconds` 6, `harvest_scan_seconds` 30, `harvest_retry_minutes` 5 |
+| `raids` | `flee_step` 16, `cornered_distance` 6, `cornered_after_seconds` 2, `cornered_seconds` 10 |
+| `gather` | `min_radius` 2, `max_pillars` 8, `max_spiral_attempts` 3, `spiral_min_height` 8, `spiral_branch_radius` 4, `leaf_max_height` 6, `leaf_spread` 3, `leaves_max_seconds` 60, `max_pending_replants` 4, `deposit_timeout_seconds` 60, `max_notices` 10 |
+| `risk` | `danger_radius` 32, `unknown_day_factor` 0.4, `unknown_easy_factor` 0.6, `unknown_hard_factor` 1.3 |
+
+Ficaram no código, de propósito: o raio do respingo das poções (é o do próprio jogo), física e mira (arco, poção, pulo), tempos-limite de segurança (caminho, alvo, torre), limites de busca por tick e de desempenho (a opção "regras + desempenho" não foi escolhida).
+
+Testado com servidor + Watcher + Bob: o arquivo de config ganhou as áreas `combat` e `hunt` e as chaves novas nas outras áreas, sem perder os valores já gravados (`balance.max_jnpcs` continuou 5); `/istillhere combat` lista as chaves; `/istillhere hunt max_escapes 5` gravou e voltou a 3; o livro recusou "patrulhar 1" pelo `patrol.min_radius`; o JNPC do Bob patrulhou com as pausas novas sem erro no log.
+
 ### Etapa 6 concluída (Phantoms, sono, `/list` e menu de servidores)
 
 Decisões do usuário (2026-12-07): o tempo do JNPC acordado **não conta** na "insônia" do jogador; o JNPC também **some do menu de servidores** (número online e nomes); por enquanto nenhum Phantom nasce por causa do JNPC, e o livro avisa que não é possível caçar Phantoms.

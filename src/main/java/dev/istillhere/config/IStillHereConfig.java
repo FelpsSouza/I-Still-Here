@@ -34,6 +34,7 @@
  */
 package dev.istillhere.config;
 
+import dev.istillhere.config.IStillHereConfig;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -367,6 +368,93 @@ public final class IStillHereConfig {
 	 */
 	public static final ModConfigSpec.IntValue BALANCE_MAX_JNPCS;
 
+	// ---------------------------------------------------------------------------------------------
+	// Fase 5, etapa 7: regras que eram constantes no código ("configuração completa")
+	// ---------------------------------------------------------------------------------------------
+
+	/** follow.keep_distance (Fase 5, etapa 7): Distância (blocos) em que o JNPC para de andar atrás do alvo do "seguir". */
+	public static final ModConfigSpec.DoubleValue FOLLOW_KEEP_DISTANCE;
+	/** follow.sprint_distance (Fase 5, etapa 7): Com o alvo mais longe que isto (blocos), o JNPC corre para alcançá-lo. */
+	public static final ModConfigSpec.DoubleValue FOLLOW_SPRINT_DISTANCE;
+	/** potions.throw_max_distance (Fase 5, etapa 7): Distância máxima (blocos) para o JNPC jogar uma poção no alvo. */
+	public static final ModConfigSpec.DoubleValue POTIONS_THROW_MAX_DISTANCE;
+	/** potions.low_air_fraction (Fase 5, etapa 7): Fração do ar abaixo da qual o alvo debaixo d'água recebe respiração aquática (0.5 = metade das bolhas). */
+	public static final ModConfigSpec.DoubleValue POTIONS_LOW_AIR_FRACTION;
+	/** patrol.min_radius (Fase 5, etapa 7): Menor raio (blocos) aceito numa linha "patrulhar" do livro. */
+	public static final ModConfigSpec.IntValue PATROL_MIN_RADIUS;
+	/** patrol.pause_min_seconds (Fase 5, etapa 7): Pausa mínima (segundos) entre dois pontos da patrulha (e da espera da caça). */
+	public static final ModConfigSpec.DoubleValue PATROL_PAUSE_MIN_SECONDS;
+	/** patrol.pause_max_seconds (Fase 5, etapa 7): Pausa máxima (segundos) entre dois pontos da patrulha. Se for menor que a mínima, vale a mínima. */
+	public static final ModConfigSpec.DoubleValue PATROL_PAUSE_MAX_SECONDS;
+	/** patrol.harvest_scan_seconds (Fase 5, etapa 7): A cada quantos segundos a patrulha procura de novo plantações maduras e árvores. */
+	public static final ModConfigSpec.DoubleValue PATROL_HARVEST_SCAN_SECONDS;
+	/** patrol.harvest_retry_minutes (Fase 5, etapa 7): Uma planta ou árvore que deu errado (recusada, inalcançável) só é tentada de novo depois disto (minutos). */
+	public static final ModConfigSpec.DoubleValue PATROL_HARVEST_RETRY_MINUTES;
+	/** raids.flee_step (Fase 5, etapa 7): Quantos blocos o JNPC tenta se afastar a cada passo da fuga dos pillagers. */
+	public static final ModConfigSpec.DoubleValue RAIDS_FLEE_STEP;
+	/** raids.cornered_distance (Fase 5, etapa 7): Pillager a menos que isto (blocos), durante a fuga, conta para o JNPC estar encurralado. */
+	public static final ModConfigSpec.DoubleValue RAIDS_CORNERED_DISTANCE;
+	/** raids.cornered_after_seconds (Fase 5, etapa 7): Segundos seguidos com um pillager perto, fugindo, para o JNPC se considerar encurralado e se defender. */
+	public static final ModConfigSpec.DoubleValue RAIDS_CORNERED_AFTER_SECONDS;
+	/** raids.cornered_seconds (Fase 5, etapa 7): Por quantos segundos o JNPC encurralado luta antes de tentar fugir de novo. */
+	public static final ModConfigSpec.DoubleValue RAIDS_CORNERED_SECONDS;
+	/** combat.self_defense_range (Fase 5, etapa 7): Autodefesa: o JNPC revida um mob que o atacou só até esta distância (blocos). */
+	public static final ModConfigSpec.DoubleValue COMBAT_SELF_DEFENSE_RANGE;
+	/** combat.give_up_seconds (Fase 5, etapa 7): O JNPC desiste de um inimigo depois de tantos segundos sem conseguir acertá-lo (inalcançável, fugindo). */
+	public static final ModConfigSpec.DoubleValue COMBAT_GIVE_UP_SECONDS;
+	/** combat.creeper_safe_distance (Fase 5, etapa 7): Distância (blocos) que o JNPC mantém de um creeper; mais 2 blocos se ele estiver para explodir. */
+	public static final ModConfigSpec.DoubleValue COMBAT_CREEPER_SAFE_DISTANCE;
+	/** combat.ranged_min_distance (Fase 5, etapa 7): Com arco ou besta e munição, o JNPC só atira com o inimigo a mais que isto (blocos); mais perto, usa a espada. */
+	public static final ModConfigSpec.DoubleValue COMBAT_RANGED_MIN_DISTANCE;
+	/** combat.ranged_max_distance (Fase 5, etapa 7): Distância máxima (blocos) de um tiro de arco ou besta. */
+	public static final ModConfigSpec.DoubleValue COMBAT_RANGED_MAX_DISTANCE;
+	/** combat.shield_raise_distance (Fase 5, etapa 7): Com escudo, o JNPC o levanta quando o inimigo chega a menos que isto (blocos). */
+	public static final ModConfigSpec.DoubleValue COMBAT_SHIELD_RAISE_DISTANCE;
+	/** combat.invader_vertical_range (Fase 5, etapa 7): Patrulha ativa: até quantos blocos acima e abaixo da base o JNPC procura monstros invasores. */
+	public static final ModConfigSpec.IntValue COMBAT_INVADER_VERTICAL_RANGE;
+	/** hunt.max_escapes (Fase 5, etapa 7): Um animal que escapa tantas vezes é ignorado até a caça acabar. */
+	public static final ModConfigSpec.IntValue HUNT_MAX_ESCAPES;
+	/** hunt.escape_retry_seconds (Fase 5, etapa 7): Um animal que escapou (saiu do raio, ficou inalcançável) só é perseguido de novo depois disto (segundos). */
+	public static final ModConfigSpec.DoubleValue HUNT_ESCAPE_RETRY_SECONDS;
+	/** hunt.rejected_seconds (Fase 5, etapa 7): Um animal recusado pelas regras de caça (protegido, no cercado...) só é testado de novo depois disto (segundos). */
+	public static final ModConfigSpec.DoubleValue HUNT_REJECTED_SECONDS;
+	/** hunt.empty_scans_to_finish (Fase 5, etapa 7): Tarefa "caçar": quantas buscas seguidas (uma por segundo) sem nenhum animal do alvo para dar a tarefa por encerrada. */
+	public static final ModConfigSpec.IntValue HUNT_EMPTY_SCANS_TO_FINISH;
+	/** hunt.vertical_range (Fase 5, etapa 7): Até quantos blocos acima e abaixo da base o JNPC procura animais para caçar. */
+	public static final ModConfigSpec.IntValue HUNT_VERTICAL_RANGE;
+	/** hunt.far_min_interval_seconds (Fase 5, etapa 7): Longe: intervalo mínimo (segundos) entre duas caças, mesmo com patrol.hunt_interval = 0. */
+	public static final ModConfigSpec.DoubleValue HUNT_FAR_MIN_INTERVAL_SECONDS;
+	/** gather.min_radius (Fase 5, etapa 7): Menor raio (blocos) aceito numa linha "minerar", "coletar" ou "caçar" do livro. */
+	public static final ModConfigSpec.IntValue GATHER_MIN_RADIUS;
+	/** gather.max_pillars (Fase 5, etapa 7): Máximo de torres de blocos por tarefa (ou por árvore). 0 = o JNPC nunca monta torre. */
+	public static final ModConfigSpec.IntValue GATHER_MAX_PILLARS;
+	/** gather.max_spiral_attempts (Fase 5, etapa 7): Quantas vezes a escada caracol pode ser começada no mesmo tronco 2x2 (a primeira e as retomadas). 0 = nunca usa a escada. */
+	public static final ModConfigSpec.IntValue GATHER_MAX_SPIRAL_ATTEMPTS;
+	/** gather.spiral_min_height (Fase 5, etapa 7): Altura mínima (andares de tronco) de uma árvore 2x2 para o JNPC subir pela escada caracol. */
+	public static final ModConfigSpec.IntValue GATHER_SPIRAL_MIN_HEIGHT;
+	/** gather.spiral_branch_radius (Fase 5, etapa 7): De dentro do tronco 2x2, até quantos blocos para os lados o JNPC corta os galhos da mesma árvore. */
+	public static final ModConfigSpec.IntValue GATHER_SPIRAL_BRANCH_RADIUS;
+	/** gather.leaf_max_height (Fase 5, etapa 7): Replantio: até quantos blocos acima da base da árvore o JNPC procura folhas para ganhar mudas (mais a altura da torre). */
+	public static final ModConfigSpec.IntValue GATHER_LEAF_MAX_HEIGHT;
+	/** gather.leaf_spread (Fase 5, etapa 7): Replantio: até quantos blocos para os lados dos troncos o JNPC procura folhas. */
+	public static final ModConfigSpec.IntValue GATHER_LEAF_SPREAD;
+	/** gather.leaves_max_seconds (Fase 5, etapa 7): Replantio: tempo máximo (segundos) quebrando folhas de uma árvore. */
+	public static final ModConfigSpec.DoubleValue GATHER_LEAVES_MAX_SECONDS;
+	/** gather.max_pending_replants (Fase 5, etapa 7): Quantos replantios de árvore 2x2 podem ficar esperando mudas ao mesmo tempo (cada um prende até 4 mudas na bolsa). */
+	public static final ModConfigSpec.IntValue GATHER_MAX_PENDING_REPLANTS;
+	/** gather.deposit_timeout_seconds (Fase 5, etapa 7): Tempo máximo (segundos) para o JNPC chegar ao Baú de Expedição e guardar a bolsa; depois disso o depósito falha com aviso. */
+	public static final ModConfigSpec.DoubleValue GATHER_DEPOSIT_TIMEOUT_SECONDS;
+	/** gather.max_notices (Fase 5, etapa 7): Quantos avisos (baú cheio, recusado...) ficam guardados para o jogador ver ao entrar; acima disso o mais antigo sai. */
+	public static final ModConfigSpec.IntValue GATHER_MAX_NOTICES;
+	/** risk.danger_radius (Fase 5, etapa 7): Raio (blocos) em volta do JNPC olhado no cálculo do perigo quando a tarefa não tem área própria (ex.: seguir). */
+	public static final ModConfigSpec.IntValue RISK_DANGER_RADIUS;
+	/** risk.unknown_day_factor (Fase 5, etapa 7): Terras desconhecidas: o perigo de dia é esta fração do perigo à noite. */
+	public static final ModConfigSpec.DoubleValue RISK_UNKNOWN_DAY_FACTOR;
+	/** risk.unknown_easy_factor (Fase 5, etapa 7): Terras desconhecidas: multiplicador do perigo na dificuldade Fácil. */
+	public static final ModConfigSpec.DoubleValue RISK_UNKNOWN_EASY_FACTOR;
+	/** risk.unknown_hard_factor (Fase 5, etapa 7): Terras desconhecidas: multiplicador do perigo na dificuldade Difícil. */
+	public static final ModConfigSpec.DoubleValue RISK_UNKNOWN_HARD_FACTOR;
+
 	/** A "especificação" completa: o NeoForge a usa para criar, ler e corrigir o arquivo. */
 	public static final ModConfigSpec SPEC;
 
@@ -401,6 +489,12 @@ public final class IStillHereConfig {
 				.comment("Dimensões para onde o JNPC segue alguém pelo portal. Nas outras (End, dimensões de mods), ele avisa \"Não posso ir para lá.\"")
 				.defineListAllowEmpty("dimensions", DEFAULT_FOLLOW_DIMENSIONS, () -> "minecraft:overworld",
 						IStillHereConfig::isIdentifier));
+		FOLLOW_KEEP_DISTANCE = register(builder
+				.comment("Distância (blocos) em que o JNPC para de andar atrás do alvo do \"seguir\".")
+				.defineInRange("keep_distance", 3.0, 1.0, 16.0));
+		FOLLOW_SPRINT_DISTANCE = register(builder
+				.comment("Com o alvo mais longe que isto (blocos), o JNPC corre para alcançá-lo.")
+				.defineInRange("sprint_distance", 8.0, 2.0, 32.0));
 		builder.pop();
 
 		builder.comment("Apoio com poções de arremesso durante o \"seguir\". Só poções com efeitos benéficos.").push("potions");
@@ -410,6 +504,12 @@ public final class IStillHereConfig {
 		POTIONS_COOLDOWN = register(builder
 				.comment("Tempo mínimo (segundos) entre dois arremessos de poção.")
 				.defineInRange("cooldown", 3, 0, 600));
+		POTIONS_THROW_MAX_DISTANCE = register(builder
+				.comment("Distância máxima (blocos) para o JNPC jogar uma poção no alvo.")
+				.defineInRange("throw_max_distance", 6.0, 2.0, 16.0));
+		POTIONS_LOW_AIR_FRACTION = register(builder
+				.comment("Fração do ar abaixo da qual o alvo debaixo d'água recebe respiração aquática (0.5 = metade das bolhas).")
+				.defineInRange("low_air_fraction", 0.5, 0.05, 1.0));
 		builder.pop();
 
 		builder.comment("Tarefa \"patrulhar\" (patrol [raio] [peaceful|active]) e a volta para a base.").push("patrol");
@@ -446,6 +546,21 @@ public final class IStillHereConfig {
 		PATROL_HUNT_INTERVAL = register(builder
 				.comment("Caça consciente: minutos entre um animal caçado e o próximo (vale na patrulha ativa e na tarefa \"caçar\"). 0 = sem intervalo.")
 				.defineInRange("hunt_interval", 2.0, 0.0, 1440.0));
+		PATROL_MIN_RADIUS = register(builder
+				.comment("Menor raio (blocos) aceito numa linha \"patrulhar\" do livro.")
+				.defineInRange("min_radius", 2, 1, 16));
+		PATROL_PAUSE_MIN_SECONDS = register(builder
+				.comment("Pausa mínima (segundos) entre dois pontos da patrulha (e da espera da caça).")
+				.defineInRange("pause_min_seconds", 2.0, 0.0, 60.0));
+		PATROL_PAUSE_MAX_SECONDS = register(builder
+				.comment("Pausa máxima (segundos) entre dois pontos da patrulha. Se for menor que a mínima, vale a mínima.")
+				.defineInRange("pause_max_seconds", 6.0, 0.0, 120.0));
+		PATROL_HARVEST_SCAN_SECONDS = register(builder
+				.comment("A cada quantos segundos a patrulha procura de novo plantações maduras e árvores.")
+				.defineInRange("harvest_scan_seconds", 30.0, 1.0, 600.0));
+		PATROL_HARVEST_RETRY_MINUTES = register(builder
+				.comment("Uma planta ou árvore que deu errado (recusada, inalcançável) só é tentada de novo depois disto (minutos).")
+				.defineInRange("harvest_retry_minutes", 5.0, 0.1, 60.0));
 		builder.pop();
 
 		builder.comment("Pillagers e raids: o JNPC foge deles e só se defende se encurralado.").push("raids");
@@ -455,6 +570,63 @@ public final class IStillHereConfig {
 		RAIDS_AVOID_TIME = register(builder
 				.comment("Depois de fugir, o JNPC evita aquela área por este tempo (minutos).")
 				.defineInRange("avoid_time", 5, 0, 120));
+		RAIDS_FLEE_STEP = register(builder
+				.comment("Quantos blocos o JNPC tenta se afastar a cada passo da fuga dos pillagers.")
+				.defineInRange("flee_step", 16.0, 4.0, 64.0));
+		RAIDS_CORNERED_DISTANCE = register(builder
+				.comment("Pillager a menos que isto (blocos), durante a fuga, conta para o JNPC estar encurralado.")
+				.defineInRange("cornered_distance", 6.0, 1.0, 16.0));
+		RAIDS_CORNERED_AFTER_SECONDS = register(builder
+				.comment("Segundos seguidos com um pillager perto, fugindo, para o JNPC se considerar encurralado e se defender.")
+				.defineInRange("cornered_after_seconds", 2.0, 0.0, 30.0));
+		RAIDS_CORNERED_SECONDS = register(builder
+				.comment("Por quantos segundos o JNPC encurralado luta antes de tentar fugir de novo.")
+				.defineInRange("cornered_seconds", 10.0, 1.0, 120.0));
+		builder.pop();
+
+		builder.comment("Combate do JNPC (autodefesa, patrulha ativa e defesa no seguir): distâncias de luta, creeper, arco e escudo.").push("combat");
+		COMBAT_SELF_DEFENSE_RANGE = register(builder
+				.comment("Autodefesa: o JNPC revida um mob que o atacou só até esta distância (blocos).")
+				.defineInRange("self_defense_range", 16.0, 4.0, 64.0));
+		COMBAT_GIVE_UP_SECONDS = register(builder
+				.comment("O JNPC desiste de um inimigo depois de tantos segundos sem conseguir acertá-lo (inalcançável, fugindo).")
+				.defineInRange("give_up_seconds", 10.0, 1.0, 120.0));
+		COMBAT_CREEPER_SAFE_DISTANCE = register(builder
+				.comment("Distância (blocos) que o JNPC mantém de um creeper; mais 2 blocos se ele estiver para explodir.")
+				.defineInRange("creeper_safe_distance", 7.0, 3.0, 16.0));
+		COMBAT_RANGED_MIN_DISTANCE = register(builder
+				.comment("Com arco ou besta e munição, o JNPC só atira com o inimigo a mais que isto (blocos); mais perto, usa a espada.")
+				.defineInRange("ranged_min_distance", 5.0, 0.0, 16.0));
+		COMBAT_RANGED_MAX_DISTANCE = register(builder
+				.comment("Distância máxima (blocos) de um tiro de arco ou besta.")
+				.defineInRange("ranged_max_distance", 20.0, 5.0, 64.0));
+		COMBAT_SHIELD_RAISE_DISTANCE = register(builder
+				.comment("Com escudo, o JNPC o levanta quando o inimigo chega a menos que isto (blocos).")
+				.defineInRange("shield_raise_distance", 5.0, 0.0, 16.0));
+		COMBAT_INVADER_VERTICAL_RANGE = register(builder
+				.comment("Patrulha ativa: até quantos blocos acima e abaixo da base o JNPC procura monstros invasores.")
+				.defineInRange("invader_vertical_range", 8, 1, 64));
+		builder.pop();
+
+		builder.comment("Caça (tarefa caçar e patrulha ativa): fugas, recusas, fim da tarefa e alcance.").push("hunt");
+		HUNT_MAX_ESCAPES = register(builder
+				.comment("Um animal que escapa tantas vezes é ignorado até a caça acabar.")
+				.defineInRange("max_escapes", 3, 1, 20));
+		HUNT_ESCAPE_RETRY_SECONDS = register(builder
+				.comment("Um animal que escapou (saiu do raio, ficou inalcançável) só é perseguido de novo depois disto (segundos).")
+				.defineInRange("escape_retry_seconds", 60.0, 1.0, 3600.0));
+		HUNT_REJECTED_SECONDS = register(builder
+				.comment("Um animal recusado pelas regras de caça (protegido, no cercado...) só é testado de novo depois disto (segundos).")
+				.defineInRange("rejected_seconds", 30.0, 1.0, 3600.0));
+		HUNT_EMPTY_SCANS_TO_FINISH = register(builder
+				.comment("Tarefa \"caçar\": quantas buscas seguidas (uma por segundo) sem nenhum animal do alvo para dar a tarefa por encerrada.")
+				.defineInRange("empty_scans_to_finish", 3, 1, 60));
+		HUNT_VERTICAL_RANGE = register(builder
+				.comment("Até quantos blocos acima e abaixo da base o JNPC procura animais para caçar.")
+				.defineInRange("vertical_range", 8, 1, 64));
+		HUNT_FAR_MIN_INTERVAL_SECONDS = register(builder
+				.comment("Longe: intervalo mínimo (segundos) entre duas caças, mesmo com patrol.hunt_interval = 0.")
+				.defineInRange("far_min_interval_seconds", 30.0, 1.0, 3600.0));
 		builder.pop();
 
 		builder.comment("Fome real do JNPC: custo por atividade e o \"sem comida\". Além disto valem os gastos normais do jogo (lutar, pular, regenerar vida).").push("hunger");
@@ -509,6 +681,39 @@ public final class IStillHereConfig {
 		GATHER_MAX_TREE_PILLAR_HEIGHT = register(builder
 				.comment("Altura máxima (blocos) da torre para alcançar troncos de árvore. Reserva da escada caracol: árvores 2x2 altas são cortadas subindo uma escada dentro do tronco; quando a escada não serve (tronco fino alto, 2x2 sem entrada), o JNPC sobe a torre até o topo. 0 = sem torre para troncos.")
 				.defineInRange("max_tree_pillar_height", 24, 0, 64));
+		GATHER_MIN_RADIUS = register(builder
+				.comment("Menor raio (blocos) aceito numa linha \"minerar\", \"coletar\" ou \"caçar\" do livro.")
+				.defineInRange("min_radius", 2, 1, 16));
+		GATHER_MAX_PILLARS = register(builder
+				.comment("Máximo de torres de blocos por tarefa (ou por árvore). 0 = o JNPC nunca monta torre.")
+				.defineInRange("max_pillars", 8, 0, 64));
+		GATHER_MAX_SPIRAL_ATTEMPTS = register(builder
+				.comment("Quantas vezes a escada caracol pode ser começada no mesmo tronco 2x2 (a primeira e as retomadas). 0 = nunca usa a escada.")
+				.defineInRange("max_spiral_attempts", 3, 0, 10));
+		GATHER_SPIRAL_MIN_HEIGHT = register(builder
+				.comment("Altura mínima (andares de tronco) de uma árvore 2x2 para o JNPC subir pela escada caracol.")
+				.defineInRange("spiral_min_height", 8, 4, 64));
+		GATHER_SPIRAL_BRANCH_RADIUS = register(builder
+				.comment("De dentro do tronco 2x2, até quantos blocos para os lados o JNPC corta os galhos da mesma árvore.")
+				.defineInRange("spiral_branch_radius", 4, 0, 8));
+		GATHER_LEAF_MAX_HEIGHT = register(builder
+				.comment("Replantio: até quantos blocos acima da base da árvore o JNPC procura folhas para ganhar mudas (mais a altura da torre).")
+				.defineInRange("leaf_max_height", 6, 0, 32));
+		GATHER_LEAF_SPREAD = register(builder
+				.comment("Replantio: até quantos blocos para os lados dos troncos o JNPC procura folhas.")
+				.defineInRange("leaf_spread", 3, 0, 8));
+		GATHER_LEAVES_MAX_SECONDS = register(builder
+				.comment("Replantio: tempo máximo (segundos) quebrando folhas de uma árvore.")
+				.defineInRange("leaves_max_seconds", 60.0, 5.0, 600.0));
+		GATHER_MAX_PENDING_REPLANTS = register(builder
+				.comment("Quantos replantios de árvore 2x2 podem ficar esperando mudas ao mesmo tempo (cada um prende até 4 mudas na bolsa).")
+				.defineInRange("max_pending_replants", 4, 0, 32));
+		GATHER_DEPOSIT_TIMEOUT_SECONDS = register(builder
+				.comment("Tempo máximo (segundos) para o JNPC chegar ao Baú de Expedição e guardar a bolsa; depois disso o depósito falha com aviso.")
+				.defineInRange("deposit_timeout_seconds", 60.0, 10.0, 600.0));
+		GATHER_MAX_NOTICES = register(builder
+				.comment("Quantos avisos (baú cheio, recusado...) ficam guardados para o jogador ver ao entrar; acima disso o mais antigo sai.")
+				.defineInRange("max_notices", 10, 1, 100));
 		builder.pop();
 
 		builder.comment("Simulação longe (Fase 4): sem jogador real na distância de simulação do servidor, o JNPC sai do mundo e vira só dados; volta quando um jogador chega perto.").push("far");
@@ -575,6 +780,18 @@ public final class IStillHereConfig {
 		RISK_GRAVE_MODS = register(builder
 				.comment("IDs de mods de lápide. Com algum deles instalado, a morte do JNPC segue a regra do keepInventory (itens não se perdem).")
 				.defineListAllowEmpty("grave_mods", List.of("gravestone", "tombstone", "yigd"), () -> "", value -> value instanceof String));
+		RISK_DANGER_RADIUS = register(builder
+				.comment("Raio (blocos) em volta do JNPC olhado no cálculo do perigo quando a tarefa não tem área própria (ex.: seguir).")
+				.defineInRange("danger_radius", 32, 8, 128));
+		RISK_UNKNOWN_DAY_FACTOR = register(builder
+				.comment("Terras desconhecidas: o perigo de dia é esta fração do perigo à noite.")
+				.defineInRange("unknown_day_factor", 0.4, 0.0, 1.0));
+		RISK_UNKNOWN_EASY_FACTOR = register(builder
+				.comment("Terras desconhecidas: multiplicador do perigo na dificuldade Fácil.")
+				.defineInRange("unknown_easy_factor", 0.6, 0.0, 2.0));
+		RISK_UNKNOWN_HARD_FACTOR = register(builder
+				.comment("Terras desconhecidas: multiplicador do perigo na dificuldade Difícil.")
+				.defineInRange("unknown_hard_factor", 1.3, 0.0, 3.0));
 		builder.pop();
 
 		builder.comment("Equilíbrio (Fase 5, anti-farm): o JNPC rende menos e gasta mais que o jogador, para não valer a pena deixar o personagem trabalhando sozinho.").push("balance");
@@ -633,6 +850,17 @@ public final class IStillHereConfig {
 	 */
 	public static Map<String, Map<String, ModConfigSpec.ConfigValue<?>>> entries() {
 		return Collections.unmodifiableMap(ENTRIES);
+	}
+
+	/**
+	 * Converte uma chave em segundos para ticks do jogo (20 ticks = 1 segundo), arredondando. Usado pelas
+	 * chaves da etapa 7 que eram constantes em ticks no código (ex.: combat.give_up_seconds).
+	 *
+	 * @param seconds a chave em segundos
+	 * @return o valor atual em ticks (nunca negativo)
+	 */
+	public static int ticks(ModConfigSpec.DoubleValue seconds) {
+		return (int) Math.max(0L, Math.round(seconds.get() * 20.0));
 	}
 
 	/**

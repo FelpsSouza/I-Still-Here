@@ -12,7 +12,7 @@
  *
  * COMO LUTA:
  *  - de longe (Fase 4, etapa 8): com arco ou besta e munição, atira quando o inimigo está a mais de
- *    RANGED_MIN_DISTANCE (5) blocos, até RANGED_MAX_DISTANCE, com linha de visão e sem ninguém que
+ *    combat.ranged_min_distance (5) blocos, até combat.ranged_max_distance, com linha de visão e sem ninguém que
  *    não seja inimigo no caminho do tiro (jogador, aldeão, animal: isClearShot). Mais perto, espada;
  *  - corpo a corpo com a melhor arma do inventário, só com a barra de ataque cheia (golpe completo);
  *  - escudo na mão secundária: levantado enquanto espera a barra encher, abaixado para bater;
@@ -75,47 +75,17 @@ public class JnpcCombat {
 	 */
 	private static final int REACT_WINDOW_TICKS = 40;
 
-	/** Autodefesa: desiste de perseguir o agressor que se afasta mais que isto (blocos). */
-	private static final double SELF_DEFENSE_RANGE = 16.0;
-
-	/** Desiste depois de tantos ticks sem acertar ninguém (200 = 10 s): inimigo inalcançável. */
-	private static final int GIVE_UP_TICKS = 200;
-
 	/** De quantos em quantos ticks recalcular o caminho até o inimigo (10 = 0,5 s). */
 	private static final int REPATH_INTERVAL_TICKS = 10;
 
 	/** De quantos em quantos ticks a patrulha ativa procura invasores (20 = 1 s). */
 	private static final int INVADER_SCAN_INTERVAL_TICKS = 20;
 
-	/**
-	 * Altura (blocos, para cima e para baixo da base) em que a patrulha ativa procura invasores. Sem
-	 * esse limite, mobs de cavernas embaixo da base virariam "invasores" inalcançáveis.
-	 */
-	private static final int INVADER_VERTICAL_RANGE = 8;
-
 	/** Folga (blocos) além do raio da patrulha antes de largar um invasor que fugiu. */
 	private static final int INVADER_RADIUS_TOLERANCE = 4;
 
 	/** Mais longe que isto (blocos) do inimigo, o JNPC corre para alcançá-lo. */
 	private static final double SPRINT_DISTANCE = 6.0;
-
-	/** Inimigo a menos que isto (blocos): o escudo sobe enquanto a barra de ataque enche. */
-	private static final double SHIELD_RAISE_DISTANCE = 5.0;
-
-	/**
-	 * Distância segura de um creeper (blocos). Ele começa a inchar a 3 blocos e a explosão alcança
-	 * mais ou menos isso; 7 dá folga mesmo com o creeper andando.
-	 */
-	private static final double CREEPER_SAFE_DISTANCE = 7.0;
-
-	/** Distância máxima (blocos) para atirar com arco ou besta; mais longe, o JNPC se aproxima. */
-	private static final double RANGED_MAX_DISTANCE = 20.0;
-
-	/**
-	 * Abaixo desta distância (blocos) o JNPC luta corpo a corpo mesmo tendo arco ou besta (decisão do
-	 * usuário, item 12 da Fase 4: "arco ou besta com o alvo a mais de 5 blocos, espada perto").
-	 */
-	private static final double RANGED_MIN_DISTANCE = 5.0;
 
 	/**
 	 * Folga (blocos) em volta das entidades no teste do caminho do tiro: a flecha sobe e desce um pouco
@@ -380,7 +350,7 @@ public class JnpcCombat {
 		}
 		int radius = patrol.radius();
 		boolean hasRanged = CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND;
-		AABB area = new AABB(home.blockPos()).inflate(radius, INVADER_VERTICAL_RANGE, radius);
+		AABB area = new AABB(home.blockPos()).inflate(radius, IStillHereConfig.COMBAT_INVADER_VERTICAL_RANGE.get(), radius);
 		List<LivingEntity> candidates = jnpc.level().getEntitiesOfClass(LivingEntity.class, area, entity ->
 				CombatTargets.isInvader(entity)
 						&& (hasRanged || !CombatTargets.isCreeper(entity))
@@ -402,17 +372,17 @@ public class JnpcCombat {
 		if (this.reason == Reason.HUNT) {
 			// Animal: as regras de CombatTargets (só hostis) não valem aqui. Com vida baixa, larga a caça
 			// em vez de "recuar" de uma vaca.
-			return enemy.isAlive() && !enemy.isRemoved() && enemy.level() == jnpc.level() && this.ticksWithoutHit <= GIVE_UP_TICKS
+			return enemy.isAlive() && !enemy.isRemoved() && enemy.level() == jnpc.level() && this.ticksWithoutHit <= IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)
 					&& !this.isLowHealth() && this.brain.home().horizontalDistanceTo(enemy) <= this.huntRadius + INVADER_RADIUS_TOLERANCE;
 		}
-		if (!CombatTargets.isValidTarget(enemy) || enemy.level() != jnpc.level() || this.ticksWithoutHit > GIVE_UP_TICKS) {
+		if (!CombatTargets.isValidTarget(enemy) || enemy.level() != jnpc.level() || this.ticksWithoutHit > IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)) {
 			return false;
 		}
 		if (RaiderAvoidance.isFleeFrom(enemy) && !this.brain.raiders().isCornered()) {
 			return false; // o encurralamento acabou: volta a fugir
 		}
 		return switch (this.reason) {
-			case SELF_DEFENSE -> jnpc.distanceToSqr(enemy) <= SELF_DEFENSE_RANGE * SELF_DEFENSE_RANGE;
+			case SELF_DEFENSE -> jnpc.distanceToSqr(enemy) <= IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get() * IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get();
 			case DEFEND_TARGET, ASSIST -> {
 				// Só enquanto ainda está seguindo e não se afastou demais do alvo seguido.
 				ServerPlayer player = this.brain.behavior() instanceof FollowBehavior follow ? follow.target(this.brain) : null;
@@ -463,7 +433,7 @@ public class JnpcCombat {
 			if (!navigator.isMoving() || this.ticks % REPATH_INTERVAL_TICKS == 0) {
 				navigator.moveTo(enemy.blockPosition(), 1, distance > SPRINT_DISTANCE);
 			}
-			this.setShield(shieldAllowed && distance < SHIELD_RAISE_DISTANCE);
+			this.setShield(shieldAllowed && distance < IStillHereConfig.COMBAT_SHIELD_RAISE_DISTANCE.get());
 			return;
 		}
 		navigator.stop();
@@ -478,7 +448,7 @@ public class JnpcCombat {
 			jnpc.swing(InteractionHand.MAIN_HAND); // animação do braço para quem estiver vendo
 			// Só conta como acerto o golpe que tirou vida. ARMADILHA: um golpe sem efeito (alvo
 			// invulnerável, golpe cancelado por um mod de proteção) zerava o relógio e o JNPC batia para
-			// sempre; agora ele desiste depois de GIVE_UP_TICKS, como com um inimigo inalcançável.
+			// sempre; agora ele desiste depois de combat.give_up_seconds, como com um inimigo inalcançável.
 			if (!enemy.isAlive() || enemy.getHealth() + enemy.getAbsorptionAmount() < before) {
 				this.ticksWithoutHit = 0;
 			}
@@ -489,7 +459,7 @@ public class JnpcCombat {
 
 	/**
 	 * Diz se o JNPC deve atirar no inimigo agora (etapa 8): tem arco ou besta com munição, o inimigo está
-	 * entre RANGED_MIN_DISTANCE e RANGED_MAX_DISTANCE, à vista, e o caminho do tiro está livre.
+	 * entre combat.ranged_min_distance e combat.ranged_max_distance, à vista, e o caminho do tiro está livre.
 	 *
 	 * @param enemy o inimigo
 	 * @return {@code true} para atirar; {@code false} para o corpo a corpo (que também aproxima)
@@ -497,14 +467,14 @@ public class JnpcCombat {
 	private boolean canShoot(LivingEntity enemy) {
 		JnpcPlayer jnpc = this.brain.jnpc();
 		double distance = jnpc.distanceTo(enemy);
-		return distance > RANGED_MIN_DISTANCE && distance <= RANGED_MAX_DISTANCE
+		return distance > IStillHereConfig.COMBAT_RANGED_MIN_DISTANCE.get() && distance <= IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get()
 				&& CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND
 				&& jnpc.hasLineOfSight(enemy) && this.isClearShot(enemy);
 	}
 
 	/**
 	 * De longe (etapa 8): para, mira e atira com o arco ou a besta. Se o inimigo chegar a menos de
-	 * RANGED_MIN_DISTANCE, o próximo tick já é corpo a corpo (fightMelee solta o arco sem atirar).
+	 * combat.ranged_min_distance, o próximo tick já é corpo a corpo (fightMelee solta o arco sem atirar).
 	 *
 	 * @param enemy o inimigo
 	 */
@@ -553,7 +523,7 @@ public class JnpcCombat {
 		double distance = jnpc.distanceTo(creeper);
 		// getSwellDir > 0: o creeper está "chiando" (vai explodir).
 		boolean swelling = creeper.getSwellDir() > 0;
-		if (distance < CREEPER_SAFE_DISTANCE || (swelling && distance < CREEPER_SAFE_DISTANCE + 2.0)) {
+		if (distance < IStillHereConfig.COMBAT_CREEPER_SAFE_DISTANCE.get() || (swelling && distance < IStillHereConfig.COMBAT_CREEPER_SAFE_DISTANCE.get() + 2.0)) {
 			this.setShield(true);
 			this.moveAwayFrom(creeper);
 			return;
@@ -567,10 +537,10 @@ public class JnpcCombat {
 			this.setShield(false); // as duas mãos não podem "usar" ao mesmo tempo
 		}
 		CombatEquipment.equip(jnpc, ranged);
-		if (distance > RANGED_MAX_DISTANCE || !jnpc.hasLineOfSight(creeper)) {
+		if (distance > IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get() || !jnpc.hasLineOfSight(creeper)) {
 			if (!navigator.isMoving() || this.ticks % REPATH_INTERVAL_TICKS == 0) {
 				// Precisão grande: basta chegar a uns 12 blocos (alcance de tiro), não encostar.
-				navigator.moveTo(creeper.blockPosition(), (int) (CREEPER_SAFE_DISTANCE + 5.0), false);
+				navigator.moveTo(creeper.blockPosition(), (int) (IStillHereConfig.COMBAT_CREEPER_SAFE_DISTANCE.get() + 5.0), false);
 			}
 			return;
 		}
@@ -648,7 +618,7 @@ public class JnpcCombat {
 	}
 
 	/**
-	 * Anda para longe de um inimigo, em passos de {@link #FLEE_STEP} blocos.
+	 * Anda para longe de um inimigo, em passos de {@code raids.flee_step} blocos.
 	 *
 	 * @param threat o inimigo
 	 */

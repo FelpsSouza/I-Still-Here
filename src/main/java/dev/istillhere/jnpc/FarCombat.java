@@ -125,15 +125,6 @@ public final class FarCombat {
 	/** Ver {@link #NIGHT_START}. */
 	private static final long NIGHT_END = 23000L;
 
-	/** Terras desconhecidas: o perigo de dia é esta fração do da noite (sobram cavernas e sombras). */
-	private static final double UNKNOWN_DAY_FACTOR = 0.4;
-
-	/** Terras desconhecidas: multiplicador do perigo na dificuldade Fácil. */
-	private static final double UNKNOWN_EASY_FACTOR = 0.6;
-
-	/** Terras desconhecidas: multiplicador do perigo na dificuldade Difícil. */
-	private static final double UNKNOWN_HARD_FACTOR = 1.3;
-
 	/** Armaduras: as quatro partes do corpo que levam desgaste ao tomar dano. */
 	private static final EquipmentSlot[] ARMOR_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
@@ -486,8 +477,8 @@ public final class FarCombat {
 		double min = IStillHereConfig.RISK_UNKNOWN_DANGER_MIN.get();
 		double max = Math.max(min, IStillHereConfig.RISK_UNKNOWN_DANGER_MAX.get());
 		double factor = switch (level.getDifficulty()) {
-			case EASY -> UNKNOWN_EASY_FACTOR;
-			case HARD -> UNKNOWN_HARD_FACTOR;
+			case EASY -> IStillHereConfig.RISK_UNKNOWN_EASY_FACTOR.get();
+			case HARD -> IStillHereConfig.RISK_UNKNOWN_HARD_FACTOR.get();
 			default -> 1.0;
 		};
 		double night = Math.min(1.0, (min + random.nextDouble() * (max - min)) * factor);
@@ -501,7 +492,7 @@ public final class FarCombat {
 		List<DangerProfile.Entry> entries = new ArrayList<>();
 		for (Identifier mob : mobs) {
 			float share = (float) (night / mobs.size());
-			entries.add(new DangerProfile.Entry(mob, (float) (share * UNKNOWN_DAY_FACTOR), share, 1.0F));
+			entries.add(new DangerProfile.Entry(mob, (float) (share * IStillHereConfig.RISK_UNKNOWN_DAY_FACTOR.get()), share, 1.0F));
 		}
 		// spots = 1 só para o perfil contar como "conhecido" daqui para frente; não vai para a ficha.
 		return new DangerProfile(1, entries);
