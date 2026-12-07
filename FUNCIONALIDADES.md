@@ -16,6 +16,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ Quando o jogador volta, o JNPC some e o jogador aparece onde o JNPC estava, sem duplicar nem perder itens.
 - ✅ O JNPC sobrevive a um reinício e a um crash do servidor e é recriado no próximo início.
 - ✅ Jogador banido ou fora da whitelist não gera JNPC; entrar e sair rápido não deixa JNPC sobrando.
+- ✅ Quem sai no modo criativo ou espectador não vira JNPC.
 - ✅ O JNPC não pega itens, XP nem flechas do chão e não ganha conquistas em nome do jogador.
 
 ### Cena 2. O livro To Do List (Fase 2)
@@ -126,7 +127,6 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ Ao ir embora, o JNPC para e joga uma Ender Pearl visual para justificar o sumiço.
 - ⬜ Interação jogador × JNPC: ver a bolsa e o estado atual dele.
 - ⬜ Debug no nome do JNPC: tarefa atual, espaços da bolsa, fome e vida.
-- ⬜ Espectador que sai do servidor não vira JNPC.
 - ⬜ **Safe Zones:** áreas em que o JNPC nunca quebra nada, mesmo com tarefa no livro.
 - ⬜ **Tarefas cotidianas de base**, primeiro só visual: assar na fornalha, olhar os animais, brincar com os pets, ler perto das estantes, tomar leite com biscoitos.
 - ⬜ Comportamento próprio perto do Warden.

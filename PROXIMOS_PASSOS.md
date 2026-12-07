@@ -31,7 +31,7 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 
 ### Atualizações futuras pedidas durante a Fase 5 (levar à seção "Atualizações futuras" do `DESIGN.md` no fechamento)
 
-- **Espectador não vira JNPC (pedido do usuário em 2026-12-06):** hoje qualquer jogador que sai do servidor vira JNPC, inclusive em modo espectador (que não pode fazer tarefa nenhuma). Atualização futura: quem sai em modo espectador não gera JNPC.
+- ~~**Espectador não vira JNPC (pedido do usuário em 2026-12-06)**~~ **Feito na etapa 7 (2026-12-07), junto com o criativo:** ver "Criativo e espectador não viram JNPC".
 - **Safe Zones (pedido do usuário em 2026-12-06):** áreas marcadas pelo jogador em que o JNPC nunca quebra bloco nenhum, mesmo que o bloco esteja no alvo de uma tarefa do livro. Ideia surgida nos testes com o Watcher.
 - **Tarefas cotidianas de base (pedido do usuário em 2026-12-06):** o JNPC na base faz coisas do dia a dia: assar comida ou minério na fornalha, olhar os animais da fazenda, brincar e interagir com os pets, ler livros em frente às estantes, tomar um balde de leite com biscoitos. **Primeiro só estética e visual** (animações e posições, sem mexer em itens, blocos ou animais); as funções "físicas" (assar de verdade, etc.) entram depois.
 - **O JNPC dormir sozinho (pedido do usuário em 2026-12-07, analisar):** à noite, perto da cama, o JNPC deitaria de verdade (`startSleepInBed`, o mesmo caminho do clique), o que zeraria a "insônia" do jogador e mostraria o personagem dormindo. A analisar: se ele volta a contar para o sono quando está deitado, quanto tempo de trabalho ele perde, e o que acontece longe (dormir "pela conta"). Por enquanto: nenhum Phantom nasce por causa do JNPC e o livro recusa "caçar phantom".
@@ -147,6 +147,10 @@ Testado com servidor + Bob + Watcher (10 min adiantados): pinheiro gigante no po
 Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-12-06**):
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
+
+### Criativo e espectador não viram JNPC (pergunta do usuário em 2026-12-07)
+
+O usuário notou que o Bob saiu no criativo e o JNPC continuou no criativo (o modo de jogo vem do `.dat`): invencível, sem fome, sem desgaste e sem drops (bolsa vazia), e longe a conta o trataria como sobrevivência. **Decisão do usuário:** quem sai no criativo ou no espectador **não vira JNPC**. Feito em `JnpcManager.onPlayerLoggedOut` e conferido de novo no `JnpcManager.spawn` (fichas antigas, reinício, fila, volta do "longe"): a ficha é apagada e o `.dat` fica como estava. Testado: depois do reinício, a ficha do Bob (salvo no criativo) foi recusada ("saved player is in creative mode"); o Watcher saiu no criativo e nenhum JNPC foi criado.
 
 ### Etapa 7 concluída (configuração completa)
 

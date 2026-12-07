@@ -15,6 +15,8 @@ Quando um jogador sai do servidor, o personagem dele **continua no mundo** como 
 3. **Longe de todos os jogadores**, ele sai do mundo e vira só dados: o tempo que passa é calculado (fome, lutas, rendimento), sem pesar no servidor.
 4. **Você volta**, o JNPC some e você assume o personagem onde ele estiver, com tudo o que ele tinha e a bolsa do que coletou.
 
+Quem sai no modo **criativo** ou **espectador** não vira JNPC.
+
 Nada é duplicado nem perdido, nem itens, nem XP, nem durabilidade, mesmo com reinício ou crash do servidor. O estado do personagem passa sempre pelo arquivo do próprio jogador (`playerdata/<uuid>.dat`), e nunca existem duas cópias dele ao mesmo tempo.
 
 O JNPC é um **jogador falso**, como no mod [Carpet](https://github.com/gnembon/fabric-carpet) (a ideia; o código é próprio). Para o jogo e para outros mods, ele é um jogador comum: funciona com mods de lápide, de proteção de terreno (claims), de log e com as gamerules. Ele quebra blocos pelo caminho normal de um jogador, então proteção de spawn e claims valem para ele também.

@@ -310,6 +310,15 @@ public final class JnpcManager {
 			IStillHere.LOGGER.info("{} disconnected while dead; no JNPC created", player.getPlainTextName());
 			return;
 		}
+		// Fase 5 (decisão do usuário em 2026-12-07): quem sai no criativo ou no espectador não vira JNPC.
+		// No criativo o JNPC seria invencível, sem fome, sem desgaste e sem drops (bolsa vazia), e longe a
+		// conta o trataria como sobrevivência; o inventário do criativo também viraria farm. O espectador
+		// não pode fazer tarefa nenhuma.
+		if (player.isCreative() || player.isSpectator()) {
+			IStillHere.LOGGER.info("{} disconnected in {} mode; no JNPC created", player.getPlainTextName(),
+					player.gameMode().getName());
+			return;
+		}
 		PENDING.put(player.getUUID(), new PendingSpawn(player, JnpcRecord.fromPlayer(player), new int[]{0}));
 	}
 
@@ -562,6 +571,14 @@ public final class JnpcManager {
 			// desta checagem existir). Devolver false apaga a ficha; o .dat do jogador não é tocado.
 			if (jnpc.isDeadOrDying()) {
 				IStillHere.LOGGER.warn("Not creating JNPC for {}: the saved player is dead", record.name());
+				return false;
+			}
+			// Mesma regra do logout (criativo ou espectador não vira JNPC), conferida também aqui para as
+			// fichas que já existiam (reinício do servidor, fila, volta do "longe") e para um operador que
+			// tenha trocado o modo de jogo do JNPC. Devolver false apaga a ficha; o .dat não é tocado.
+			if (jnpc.isCreative() || jnpc.isSpectator()) {
+				IStillHere.LOGGER.info("Not creating JNPC for {}: the saved player is in {} mode", record.name(),
+						jnpc.gameMode().getName());
 				return false;
 			}
 			NeoForge.EVENT_BUS.post(new PlayerEvent.LoadFromFile(jnpc, playerList.getPlayerIo().getPlayerDir(), jnpc.getStringUUID()));
