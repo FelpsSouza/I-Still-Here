@@ -219,6 +219,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** quando o cálculo longe termina em inatividade, o JNPC fica marcado para sair na volta, sem depender da segunda conta.
 **Lição:** quando duas partes do código decidem a mesma coisa, a primeira decisão deve ser levada adiante, não recalculada.
 
+
+### A noite que não passava
+**Problema (teste da etapa 6):** o Watcher deitou à meia-noite com o JNPC no mundo e o relógio não andou: parecia que o JNPC ainda impedia a noite de passar.
+**Causa:** a gamerule `advance_time` estava desligada, sobra de testes anteriores. Sem ela, o jogo acorda quem dormiu, mas não pula a noite.
+**Solução:** ligar a gamerule só durante o teste (e desligar depois). A noite passou, com o JNPC presente.
+**Lição:** antes de concluir que o código falhou, confira o estado do mundo de teste; regras mudadas em testes antigos continuam valendo.
 ---
 
 ## Lições gerais

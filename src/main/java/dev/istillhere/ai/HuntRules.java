@@ -54,6 +54,15 @@ public final class HuntRules {
 			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_huntable"));
 
 	/**
+	 * Tag dos mobs que o livro recusa com o aviso "não é possível caçar ... no momento" (Fase 5, etapa 6,
+	 * pedido do usuário). Arquivo: data/i_still_here/tags/entity_type/jnpc_hunt_unavailable.json. Padrão:
+	 * o Phantom, que não nasce por causa do JNPC (JnpcPresence) e por isso não haveria o que caçar. É só
+	 * o aviso do livro: o HuntRules nunca caçaria esses mobs de qualquer jeito (não estão na jnpc_huntable).
+	 */
+	public static final TagKey<EntityType<?>> HUNT_UNAVAILABLE = TagKey.create(Registries.ENTITY_TYPE,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_hunt_unavailable"));
+
+	/**
 	 * Máximo de posições examinadas no teste de saída. Um quadrado de 16 blocos de raio tem 33 x 33 =
 	 * 1089 colunas; 4096 dá folga para morros. Passou disso sem achar a borda: tratado como "solto"
 	 * (uma área tão grande não é um cercado).

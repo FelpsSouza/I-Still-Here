@@ -63,6 +63,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/tags/block/jnpc_tree_soil.json` | **Solo de árvore**: blocos onde uma base de tronco conta como árvore natural e onde a muda pode ser plantada (padrão `#minecraft:substrate_overworld`, que inclui o podzol do pinheiro gigante). |
 | `resources/data/i_still_here/tags/block/jnpc_diggable.json` | Blocos que podem ser "blocos de acesso" (pedras-base, terra, netherrack...): os únicos que o JNPC quebra para alcançar um veio escondido. |
 | `resources/data/i_still_here/tags/entity_type/jnpc_huntable.json` | Animais caçáveis (vaca, porco, galinha, ovelha, coelho, coguvaca). |
+| `resources/data/i_still_here/tags/entity_type/jnpc_hunt_unavailable.json` | Mobs que o livro recusa com "não é possível caçar ... no momento" (padrão: Phantom). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_risk_ignored.json` | Monstros que **não** contam no perigo da área (Fase 4): chefes e o Warden (Wither, Dragão, Warden, Guardião Ancião). |
 | `resources/data/i_still_here/tags/entity_type/jnpc_risk_own_rules.json` | Monstros com regras próprias de criação (slime, blaze, ghast, cubo de magma, piglins, hoglin): o perigo os confere com as regras normais do jogo, sem a conta de luz. |
 | `resources/data/i_still_here/tags/entity_type/jnpc_unknown_lands_mobs.json` | Monstros das "terras desconhecidas" (área que não pôde ser olhada): zumbi, esqueleto, aranha e creeper. |
@@ -101,6 +102,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `jnpc/JnpcConnection.java` | A "conexão de mentira" do JNPC: canal embutido de teste, configurado como cliente NeoForge completo; descarta tudo o que o servidor manda. |
 | `jnpc/JnpcFoodData.java` | A barra de fome do JNPC: a do jogo (gasta e regenera), com um piso em `hunger.starving_level` para ele nunca morrer de fome. |
 | `jnpc/JnpcMessages.java` | Lê as falas do JNPC dos arquivos `jnpc_messages` (reload listener, também no `/reload`) e sorteia uma frase por motivo. Motivo sem frase = o JNPC fica calado. |
+| `jnpc/JnpcPresence.java` | **O JNPC "não está presente"** (Fase 5, etapa 6): nenhum Phantom por causa dele (evento `PlayerSpawnPhantomsEvent`) e a lista sem JNPCs usada pelos mixins do `/list` e do menu de servidores. |
 | `jnpc/JnpcXpOrbs.java` | As orbes de XP ignoram o JNPC e vão para um jogador real próximo (senão ficariam girando em volta dele). |
 
 **`data/`: o que fica salvo**
@@ -178,6 +180,9 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | Arquivo | Papel |
 |---|---|
 | `mixin/PlayerListMixin.java` | JNPCs fora do limite de jogadores e sem a mensagem "entrou no jogo". |
+| `mixin/SleepStatusMixin.java` | O JNPC fora da conta de jogadores dormindo (a noite passa sem ele). |
+| `mixin/ListPlayersCommandMixin.java` | O JNPC fora do `/list`. |
+| `mixin/MinecraftServerMixin.java` | O JNPC fora do número de jogadores e dos nomes do menu de servidores. |
 | `mixin/ServerGamePacketListenerImplMixin.java` | Sem a mensagem "saiu do jogo" quando o JNPC sai. |
 | `mixin/ClientboundPlayerInfoUpdatePacketMixin.java` | Esconde os JNPCs do TAB, mantendo a skin. |
 | `mixin/BookEditMixin.java` | Avisa o `ToDoListBook` quando um livro é editado ou assinado (não há evento do NeoForge para isso). |
@@ -494,6 +499,7 @@ JnpcManager.onServerTick → FarSimulation (a cada 1 s)
 | **Qualquer número das regras** (alcances, vida, cooldown, raio, velocidade da viagem, fuga) | `config/i_still_here-server.toml` (comentado), ou no jogo: `/istillhere <área> <chave> <valor>`. Os padrões e faixas ficam em `IStillHereConfig` |
 | Custo de fome por atividade e o "sem comida" | config `hunger.work_cost`, `walk_cost`, `hunt_wait_cost`, `starving_level`, `starving_patrol_time`, `starving_idle_time` |
 | Comidas que o JNPC nunca come | datapack: tag `item/jnpc_inedible.json` |
+| Mobs que o livro avisa que não podem ser caçados no momento | datapack: tag `entity_type/jnpc_hunt_unavailable.json` |
 | Raio de minerar/coletar/caçar, blocos de acesso, ferramenta mínima, espaços da bolsa | config `gather.default_radius`, `max_radius`, `access_blocks`, `min_tool_durability`, `bag_slots` |
 | Apelidos de minerar/coletar | datapack: `data/<namespace>/jnpc_targets/*.json` |
 | O que pode ser bloco de acesso / o que a mão quebra | datapack: tags `block/jnpc_diggable.json` e `block/jnpc_hand_breakable.json` |

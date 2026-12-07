@@ -87,6 +87,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ O JNPC trabalha a 70% da velocidade de um jogador (a ferramenta continua contando) e, a cada 3 h de sessão, cada bloco ou animal leva 15% a mais, até o piso de 40%. Ao vivo e longe; `/istillhere list` mostra o ritmo.
 - ✅ Depois de 24 h de servidor ligado sem o jogador, o JNPC diz uma fala e vai embora de vez (ao vivo e longe; a bolsa fica para o jogador). Config `balance.inactivity_hours`.
 - ✅ Limite de JNPCs (padrão 5, `balance.max_jnpcs`). Acima dele, quem desloga espera numa fila, sem fazer nada; abriu vaga, o primeiro da fila vira JNPC ao lado da cama. Entrar no servidor tira o jogador da fila.
+- ✅ O JNPC não conta para dormir (a noite passa sem ele), não aparece no `/list` nem no número de jogadores do menu de servidores, e o tempo dele acordado não soma na "insônia" do jogador.
+- 🟡 Nenhum Phantom nasce por causa do JNPC; o livro avisa que não é possível caçar Phantoms (o aviso foi testado; o nascimento, não).
 - 🟡 Desgaste a mais da arma, do arco e da armadura nas lutas longe (mesma função, sem teste em jogo).
 
 ### Cena 13. Para o host do servidor
@@ -99,7 +101,6 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ## Parte 2 — O que está planejado
 
 ### Fase 5 — Equilíbrio (etapas que faltam)
-- ⬜ Phantoms não nascem por causa do JNPC; o JNPC não conta para dormir nem aparece no `/list`.
 - ⬜ Configuração completa: as constantes de regras do jogo vão para a config.
 - ⬜ Compatibilidade com o All The Mods 11: lápide (epitaphs), FTB Chunks, armazenamentos, mochilas.
 - ⬜ Teste do "baú infinito": funil embaixo do Baú de Expedição levando os itens para outro baú duplo.
@@ -133,4 +134,6 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ⬜ Reconhecer blocos de fungo e verruga do Nether naturais.
 - ⬜ Replantio das plantas extras (cacau, frutas, flor-tocha, jarro).
 - ⬜ O JNPC dormindo na cama enquanto espera na fila.
+- ⬜ O JNPC dormir sozinho à noite (zerando a insônia), a analisar.
+- ⬜ Tarefa para caçar mobs hostis (análise feita; falta decidir a palavra, os mobs e o freio anti-farm).
 - ⬜ Esvaziar a bolsa no Baú de Expedição antes de uma tarefa que o leva para longe ou que deve encher a bolsa.

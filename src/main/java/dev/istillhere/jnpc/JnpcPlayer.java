@@ -27,6 +27,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stat;
+import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec2;
@@ -43,10 +45,10 @@ import org.jetbrains.annotations.Nullable;
  * ({@link #isAwake()}): andando ou terminando de cair. Fora disso fica congelado, como na Fase 1,
  * e o jogador volta com o estado idêntico.
  *
- * <p><b>Phantoms.</b> Enquanto acordado, o {@code doTick()} soma o "tempo sem dormir" (estatística
- * TIME_SINCE_REST) como num jogador real; depois de 3 dias sem dormir, Phantoms podem aparecer para o
- * JNPC. Mantido por enquanto (pedido do usuário na Fase 3). TODO(fase5): rever a regra; o evento
- * PlayerSpawnPhantomsEvent do NeoForge permite mudar isso sem mixin.
+ * <p><b>Phantoms (Fase 5, etapa 6, decisão do usuário).</b> O {@code doTick()} somaria o "tempo sem
+ * dormir" (estatística TIME_SINCE_REST) como num jogador real; o {@link #awardStat} deste JNPC pula essa
+ * estatística, então o jogador volta com a mesma "insônia" de quando saiu, como no jogo normal para quem
+ * está offline. E nenhum Phantom nasce por causa do JNPC (JnpcPresence.onSpawnPhantoms).
  *
  * <p><b>Dano.</b> O JNPC leva dano normal (mobs, queda, lava...). O golpe que o mataria é anulado
  * em CombatEvents e vira uma viagem para casa (até a Fase 4 não há morte).
@@ -309,5 +311,27 @@ public class JnpcPlayer extends ServerPlayer {
 	@Override
 	public boolean isClientAuthoritative() {
 		return false;
+	}
+
+	/**
+	 * Soma uma estatística (blocos minerados, distância andada, tempo de jogo...). Chamado pelo jogo a
+	 * cada ação que conta para as estatísticas do jogador.
+	 *
+	 * <p>Fase 5, etapa 6 (decisão do usuário): o "tempo sem dormir" (TIME_SINCE_REST, que decide os
+	 * Phantoms depois de 3 dias) não anda enquanto o JNPC trabalha. As outras estatísticas continuam
+	 * contando, porque são trabalho de verdade do personagem.
+	 *
+	 * <p>Por que aqui e não num evento: o NeoForge não tem evento de estatística; como o JNPC é uma
+	 * classe do mod, basta sobrescrever o método (sem mixin).
+	 *
+	 * @param stat  a estatística
+	 * @param count quanto somar
+	 */
+	@Override
+	public void awardStat(Stat<?> stat, int count) {
+		if (stat == Stats.CUSTOM.get(Stats.TIME_SINCE_REST)) {
+			return;
+		}
+		super.awardStat(stat, count);
 	}
 }

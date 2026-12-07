@@ -34,6 +34,8 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 - **Espectador não vira JNPC (pedido do usuário em 2026-12-06):** hoje qualquer jogador que sai do servidor vira JNPC, inclusive em modo espectador (que não pode fazer tarefa nenhuma). Atualização futura: quem sai em modo espectador não gera JNPC.
 - **Safe Zones (pedido do usuário em 2026-12-06):** áreas marcadas pelo jogador em que o JNPC nunca quebra bloco nenhum, mesmo que o bloco esteja no alvo de uma tarefa do livro. Ideia surgida nos testes com o Watcher.
 - **Tarefas cotidianas de base (pedido do usuário em 2026-12-06):** o JNPC na base faz coisas do dia a dia: assar comida ou minério na fornalha, olhar os animais da fazenda, brincar e interagir com os pets, ler livros em frente às estantes, tomar um balde de leite com biscoitos. **Primeiro só estética e visual** (animações e posições, sem mexer em itens, blocos ou animais); as funções "físicas" (assar de verdade, etc.) entram depois.
+- **O JNPC dormir sozinho (pedido do usuário em 2026-12-07, analisar):** à noite, perto da cama, o JNPC deitaria de verdade (`startSleepInBed`, o mesmo caminho do clique), o que zeraria a "insônia" do jogador e mostraria o personagem dormindo. A analisar: se ele volta a contar para o sono quando está deitado, quanto tempo de trabalho ele perde, e o que acontece longe (dormir "pela conta"). Por enquanto: nenhum Phantom nasce por causa do JNPC e o livro recusa "caçar phantom".
+- **Tarefa para caçar mobs hostis (pedido do usuário em 2026-12-07, análise):** é possível e reaproveita quase tudo que já existe: a busca e a perseguição do `HuntBehavior`, o combate da patrulha ativa (espada, arco e besta, distância do creeper) e, longe, as lutas esperadas do `FarCombat` (drops pela loot table real e XP na bolsa). Pontos a decidir antes: (1) a palavra da linha (uma nova, como `combater [alvo] [raio]`, ou `caçar monstros`), para não misturar com a caça de animais, que tem proteções que não servem aqui (cercado, 2 adultos, filhotes); (2) quais mobs: uma tag nova (ex.: `jnpc_huntable_hostile`), sempre sem os da `jnpc_flee_from` (pillagers), da `jnpc_risk_ignored` (chefes, Warden) e sem provocar neutros (enderman, piglin zumbificado); (3) **anti-farm**: o JNPC é um jogador falso, então monstros nascem em volta dele como em volta de um jogador; uma tarefa de caçar hostis vira uma "farm" de drops e XP, e precisa de freio (intervalo, teto por hora, ritmo da etapa 4) e da regra de morte da Fase 4; (4) longe: mais lutas por hora do que o `risk.encounters_per_hour`, só com os mobs do alvo. Sugestão: depois da Fase 5 (ou na beta 0.2), junto com os testes de mobs hostis e neutros.
 - **Esvaziar a bolsa antes de tarefas longas (pedido do usuário em 2026-12-06):** sempre que o JNPC começa uma tarefa que o levaria para muito longe, ou que tem grande chance de encher a bolsa, ele leva a bolsa ao Baú de Expedição antes de começar.
 
 ### Versão beta 0.2 (depois do primeiro grande release; pedidos do usuário em 2026-12-06)
@@ -145,6 +147,23 @@ Testado com servidor + Bob + Watcher (10 min adiantados): pinheiro gigante no po
 Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-12-06**):
 - Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
 - Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está. **Pedido do usuário:** quando o Diário de Expedição existir (Fase 6), ele deve trazer uma nota avisando o jogador dessa árvore pela metade (onde ficou). `TODO(fase6)`.
+
+### Etapa 6 concluída (Phantoms, sono, `/list` e menu de servidores)
+
+Decisões do usuário (2026-12-07): o tempo do JNPC acordado **não conta** na "insônia" do jogador; o JNPC também **some do menu de servidores** (número online e nomes); por enquanto nenhum Phantom nasce por causa do JNPC, e o livro avisa que não é possível caçar Phantoms.
+
+- **Phantoms:** `JnpcPresence.onSpawnPhantoms` responde `DENY` ao evento `PlayerSpawnPhantomsEvent` do NeoForge para o JNPC. `JnpcPlayer.awardStat` pula a estatística `TIME_SINCE_REST`: o jogador volta com a mesma insônia de quando saiu.
+- **Sono:** mixin `SleepStatusMixin` (o NeoForge não tem evento para tirar alguém da conta): na conta da porcentagem de jogadores dormindo, o JNPC é tratado como espectador.
+- **`/list` e menu de servidores:** mixins `ListPlayersCommandMixin` e `MinecraftServerMixin` trocam a lista lida por uma cópia sem os JNPCs (`JnpcPresence.withoutJnpcs`). A pausa do servidor vazio continua contando o JNPC, de propósito.
+- **Livro:** tag nova `i_still_here:jnpc_hunt_unavailable` (padrão: Phantom) e apelidos `phantom`, `phantoms`, `fantasma`, `fantasmas`; a linha é recusada com "não é possível caçar Phantom no momento".
+- Comando de teste novo `/istillhere debug sleep <jogador> <x y z>` (o jogador real deita na cama pelo caminho do clique).
+
+Testado com servidor + Watcher + Bob (JNPC do Bob no mundo):
+- `/list` e `/list uuids`: "1 of a max of 20 players online: Watcher". Menu de servidores (consulta de status pela rede, como o jogo faz): `online 1`, só o Watcher na amostra.
+- Insônia: o placar de `time_since_rest` do Bob subiu até ele sair (328) e ficou em 328 enquanto o JNPC trabalhou.
+- Sono: com o JNPC do Bob no mundo e 100% exigido, o Watcher deitou à meia-noite e a noite passou (relógio de 762000 para 768081).
+- Livro com "caçar phantom" e "caçar fantasmas": as duas linhas recusadas com o aviso; o "patrulhar" seguinte valeu.
+- **Não testado em jogo:** o `DENY` dos Phantoms (precisaria de um jogador com 3 dias sem dormir; o evento é direto). Fica para os testes de mobs.
 
 ### Etapa 5 concluída (24 h de inatividade e limite de JNPCs com fila)
 

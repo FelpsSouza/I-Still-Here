@@ -113,6 +113,7 @@ Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há ma
 - Depois de **24 h** de servidor ligado sem o jogador, ele diz uma frase e vai embora de vez. A bolsa fica guardada para o jogador.
 - **Limite de JNPCs** (padrão 5): acima dele, quem sai do servidor espera numa fila, sem fazer nada. Quando abre uma vaga, o primeiro da fila vira JNPC ao lado da cama.
 - Ele não pega itens, XP nem flechas do chão e não ganha conquistas no seu lugar.
+- Ele não conta para dormir (a noite passa sem ele), não aparece no `/list` nem no número de jogadores do menu de servidores, e nenhum Phantom nasce por causa dele. O tempo dele acordado não soma na sua "insônia".
 
 ---
 
@@ -128,7 +129,7 @@ Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há ma
 | 6. Eventos | Pedido de Socorro, avisos com fogos e chifre, Diário de Expedição | Planejada |
 | 7. Cliente | Telas e visuais próprios | Planejada |
 
-**Ainda na Fase 5:** phantoms, sono e `/list` sem contar o JNPC; as regras fixas no código passando para a config; compatibilidade com lápides, FTB Chunks, armazenamentos e mochilas do ATM11.
+**Ainda na Fase 5:** as regras fixas no código passando para a config; compatibilidade com lápides, FTB Chunks, armazenamentos e mochilas do ATM11.
 
 A lista completa do que já funciona e do que está planejado fica em [FUNCIONALIDADES.md](FUNCIONALIDADES.md). As regras de cada fase estão no [DESIGN.md](DESIGN.md).
 
@@ -154,7 +155,7 @@ O mod é **obrigatório no servidor e no cliente**: jogadores sem o mod não ent
 | `/istillhere list` | Lista os JNPCs (no mundo, longe ou viajando), o que estão fazendo, a fome, a bolsa, o ritmo, quanto falta para irem embora e a fila de espera. |
 | `/istillhere clear <jogador>` | Remove o JNPC de um jogador com segurança; o estado volta ao jogador no próximo login. |
 | `/istillhere <área> [chave] [valor]` | Mostra ou muda a configuração, sem reiniciar (ver abaixo). |
-| `/istillhere debug ...` | Comandos de teste: `walk`, `restart`, `hunger`, `speed`, `starve`, `bag`, `bagitem`, `fillbag`, `pillarblocks`, `depositfail`, `overflow`, `break`, `setchest`, `huntcheck`, `risk`, `combat`, `farclock` e `worktime`. Cada um está descrito no cabeçalho de `IStillHereCommand.java`. |
+| `/istillhere debug ...` | Comandos de teste: `walk`, `restart`, `hunger`, `speed`, `starve`, `bag`, `bagitem`, `fillbag`, `pillarblocks`, `depositfail`, `overflow`, `break`, `setchest`, `sleep`, `huntcheck`, `risk`, `combat`, `farclock` e `worktime`. Cada um está descrito no cabeçalho de `IStillHereCommand.java`. |
 
 ---
 
@@ -194,6 +195,7 @@ Nenhum bloco, item ou mob está fixo no código: tudo vem de tags e arquivos em 
 | `tags/item/jnpc_inedible`, `jnpc_pillar_blocks`, `jnpc_no_square_replant` | Comidas que ele nunca come, blocos da torre e mudas que nunca são plantadas em 2x2. |
 | `tags/entity_type/jnpc_flee_from`, `jnpc_huntable` | Mobs dos quais ele foge e animais que ele pode caçar. |
 | `tags/entity_type/jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` | Ajustes do cálculo de perigo. |
+| `tags/entity_type/jnpc_hunt_unavailable` | Mobs que o livro recusa com "não é possível caçar ... no momento" (padrão: Phantom). |
 | `tags/potion/jnpc_blocked` | Poções que ele nunca joga. |
 
 ---

@@ -16,6 +16,8 @@
  *   /istillhere debug worktime <jogador> <horas> -> finge que a sessão do JNPC dura N horas (testar o
  *                                       rendimento decrescente da Fase 5, etapa 4)
  *   /istillhere debug overflow <jogador> -> cria um baú de sobra para um jogador real (teste)
+ *   /istillhere debug sleep <jogador> <x y z> -> um jogador real deita na cama, como num clique
+ *                                       (testar que o JNPC não conta para o sono, Fase 5, etapa 6)
  *   /istillhere debug break <jogador> <x y z> -> o JNPC quebra um bloco ao alcance do braço (teste)
  *   /istillhere debug setchest <jogador> <x y z> -> grava o Baú de Expedição no livro (sem o clique)
  *   /istillhere debug risk <jogador>    -> mostra o perigo da área da tarefa (Fase 4, etapa 3)
@@ -198,6 +200,10 @@ public final class IStillHereCommand {
 				.then(Commands.literal("overflow")
 						.then(Commands.argument(PLAYER_ARGUMENT, EntityArgument.player())
 								.executes(IStillHereCommand::debugOverflow)))
+				.then(Commands.literal("sleep")
+						.then(Commands.argument(PLAYER_ARGUMENT, EntityArgument.player())
+								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
+										.executes(IStillHereCommand::debugSleep))))
 				.then(Commands.literal("break")
 						.then(jnpcArgument()
 								.then(Commands.argument(POSITION_ARGUMENT, BlockPosArgument.blockPos())
@@ -536,6 +542,30 @@ public final class IStillHereCommand {
 				? "Sem lugar livre: as pilhas caíram aos pés de " + player.getPlainTextName() + "."
 				: "Baú de sobra criado em " + chests.getFirst().toShortString() + "."), true);
 		return chests.isEmpty() ? 0 : 1;
+	}
+
+	/**
+	 * Executa /istillhere debug sleep &lt;jogador&gt; &lt;x y z&gt; (teste da Fase 5, etapa 6): o jogador
+	 * real deita na cama da posição, pelo mesmo método do clique na cama ({@code startSleepInBed}), com
+	 * todas as conferências do jogo (noite, monstros perto, distância). Serve para testar pelo console que
+	 * o JNPC não impede a noite de passar.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se o jogador deitou, 0 se o jogo recusou (motivo na resposta)
+	 * @throws CommandSyntaxException se o jogador não estiver online ou a posição não estiver carregada
+	 */
+	private static int debugSleep(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		ServerPlayer player = EntityArgument.getPlayer(context, PLAYER_ARGUMENT);
+		BlockPos bed = BlockPosArgument.getLoadedBlockPos(context, player.level(), POSITION_ARGUMENT);
+		// Either: "um ou outro". Esquerda = o motivo da recusa (não é noite, monstros perto...); direita = deitou.
+		var result = player.startSleepInBed(bed);
+		if (result.left().isPresent()) {
+			context.getSource().sendFailure(Component.literal("O jogo recusou: " + result.left().get() + "."));
+			return 0;
+		}
+		context.getSource().sendSuccess(() -> Component.literal(player.getPlainTextName() + " deitou na cama em "
+				+ bed.toShortString() + "."), true);
+		return 1;
 	}
 
 	/**

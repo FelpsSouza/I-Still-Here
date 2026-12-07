@@ -304,6 +304,12 @@ public final class TaskParser {
 						+ "\". Use um animal (ex.: vaca, porco, galinha), uma tag com # ou nada (qualquer animal caçável).");
 				return;
 			}
+			// Aviso próprio para os mobs que não podem ser caçados por enquanto (tag jnpc_hunt_unavailable,
+			// padrão: Phantom). Vem antes da conferência geral, para o jogador saber que não é erro de escrita.
+			if (filter.type() != null && filter.type().builtInRegistryHolder().is(HuntRules.HUNT_UNAVAILABLE)) {
+				problems.add(where + ": não é possível caçar " + filter.type().getDescription().getString() + " no momento.");
+				return;
+			}
 			if (filter.type() != null && !filter.type().builtInRegistryHolder().is(HuntRules.HUNTABLE)) {
 				problems.add(where + ": \"" + target + "\" não está na lista de animais caçáveis do servidor (tag i_still_here:jnpc_huntable).");
 				return;

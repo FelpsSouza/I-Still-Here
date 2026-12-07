@@ -5,10 +5,13 @@
 	"mixins": [
 		"BookEditMixin",
 		"ItemStackWearMixin",
+		"ListPlayersCommandMixin",
+		"MinecraftServerMixin",
 		"ClientboundPlayerInfoUpdatePacketMixin",
 		"PlayerAdvancementsMixin",
 		"PlayerListMixin",
 		"PlayerTouchMixin",
+		"SleepStatusMixin",
 		"ServerGamePacketListenerImplMixin"
 	],
 	"injectors": {

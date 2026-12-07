@@ -23,6 +23,7 @@ import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.FarSimulation;
 import dev.istillhere.jnpc.JnpcManager;
+import dev.istillhere.jnpc.JnpcPresence;
 import dev.istillhere.jnpc.JnpcMessages;
 import dev.istillhere.jnpc.JnpcXpOrbs;
 import dev.istillhere.network.ModNetwork;
@@ -103,6 +104,8 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onEffectApplicable);
 		// Orbes de XP não voam até o JNPC (ele não as pega; ficariam girando em volta dele).
 		NeoForge.EVENT_BUS.addListener(JnpcXpOrbs::onXpOrbTargeting);
+		// Fase 5, etapa 6: nenhum Phantom nasce por causa de um JNPC.
+		NeoForge.EVENT_BUS.addListener(JnpcPresence::onSpawnPhantoms);
 		// Primeiro login: entrega do livro To Do List.
 		NeoForge.EVENT_BUS.addListener(ToDoListBook::onPlayerLoggedIn);
 		// Bolsa de expedição (Fase 3): o que o JNPC quebra vai para a bolsa; o jogador a recebe no login;
