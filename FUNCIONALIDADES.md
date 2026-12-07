@@ -137,6 +137,11 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Fase 7 — Cliente
 - ⬜ Tela com botões para o To Do List; itens e blocos com visual próprio.
 
+### Depois da Fase 7 — Família de mods (decisão de 2026-12-07)
+- ⬜ **ISH Core:** mod-biblioteca com as partes reaproveitáveis da IA (andar, quebrar blocos respeitando claims, lutar, poções, fugir, bolsa e baús, simulação longe).
+- ⬜ **API pública:** outros mods (do usuário ou de outros desenvolvedores) registram tarefas novas e são avisados do que o JNPC faz.
+- ⬜ O I Still Here reorganizado para usar o Core, com o mesmo comportamento de antes.
+
 ## Atualização antes do release final
 - 🟡 Chamar o jogador de "Jogador" (nunca "dono"), com um comando para escolher como ser chamado. Feito: nenhum texto do mod usa mais a palavra (falas, avisos, config, comentários). Falta: o comando.
 

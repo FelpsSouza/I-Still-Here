@@ -273,6 +273,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** uma contagem por tipo, guardada na memória enquanto o servidor estiver ligado (zerada ao desligar).
 **Lição:** o que identifica alguém numa série de dados precisa ser estável no tempo, mesmo quando é anônimo.
 
+### Um mod que vai virar base de outros mods
+**Problema:** o usuário decidiu que o I Still Here vai ser a base de uma família de mods (dele e de outros desenvolvedores), mas o código foi escrito só para o JNPC: as tarefas são uma lista fechada (`sealed interface JnpcTask` e um `switch` fixo no `JnpcBrain`), as peças de IA recebem o cérebro do JNPC e um `ServerPlayer`, e o mod não dispara eventos próprios.
+**Causa:** a ideia de reaproveitar o mod surgiu depois de cinco fases; até ali, nada pedia uma API.
+**Solução:** nada é reescrito. Depois da Fase 7, uma fase própria separa um mod-biblioteca (ISH Core) com API pública, por refatoração aos poucos, sem mudar o comportamento e repetindo os testes de aceite. Até lá, código novo já nasce separado. Detalhes no `PROXIMOS_PASSOS.md`.
+**Lição:** se um mod pode virar base de outros, decida cedo o que é "público e estável" e o que é interno. Uma API mudando sem aviso quebra todos os mods que dependem dela; por isso ela só deve ser aberta quando as regras estiverem firmes.
+
 ---
 
 ## Lições gerais
