@@ -868,6 +868,53 @@ public class JnpcBrain {
 		this.breaker.tick();
 		// Por último, com o caminho do tick já decidido: com Mau Presságio, não entra em vila.
 		this.raiders.guardVillageBorder();
+		this.logActionChange();
+	}
+
+	/**
+	 * A última ação anotada no log do radar (ver logActionChange). Só na memória: um JNPC recém-criado
+	 * anota a primeira ação dele.
+	 */
+	private String lastActionKey = "";
+
+	/** A ação nova ainda em espera (ver logActionChange) e há quantos ticks ela não muda. */
+	private String pendingActionKey = "";
+	private int pendingActionTicks;
+
+	/**
+	 * Quantos ticks uma ação nova precisa durar para entrar no log do radar. 20 ticks = 1 s: ao escolher a
+	 * tarefa, o JNPC às vezes passa por duas ou três ações no mesmo segundo (patrulha → árvore → folhas),
+	 * e cada uma viraria uma linha sem valor.
+	 */
+	private static final int ACTION_LOG_STABLE_TICKS = 20;
+
+	/**
+	 * Anota no log do radar (ActivityLog) quando o JNPC muda de ação: começa a lutar, foge, troca de
+	 * tarefa, vai guardar a bolsa, volta para casa...
+	 *
+	 * <p>A "chave" da ação é o texto do describe sem os números e sem o que vem entre parênteses: assim
+	 * "patrulhando (raio 8, 3 colhidas)" e "patrulhando (raio 8, 4 colhidas)" são a mesma ação, e o
+	 * log não ganha uma linha a cada planta colhida (os itens já aparecem como "coletou"). A ação nova só
+	 * entra depois de durar ACTION_LOG_STABLE_TICKS.
+	 */
+	private void logActionChange() {
+		String fight = this.raiders.describe() != null ? this.raiders.describe() : this.combat.describe();
+		String text = fight != null ? fight : this.behavior != null ? this.behavior.describe() : "parado";
+		String key = text.replaceAll("\\(.*\\)", "").replaceAll("\\d+", "#").trim();
+		if (key.equals(this.lastActionKey)) {
+			this.pendingActionKey = "";
+			return;
+		}
+		if (!key.equals(this.pendingActionKey)) {
+			this.pendingActionKey = key;
+			this.pendingActionTicks = 0;
+			return;
+		}
+		if (++this.pendingActionTicks >= ACTION_LOG_STABLE_TICKS) {
+			this.lastActionKey = key;
+			this.pendingActionKey = "";
+			dev.istillhere.jnpc.ActivityLog.add(this.jnpc.getUUID(), "action:" + key, text);
+		}
 	}
 
 	/**

@@ -108,3 +108,17 @@ python -m http.server 8765 --bind 127.0.0.1
 Depois abra `http://localhost:8765/tools/radar/radar.html?src=/run/world/i_still_here/radar/radar.json`. Aberta com dois cliques (`file://`), o navegador bloqueia essa leitura: use o botão **Abrir radar.json**.
 
 Viagens: o cartão diz "chega ao destino (x, z)" e o mapa liga o JNPC ao destino com uma linha tracejada. Na ida de uma expedição e na viagem de depósito a ficha não guarda o ponto de partida (ninguém encontra o JNPC no caminho), então ele aparece no destino.
+
+---
+
+## Log de ações
+
+Embaixo das barras, cada cartão mostra as últimas ações do JNPC (até 8 na tela; o servidor guarda 12), a mais nova em cima, com a idade ("há 5 s"):
+
+- **troca de ação:** começou a patrulhar, foi cortar uma árvore, lutando contra um zumbi, voltando para casa... (só entra se durar pelo menos 1 s);
+- **coletou N item:** itens que entraram na bolsa (itens iguais seguidos se juntam);
+- **atacou / levou dano de / matou:** golpes seguidos no mesmo tipo de mob viram "(x3)"; jogadores aparecem como "um jogador";
+- **comeu**, **viajando para ...**, **saiu do mundo** (virou só dados) e **longe por N min: comeu, lutas, itens** (o resumo da sessão longe, na volta);
+- **morreu (morto por ...)**.
+
+O log fica só na memória do servidor: some ao reiniciar e quando o jogador entra (o JNPC acabou).

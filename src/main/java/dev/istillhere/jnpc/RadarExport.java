@@ -27,7 +27,8 @@
  *  - qualquer erro de disco vira um aviso no log (uma vez por minuto no máximo) e o jogo continua.
  *
  * CONEXÕES: registrado em IStillHere (evento ServerTickEvent.Post); lê JnpcSavedData, JnpcPlayer,
- * JnpcBrain, ExpeditionBag e WorkPace (os mesmos dados do /istillhere list).
+ * JnpcBrain, ExpeditionBag e WorkPace (os mesmos dados do /istillhere list), e o ActivityLog (as últimas
+ * ações de cada JNPC).
  */
 package dev.istillhere.jnpc;
 
@@ -206,6 +207,17 @@ public final class RadarExport {
 			} else {
 				entry.addProperty("state", "unknown"); // ficha sem JNPC no mundo (não deveria acontecer)
 			}
+			// Log de ações (ActivityLog): as últimas linhas, da mais nova para a mais antiga, com a idade em
+			// segundos (a página mostra "há N s"). Vale para todos os estados: longe e viajando, o log
+			// guarda o que aconteceu antes e o resumo da sessão longe.
+			JsonArray log = new JsonArray();
+			for (ActivityLog.Entry line : ActivityLog.recent(record.uuid())) {
+				JsonObject item = new JsonObject();
+				item.addProperty("secondsAgo", Math.max(0L, (nowMillis - line.millis()) / 1000L));
+				item.addProperty("text", line.text());
+				log.add(item);
+			}
+			entry.add("log", log);
 			jnpcs.add(entry);
 		}
 		root.add("jnpcs", jnpcs);

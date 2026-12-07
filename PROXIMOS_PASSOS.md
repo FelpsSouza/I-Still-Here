@@ -244,6 +244,19 @@ Jars copiados para `run/mods`, `run/watcher/mods` e `run/bob/mods`: Simple Magne
 - **Análises longas em outros chats:** `ANALISES_PENDENTES.md` (atributos e vida: Apotheosis, Apothic Attributes, AttributeFix, MaxHealthFix, Baubley Heart Canisters; Spice of Life: Carrot Edition).
 - **Ainda a testar (prioridade alta):** ímãs (Simple Magnets, Item Collectors) e Clumps com a bolsa; mochila vestida no Curios; ferramentas do Silent Gear e do Just Dire Things; JNPC usando as ferramentas do ToolBelt.
 
+### Log de ações no radar (pedido do usuário em 2026-12-07)
+
+**Pedido:** "No radar, mostre um log da atual ação do JNPC naquele momento, se coletou um item, está lutando com um monstro, andando etc."
+
+**Como ficou:** `jnpc/ActivityLog` guarda as últimas 12 ações de cada JNPC (só na memória); o `radar.json` traz o campo `log` (texto e idade em segundos) e a página mostra até 8 linhas no cartão. Testado com patrulha ativa à noite: troca de ação, "coletou 7 Jungle Log", "comeu Bread (x2)", "lutando contra Zombie", "atacou Zombie (x2)", "matou Zombie", "saiu do mundo... (simulação longe)" e "longe por 1 min: comeu 0, 0 luta(s), 0 item(ns) na bolsa".
+
+Decisões tomadas pelo Claude (**confirmar com o usuário**):
+1. Uma ação nova só entra no log depois de durar 1 s (ao escolher a tarefa o JNPC passa por duas ou três ações no mesmo segundo).
+2. Repetições com a mesma chave a menos de 10 s se juntam ("atacou Zombie (x3)", "coletou 12 Pedregulho").
+3. Jogadores aparecem como "um jogador" (o radar pode estar com nomes escondidos).
+4. Os nomes de itens e mobs saem no idioma do servidor (inglês no teste).
+5. O log some ao reiniciar o servidor e quando o jogador entra.
+
 ### Tarefa "expedição" (2026-12-07)
 
 **Pedido e decisões do usuário:** nova linha do livro `expedição <bioma|estrutura|desconhecida>`. Cada lugar tem a sua dificuldade; biomas e estruturas (inclusive de mods) são desbloqueados quando o jogador real pisa neles. Lugar não desbloqueado: erro no chat e o livro é corrigido para `expedição desconhecida`. Viagem: "vira dados e viaja pela conta". Destino: "o lugar exato que o jogador pisou" (o mais perto da base). Recompensa: "valor esperado do lugar"; dificuldade = perigo calculado + multiplicador do lugar. **Terras desconhecidas** = explorar qualquer área, mesmo bloqueada, com mais risco e mais recompensa, e recompensas equivalentes às do local real; **só lugares já gerados** (nenhum chunk é criado para a expedição).

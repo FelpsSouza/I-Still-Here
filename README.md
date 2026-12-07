@@ -171,7 +171,7 @@ Ferramenta de debug (não faz parte do release): mostra num mapa em forma de rad
 
 1. No servidor: `/istillhere radar enabled true` (e `/istillhere radar history true` para gravar um replay).
 2. Abra `tools/radar/radar.html` no navegador. Não precisa de internet nem de servidor web.
-3. Clique em **Abrir radar.json** e escolha `<mundo>/i_still_here/radar/radar.json`. No Chrome e no Edge a página se atualiza sozinha; no Firefox, use **Recarregar**. **Abrir histórico** lê o `history.jsonl` da mesma pasta. **Demonstração** mostra dados inventados. Com um servidor web local, `radar.html?src=<caminho do radar.json>` abre já ao vivo (ver `tools/radar/MANUAL.md`).
+3. Clique em **Abrir radar.json** e escolha `<mundo>/i_still_here/radar/radar.json`. No Chrome e no Edge a página se atualiza sozinha; no Firefox, use **Recarregar**. **Abrir histórico** lê o `history.jsonl` da mesma pasta. **Demonstração** mostra dados inventados. Com um servidor web local, `radar.html?src=<caminho do radar.json>` abre já ao vivo (ver `tools/radar/MANUAL.md`). O cartão de cada JNPC mostra as últimas ações dele (coletou, lutou, comeu, viajou, voltou de longe).
 
 O passo a passo completo, com onde fica a pasta do mundo em cada caso, está em [tools/radar/MANUAL.md](tools/radar/MANUAL.md).
 

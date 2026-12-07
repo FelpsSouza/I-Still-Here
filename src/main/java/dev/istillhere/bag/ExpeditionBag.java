@@ -245,7 +245,9 @@ public record ExpeditionBag(List<ItemStack> items, int xp) {
 		while (drops.hasNext()) {
 			ItemEntity drop = drops.next();
 			ItemStack stack = drop.getItem().copy();
+			int before = stack.getCount();
 			insert(jnpc, stack);
+			logCollected(jnpc, drop.getItem(), before - stack.getCount());
 			if (stack.isEmpty()) {
 				drops.remove(); // coube tudo: nada aparece no chão
 			} else {
@@ -273,17 +275,34 @@ public record ExpeditionBag(List<ItemStack> items, int xp) {
 		if (jnpc == null) {
 			return;
 		}
+		dev.istillhere.jnpc.ActivityLog.add(jnpc.getUUID(), "kill:" + event.getEntity().getType().builtInRegistryHolder().getRegisteredName(),
+				"matou " + event.getEntity().getName().getString());
 		Iterator<ItemEntity> drops = event.getDrops().iterator();
 		while (drops.hasNext()) {
 			ItemEntity drop = drops.next();
 			ItemStack stack = drop.getItem().copy();
+			int before = stack.getCount();
 			insert(jnpc, stack);
+			logCollected(jnpc, drop.getItem(), before - stack.getCount());
 			if (stack.isEmpty()) {
 				drops.remove();
 			} else {
 				drop.setItem(stack);
 			}
 		}
+	}
+
+	/**
+	 * Anota no log do radar (ActivityLog) os itens que entraram na bolsa. Itens iguais seguidos se juntam
+	 * numa linha só ("coletou 12 Pedregulho").
+	 *
+	 * @param jnpc    o JNPC
+	 * @param item    o item (só para o nome e o ID; a quantidade vem em {@code entered})
+	 * @param entered quantos entraram na bolsa (0 = nada a anotar)
+	 */
+	private static void logCollected(JnpcPlayer jnpc, ItemStack item, int entered) {
+		dev.istillhere.jnpc.ActivityLog.add(jnpc.getUUID(), "item:" + item.getItem().builtInRegistryHolder().getRegisteredName(),
+				"coletou %d " + item.getHoverName().getString(), entered);
 	}
 
 	/**

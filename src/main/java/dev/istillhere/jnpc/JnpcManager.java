@@ -353,6 +353,7 @@ public final class JnpcManager {
 		// A sessão de trabalho acaba (WorkPace): a próxima saída começa sem cansaço. ORDEM: depois do
 		// cálculo longe (FarSimulation.onPlayerLoggedIn, prioridade HIGH), que ainda usa o começo da sessão.
 		WorkPace.endSession(player);
+		ActivityLog.clear(player.getUUID()); // o JNPC acabou: o próximo começa com o log do radar limpo
 		if (RECENTLY_REMOVED.remove(player.getUUID()) != null) {
 			IStillHere.LOGGER.info("{} logged in: state restored from their JNPC (at {} in {})",
 					player.getPlainTextName(), player.blockPosition().toShortString(), player.level().dimension().identifier());
@@ -1121,6 +1122,11 @@ public final class JnpcManager {
 		} else {
 			IStillHere.LOGGER.info("JNPC of {} is traveling to its expedition chest and back ({} s)", jnpc.getPlainTextName(), millis / 1000L);
 		}
+		// Log do radar (ActivityLog): para onde e quanto tempo.
+		ActivityLog.add(jnpc.getUUID(), "trip:" + departureTick, String.format(java.util.Locale.ROOT, "viajando para %s (%d blocos, %d s)",
+				meetable ? "casa" : ExpeditionPlaces.state(jnpc).filter(state -> state.phase() == dev.istillhere.data.ExpeditionState.Phase.GOING)
+						.isPresent() ? "o lugar da expedição" : "o Baú de Expedição e de volta",
+				(long) travelDistance(jnpc, home), millis / 1000L));
 		// Texto neutro: a mesma saída serve para a volta para casa, a ida da expedição e a viagem de depósito.
 		jnpc.connection.disconnect(Component.literal("Viajando"));
 	}
@@ -1231,6 +1237,7 @@ public final class JnpcManager {
 		if (jnpc.isLeavingForFar()) {
 			// Virou "só dados" (Fase 4): a ficha fica (com o lugar) e o JNPC volta pela FarSimulation.
 			IStillHere.LOGGER.info("JNPC of {} left the world: it is now data only", jnpc.getPlainTextName());
+			ActivityLog.add(jnpc.getUUID(), "far-start", "saiu do mundo: nenhum jogador perto, agora é só dados (simulação longe)");
 			return;
 		}
 		if (serverStopping) {

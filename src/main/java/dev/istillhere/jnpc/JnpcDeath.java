@@ -262,6 +262,7 @@ public final class JnpcDeath {
 		}
 		String reason = keep ? "keepInventory ou lápide" : "sem keepInventory";
 		IStillHere.LOGGER.info("JNPC of {} died (killed by {}; {}): {} item(s) worn, {}", player.getPlainTextName(), killer, reason, worn, bagText);
+		ActivityLog.add(player.getUUID(), "death", "morreu (morto por " + killer + "): " + bagText);
 		OwnerNotices.add(player, "Seu JNPC morreu na exploração (morto por " + killer + "). " + capitalize(bagText) + "; "
 				+ worn + " item(ns) perderam durabilidade.");
 	}

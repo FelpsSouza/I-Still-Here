@@ -66,7 +66,8 @@ public final class CombatEvents {
 	}
 
 	/**
-	 * Depois do dano: avisa o combate de quem machucou o JNPC (autodefesa).
+	 * Depois do dano: avisa o combate de quem machucou o JNPC (autodefesa) e anota os golpes, dados e
+	 * levados, no log do radar.
 	 *
 	 * <p>{@code getEntity()} da fonte de dano é o "culpado": quem bateu, ou quem atirou a flecha
 	 * (a flecha em si é a {@code getDirectEntity()}).
@@ -74,9 +75,19 @@ public final class CombatEvents {
 	 * @param event evento do NeoForge, com a entidade e a fonte do dano
 	 */
 	public static void onLivingDamagePost(LivingDamageEvent.Post event) {
+		// Log do radar (ActivityLog): golpe dado por um JNPC. Golpes seguidos no mesmo tipo de mob viram
+		// uma linha só, com a contagem.
+		if (event.getSource().getEntity() instanceof JnpcPlayer hitter && event.getEntity() != hitter) {
+			dev.istillhere.jnpc.ActivityLog.add(hitter.getUUID(), "hit:" + event.getEntity().getType().builtInRegistryHolder().getRegisteredName(),
+					"atacou " + logName(event.getEntity()));
+		}
 		if (!(event.getEntity() instanceof JnpcPlayer jnpc) || jnpc.brain() == null) {
 			return;
 		}
+		// Log do radar: golpe levado (de um mob, ou do ambiente: queda, lava, fome...).
+		String from = event.getSource().getEntity() != null ? logName(event.getSource().getEntity())
+				: event.getSource().type().msgId();
+		dev.istillhere.jnpc.ActivityLog.add(jnpc.getUUID(), "hurt:" + from, "levou dano de " + from);
 		if (event.getSource().getEntity() instanceof LivingEntity attacker && attacker != jnpc) {
 			jnpc.brain().onHurtBy(attacker);
 		}
@@ -97,5 +108,16 @@ public final class CombatEvents {
 			event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
 			IStillHere.LOGGER.info("Blocked Raid Omen on the JNPC of {}: no raids while the owner is offline", jnpc.getPlainTextName());
 		}
+	}
+
+	/**
+	 * Nome de uma entidade para o log do radar. Jogadores (e outros JNPCs) viram "um jogador": o radar
+	 * pode estar com os nomes escondidos (radar.show_names), e o log não pode revelá-los.
+	 *
+	 * @param entity a entidade
+	 * @return o nome
+	 */
+	private static String logName(net.minecraft.world.entity.Entity entity) {
+		return entity instanceof net.minecraft.world.entity.player.Player ? "um jogador" : entity.getName().getString();
 	}
 }

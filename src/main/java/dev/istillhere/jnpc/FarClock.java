@@ -584,7 +584,7 @@ public final class FarClock {
 		// As idas ao baú por causa dos drops das lutas (Fase 5, etapa 2) saem do tempo de trabalho.
 		long fightTrips = FarCombat.apply(player, result.fights(), farRecord);
 		// Rendimento da tarefa (etapa 6): valor esperado dos blocos anotados ao sair do mundo.
-		FarWork.apply(player, farRecord, Math.max(0L, result.taskTicks() - fightTrips));
+		FarWork.Summary work = FarWork.apply(player, farRecord, Math.max(0L, result.taskTicks() - fightTrips));
 		player.setData(ModAttachments.FAR_CLOCK_APPLIED, session);
 		IStillHere.LOGGER.info("Far clock of {}: {} min away, ate {} item(s) {}, hunger {}, saturation {}, health {}{}{}",
 				player.getPlainTextName(), elapsed / 1200L, result.totalEaten(), result.eaten(), result.food(),
@@ -595,6 +595,11 @@ public final class FarClock {
 		if (result.fights().fights() > 0) {
 			IStillHere.LOGGER.info("Far fights of {}: {}", player.getPlainTextName(), result.fights().describe());
 		}
+		// Log do radar (ActivityLog): o resumo da sessão longe numa linha (o que aconteceu enquanto o JNPC
+		// era só dados). A chave leva a sessão, para duas sessões seguidas nunca se juntarem.
+		ActivityLog.add(player.getUUID(), "far:" + session, String.format(java.util.Locale.ROOT,
+				"longe por %d min: comeu %d, %d luta(s), %d item(ns) na bolsa%s", elapsed / 1200L, result.totalEaten(),
+				result.fights().fights(), work == null ? 0 : work.items(), result.end() == End.NONE ? "" : " (fim: " + endText(result.end()) + ")"));
 		return Optional.of(result);
 	}
 
@@ -672,5 +677,22 @@ public final class FarClock {
 			}
 			return;
 		}
+	}
+
+	/**
+	 * Texto curto, em português, de como acabou uma sessão longe (para o log do radar).
+	 *
+	 * @param end o fim
+	 * @return o texto
+	 */
+	private static String endText(End end) {
+		return switch (end) {
+			case NONE -> "nenhum";
+			case STARVATION -> "sem comida";
+			case FULL_BAG -> "bolsa cheia sem onde guardar";
+			case INACTIVITY -> "tempo máximo de atividade";
+			case EXPEDITION_DONE -> "trabalho da expedição acabou";
+			case DEATH -> "morreu numa luta";
+		};
 	}
 }

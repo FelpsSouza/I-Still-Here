@@ -303,6 +303,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** o sorteio prefere as regiões que o dono ainda não desbloqueou; só se ele conhece todas vale qualquer uma.
 **Lição:** "sortear qualquer coisa" quase nunca é o que o jogador espera; pense no que dá sentido ao nome da regra ("desconhecida").
 
+### Ações que piscavam no log do radar
+**Problema (log de ações):** ao escolher a tarefa, o radar mostrava "patrulhando", "cortando uma árvore", "quebrando folhas" e "patrulhando" de novo, tudo no mesmo segundo.
+**Causa:** o JNPC testa as ações possíveis em sequência (a patrulha acha uma árvore, a árvore pede as folhas, a primeira tentativa volta para a patrulha), e cada troca virava uma linha.
+**Solução:** uma ação nova só entra no log depois de durar 1 s (`ACTION_LOG_STABLE_TICKS`), e a chave da ação ignora números e o que está entre parênteses (contadores que mudam a cada planta colhida).
+**Lição:** um log para pessoas lerem precisa filtrar o "ruído" do código: anote o que durou, não cada passo intermediário.
+
 ---
 
 ## Lições gerais
