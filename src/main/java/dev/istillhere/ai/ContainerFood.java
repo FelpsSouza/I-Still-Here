@@ -1,0 +1,151 @@
+/*
+ * ContainerFood.java: a comida guardada DENTRO de itens com inventário (mochilas de outros mods, como a
+ * Sophisticated Backpacks; e qualquer outro item que tenha inventário pela API do NeoForge). Opção B das
+ * mochilas (decisão do usuário na Fase 5, confirmada na etapa 8 em 2026-12-07): o JNPC come primeiro a
+ * comida solta do inventário; quando ela acaba, come a de dentro das mochilas.
+ *
+ * CAPABILITY DE ITEM: assim como um bloco pode oferecer "um inventário" (Capabilities.Item.BLOCK, usado
+ * no Baú de Expedição), um ITEM também pode (Capabilities.Item.ITEM). Quem oferece é o mod do item; o
+ * nosso código não sabe que é uma mochila, nem de qual mod: pergunta "você tem inventário?" e, se sim,
+ * lê e tira itens por um ResourceHandler. Por isso não há nenhum ID de mochila fixo no código.
+ *
+ * ITEMACCESS: a capability de um item precisa saber ONDE o item está (para poder mudá-lo, por exemplo
+ * gravar o novo conteúdo da mochila). ItemAccess.forPlayerSlot diz "no espaço N do inventário deste
+ * jogador".
+ *
+ * TRANSAÇÃO: tirar um item de um ResourceHandler acontece dentro de uma transação; só depois do
+ * commit a mudança vale. Sem commit (ou com erro no meio), nada muda: não há como perder nem duplicar
+ * a comida.
+ *
+ * CONEXÕES: usado pelo JnpcHunger (comer ao vivo) e pelo FarClock (comer na conta longe). A regra de
+ * "o que é comida" é a mesma de JnpcHunger.isEdible.
+ */
+package dev.istillhere.ai;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Comida dentro de mochilas (e outros itens com inventário) do inventário do jogador.
+ */
+public final class ContainerFood {
+
+	/**
+	 * Quantos espaços do inventário são olhados: os 36 comuns (barra de atalhos + mochila do jogador).
+	 * Armadura e mão secundária ficam de fora (uma mochila vestida nas costas, em mods que permitem,
+	 * fica para depois: TODO(fase7) se algum mod do ATM usar esse espaço).
+	 */
+	private static final int MAIN_SLOTS = Inventory.INVENTORY_SIZE;
+
+	/**
+	 * Uma comida dentro de um item com inventário.
+	 *
+	 * @param inventorySlot espaço do inventário do jogador onde está a mochila
+	 * @param index         posição da comida dentro da mochila
+	 * @param resource      o item (tipo e componentes), sem a quantidade
+	 * @param amount        quantas unidades há nessa posição
+	 * @param food          quanto enche (componente FOOD)
+	 */
+	public record Entry(int inventorySlot, int index, ItemResource resource, int amount, FoodProperties food) {
+	}
+
+	/** Construtor privado: a classe só tem métodos estáticos. */
+	private ContainerFood() {
+	}
+
+	/**
+	 * O inventário de dentro do item de um espaço, se ele tiver.
+	 *
+	 * @param player o jogador (o JNPC ou o jogador que entrou)
+	 * @param slot   o espaço do inventário
+	 * @return o inventário do item, ou {@code null} se o espaço está vazio ou o item não tem inventário
+	 */
+	private static @Nullable ResourceHandler<ItemResource> handler(ServerPlayer player, int slot) {
+		if (player.getInventory().getItem(slot).isEmpty()) {
+			return null;
+		}
+		return ItemAccess.forPlayerSlot(player, slot).getCapability(Capabilities.Item.ITEM);
+	}
+
+	/**
+	 * Lista a comida que o JNPC aceita (JnpcHunger.isEdible) dentro dos itens com inventário.
+	 *
+	 * @param player o jogador
+	 * @return as comidas, na ordem dos espaços (vazia se não há mochila ou comida)
+	 */
+	public static List<Entry> list(ServerPlayer player) {
+		List<Entry> entries = new ArrayList<>();
+		for (int slot = 0; slot < MAIN_SLOTS; slot++) {
+			ResourceHandler<ItemResource> handler = handler(player, slot);
+			if (handler == null) {
+				continue;
+			}
+			for (int index = 0; index < handler.size(); index++) {
+				ItemResource resource = handler.getResource(index);
+				int amount = handler.getAmountAsInt(index);
+				if (resource.isEmpty() || amount <= 0) {
+					continue;
+				}
+				ItemStack sample = resource.toStack(1);
+				if (JnpcHunger.isEdible(sample)) {
+					entries.add(new Entry(slot, index, resource, amount, sample.get(DataComponents.FOOD)));
+				}
+			}
+		}
+		return entries;
+	}
+
+	/**
+	 * A comida que enche MENOS dentro das mochilas (mesma ordem de consumo do inventário).
+	 *
+	 * @param player o jogador
+	 * @return a comida, ou {@code null} se não há
+	 */
+	public static @Nullable Entry cheapest(ServerPlayer player) {
+		Entry best = null;
+		for (Entry entry : list(player)) {
+			if (best == null || entry.food().nutrition() < best.food().nutrition()) {
+				best = entry;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * Tira UMA unidade de uma comida de dentro da mochila.
+	 *
+	 * <p>ARMADILHA: confere de novo o que está na posição (a mochila pode ter mudado desde a lista) e
+	 * só tira se for o mesmo item. Se a mochila sumiu ou mudou, devolve vazio e nada acontece.
+	 *
+	 * @param player        o jogador
+	 * @param inventorySlot espaço da mochila
+	 * @param index         posição da comida dentro dela
+	 * @param resource      o item esperado
+	 * @return a unidade tirada (quantidade 1), ou {@link ItemStack#EMPTY} se não deu
+	 */
+	public static ItemStack takeOne(ServerPlayer player, int inventorySlot, int index, ItemResource resource) {
+		ResourceHandler<ItemResource> handler = handler(player, inventorySlot);
+		if (handler == null || index >= handler.size() || !handler.getResource(index).equals(resource)) {
+			return ItemStack.EMPTY;
+		}
+		try (Transaction transaction = Transaction.openRoot()) {
+			int taken = handler.extract(index, resource, 1, transaction);
+			if (taken != 1) {
+				return ItemStack.EMPTY; // sem commit: nada mudou
+			}
+			transaction.commit();
+		}
+		return resource.toStack(1);
+	}
+}

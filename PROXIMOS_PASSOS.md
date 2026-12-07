@@ -80,7 +80,7 @@ Testado com servidor + Bob + Watcher: pinheiro gigante de 21 andares (85 troncos
 5. 24 h de inatividade e limite de JNPCs (5) com fila.
 6. Phantoms, sono e `/list`.
 7. Configuração completa: as regras fixas no código vão para a config.
-8. Compatibilidade com o ATM11 (lápide `epitaphs`, FTB Chunks, armazenamentos, mochilas: opção A, e B nos testes).
+8. ~~Compatibilidade com o ATM11~~ **concluída** (ver "Etapa 8 concluída").
 9. Fechamento.
 
 ### "Jogador", não "dono" (pedido do usuário em 2026-12-07: "o quanto antes")
@@ -154,7 +154,7 @@ O `PRIORIDADES.md` é a ordem de decisão do JNPC no jogo (o usuário reorganiza
 - Pontes agachado: **feitas e testadas** (ver a seção do modo pacífico e pontes). Falta gravar as pontes temporárias na ficha (hoje só na memória: depois de um crash, a ponte fica no mundo). `TODO(fase5)` no `BridgeBuilder`.
 - Oscilação depois da fuga (volta ao trabalho por 1 s e foge de novo) e queda de beira alta na fuga: propostas marcadas com 🆕 no `PRIORIDADES.md`.
 - Testes do fechamento da Fase 5 (baú infinito, todas as árvores e as vinhas da selva, mobs hostis e neutros, piglins e ouro, perigo longe).
-- Etapa 8 (compatibilidade ATM11): copiar os jars para `run/mods` pede permissão do usuário.
+- Etapa 8 (compatibilidade ATM11): **concluída** (ver "Etapa 8 concluída"); falta só o teste da mochila Sophisticated aberta pelo jogador.
 - Fechamento da Fase 5: `DESIGN.md` e `CLAUDE.md` (perguntar antes).
 - Perguntas abertas: decisões "confirmar" das árvores grandes e da etapa 5.
 - **Respostas do usuário (2026-12-07), já aplicadas:**
@@ -199,6 +199,15 @@ O usuário pediu uma visão de radar dos JNPCs fora do jogo, para acompanhamento
 ### Criativo e espectador não viram JNPC (pergunta do usuário em 2026-12-07)
 
 O usuário notou que o Bob saiu no criativo e o JNPC continuou no criativo (o modo de jogo vem do `.dat`): invencível, sem fome, sem desgaste e sem drops (bolsa vazia), e longe a conta o trataria como sobrevivência. **Decisão do usuário:** quem sai no criativo ou no espectador **não vira JNPC**. Feito em `JnpcManager.onPlayerLoggedOut` e conferido de novo no `JnpcManager.spawn` (fichas antigas, reinício, fila, volta do "longe"): a ficha é apagada e o `.dat` fica como estava. Testado: depois do reinício, a ficha do Bob (salvo no criativo) foi recusada ("saved player is in creative mode"); o Watcher saiu no criativo e nenhum JNPC foi criado.
+
+### Etapa 8 concluída (compatibilidade com o ATM11, 2026-12-07)
+
+**Permissão do usuário:** copiar só os jars de teste da instalação do ATM11 (0.11.1-beta) para `run/mods`, `run/bob/mods` e `run/watcher/mods` (pastas ignoradas pelo git): Epitaphs; FTB Chunks, Library e Teams; Architectury; Sophisticated Backpacks, Storage e Core; Functional Storage e Titanium; Refined Storage; AE2 e GuideMe; Apotheosis, Apothic Attributes/Spawners/Enchanting e Placebo; Lootr; Curios (20 jars). Servidor e clientes abriram sem erro.
+- **Lápide:** `epitaphs` entrou na lista padrão de `risk.grave_mods`. Testado: morte do JNPC (dano 1000) seguiu a regra da lápide (bolsa inteira, 3 itens desgastados, XP 50 → 25); nenhuma lápide (`epitaphs:grave`) nem item no chão.
+- **FTB Chunks:** Watcher fez claim de um chunk com uma árvore. O "coletar" pulou os troncos ("a quebra foi recusada"), a patrulha tentou a árvore uma vez e desistiu (sem repetir). Baú de Expedição dentro do claim: não abriu, os 10 baús temporários foram recusados e a bolsa ficou com o JNPC (regra do "sem solução").
+- **Armazenamentos:** bolsa de 1728 itens. Baú e barril do Sophisticated Storage, gaveta `oak_1` do Functional Storage e barril vanilla: 1728 depositados. Interface do Refined Storage (controlador criativo + bloco de 64k) e do AE2 (célula de energia criativa): 576 por vez (9 pilhas), o resto num baú temporário. ME Chest do AE2: o teste não conseguiu pôr a célula de armazenamento por comando (0 depositados, comportamento certo para um ME Chest vazio).
+- **Mochilas, opção B (decisão do usuário nesta etapa):** `ai/ContainerFood.java`. Sem comida solta, o JNPC come de dentro de itens com inventário (capability de item), ao vivo (`JnpcHunger`) e na conta longe (`FarClock`, chave a partir de `CONTAINER_KEY_BASE`). Comando novo `/ish debug packitem`. Testado com uma caixa de shulker (10 bifes): comeu 1 ao vivo (fome 6 → 14), a conta longe previu 851 min e, em 300 min longe, comeu 3; sobraram 6 na caixa (sem duplicar nem perder). **Pendente:** a mochila do Sophisticated Backpacks recusou a inserção pelo comando (0 itens), provavelmente porque ainda não tinha sido aberta (o conteúdo dela é criado na primeira abertura); falta o teste com o jogador abrindo a mochila e pondo comida.
+- Não testados ainda: sorte do Apotheosis nos drops longe (já conferido no código, decisão 6) e Lootr.
 
 ### Etapa 7 concluída (configuração completa)
 

@@ -24,6 +24,9 @@
  *                                       inquebráveis; pedido do usuário em 2026-12-07)
  *   /istillhere debug tools <jogador> finite|infinite -> tira ou devolve o "inquebrável" das ferramentas
  *                                       Debug do inventário (para testar o desgaste)
+ *   /istillhere debug packitem <jogador> <espaço> "<item>" <quantidade> -> põe itens DENTRO do item com
+ *                                       inventário (mochila) de um espaço do inventário do jogador, pela API
+ *                                       do NeoForge (teste da opção B das mochilas, Fase 5, etapa 8)
  *   /istillhere debug tp <jogador> <x y z>   -> traz o JNPC (no mundo) para o bloco, na mesma dimensão
  *   /istillhere debug tp <jogador> here      -> traz o JNPC para onde está quem digitou (teste: devolver o
  *                                       JNPC à área de testes quando ele cai ou foge para longe)
@@ -134,6 +137,9 @@ public final class IStillHereCommand {
 	/** Nome do argumento de quantidade do /istillhere debug bagitem. */
 	private static final String COUNT_ARGUMENT = "quantidade";
 
+	/** Nome do argumento "espaço do inventário" (0 a 35) do /istillhere debug packitem. */
+	private static final String SLOT_ARGUMENT = "espaco";
+
 	/** Máximo de horas do /istillhere debug worktime (uma semana). */
 	private static final double MAX_DEBUG_WORK_HOURS = 168.0;
 
@@ -225,6 +231,12 @@ public final class IStillHereCommand {
 				.then(Commands.literal("fillbag")
 						.then(jnpcArgument()
 								.executes(IStillHereCommand::debugFillBag)))
+				.then(Commands.literal("packitem")
+						.then(Commands.argument(PLAYER_ARGUMENT, EntityArgument.player())
+								.then(Commands.argument(SLOT_ARGUMENT, IntegerArgumentType.integer(0, 35))
+										.then(Commands.argument(ITEM_ARGUMENT, StringArgumentType.string())
+												.then(Commands.argument(COUNT_ARGUMENT, IntegerArgumentType.integer(1, MAX_DEBUG_BAG_ITEMS))
+														.executes(IStillHereCommand::debugPackItem))))))
 				.then(Commands.literal("bagitem")
 						.then(jnpcArgument()
 								.then(Commands.argument(ITEM_ARGUMENT, StringArgumentType.string())
@@ -546,6 +558,53 @@ public final class IStillHereCommand {
 		ExpeditionBag.insert(found.get(), stack); // insert diminui a pilha pelo que coube
 		int added = asked - stack.getCount();
 		source.sendSuccess(() -> Component.literal(added + "x " + id + " na bolsa de " + found.get().getPlainTextName() + "."), true);
+		return added > 0 ? 1 : 0;
+	}
+
+	/**
+	 * Executa /istillhere debug packitem &lt;jogador&gt; &lt;espaço&gt; "&lt;item&gt;" &lt;quantidade&gt;: põe itens
+	 * dentro do item com inventário (uma mochila de outro mod) que está num espaço do inventário. Usa a
+	 * mesma capability que o JNPC usa para comer de dentro da mochila (ContainerFood), então serve para
+	 * preparar o teste sem abrir a mochila na mão. Mochilas como a Sophisticated Backpacks guardam o
+	 * conteúdo fora do item, por isso o /give não basta.
+	 *
+	 * @param context contexto do comando
+	 * @return 1 se pôs algo
+	 * @throws CommandSyntaxException se o jogador não estiver online
+	 */
+	private static int debugPackItem(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		CommandSourceStack source = context.getSource();
+		ServerPlayer player = EntityArgument.getPlayer(context, PLAYER_ARGUMENT);
+		int slot = IntegerArgumentType.getInteger(context, SLOT_ARGUMENT);
+		String id = StringArgumentType.getString(context, ITEM_ARGUMENT);
+		Identifier key = Identifier.tryParse(id);
+		Optional<Item> item = key == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(key);
+		if (item.isEmpty() || item.get() == Items.AIR) {
+			source.sendFailure(Component.literal("Item desconhecido: " + id + "."));
+			return 0;
+		}
+		if (player.getInventory().getItem(slot).isEmpty()) {
+			source.sendFailure(Component.literal("O espaço " + slot + " está vazio."));
+			return 0;
+		}
+		net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> handler =
+				net.neoforged.neoforge.transfer.access.ItemAccess.forPlayerSlot(player, slot)
+						.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.ITEM);
+		if (handler == null) {
+			source.sendFailure(Component.literal("O item do espaço " + slot + " não tem inventário."));
+			return 0;
+		}
+		int count = IntegerArgumentType.getInteger(context, COUNT_ARGUMENT);
+		int inserted;
+		try (net.neoforged.neoforge.transfer.transaction.Transaction transaction =
+				net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
+			inserted = net.neoforged.neoforge.transfer.ResourceHandlerUtil.insertStacking(handler,
+					net.neoforged.neoforge.transfer.item.ItemResource.of(item.get()), count, transaction);
+			transaction.commit();
+		}
+		int added = inserted;
+		source.sendSuccess(() -> Component.literal(added + "x " + id + " dentro do item do espaço " + slot + " de "
+				+ player.getPlainTextName() + "."), true);
 		return added > 0 ? 1 : 0;
 	}
 

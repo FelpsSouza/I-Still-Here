@@ -14,6 +14,8 @@
  *  - SÓ COME EM SEGURANÇA (pedido do usuário em 2026-12-07): fugindo, lutando ou atacado há pouco
  *    (JnpcBrain.isInDanger), espera o perigo passar, a menos que a vida esteja abaixo de
  *    hunger.danger_eat_health (padrão 12 = 6 corações). Aí come para a regeneração voltar e sobreviver;
+ *  - MOCHILAS (opção B, Fase 5, etapa 8): sem comida solta no inventário, come a de dentro de itens com
+ *    inventário (mochilas de outros mods; ver ContainerFood). "Sem comida" só quando não há nenhuma;
  *  - nunca come os itens da tag i_still_here:jnpc_inedible (maçã dourada, carne podre...);
  *  - "sem comida" = nenhuma comida aceita no inventário e fome até hunger.starving_level (6). Aí o
  *    cérebro troca a tarefa pelo StarvingBehavior (patrulha, parada e saída do servidor).
@@ -132,12 +134,18 @@ public class JnpcHunger {
 			JnpcManager.saveStarvingTicks(this.jnpc, this.starvingTicks);
 		}
 		int slot = this.findCheapestFood();
-		if (slot >= 0) {
+		// Só procura nas mochilas quando o inventário não tem comida solta (ela vem primeiro).
+		ContainerFood.Entry packed = slot >= 0 ? null : ContainerFood.cheapest(this.jnpc);
+		if (slot >= 0 || packed != null) {
 			// Em perigo, comer espera (o tempo de comer é tempo sem fugir nem lutar), salvo com a vida baixa.
 			if (brain.isInDanger() && this.jnpc.getHealth() >= IStillHereConfig.HUNGER_DANGER_EAT_HEALTH.get()) {
 				return;
 			}
-			this.tryEat(slot);
+			if (slot >= 0) {
+				this.tryEat(slot);
+			} else {
+				this.tryEatPacked(packed);
+			}
 		} else if (!this.isStarving() && this.jnpc.getFoodData().getFoodLevel() <= IStillHereConfig.HUNGER_STARVING_LEVEL.get()) {
 			this.startStarving(brain);
 		}
@@ -214,6 +222,33 @@ public class JnpcHunger {
 		}
 		IStillHere.LOGGER.info("JNPC of {} ate {} (hunger now {}{})", this.jnpc.getPlainTextName(), name,
 				food.getFoodLevel(), fits ? "" : ", eaten early to heal");
+	}
+
+	/**
+	 * Como {@link #tryEat}, para uma comida de dentro de uma mochila (ContainerFood): tira uma unidade da
+	 * mochila e a come pelo mesmo método do jogo. O recipiente que sobra (a tigela do ensopado) vai para
+	 * o inventário ou, sem espaço, para o chão aos pés do JNPC.
+	 *
+	 * @param entry a comida
+	 */
+	private void tryEatPacked(ContainerFood.Entry entry) {
+		FoodData food = this.jnpc.getFoodData();
+		boolean fits = entry.food().nutrition() <= FoodConstants.MAX_FOOD - food.getFoodLevel();
+		boolean needsToHeal = this.jnpc.isHurt() && food.getFoodLevel() < FoodConstants.HEAL_LEVEL;
+		if (!fits && !needsToHeal) {
+			return;
+		}
+		ItemStack one = ContainerFood.takeOne(this.jnpc, entry.inventorySlot(), entry.index(), entry.resource());
+		if (one.isEmpty()) {
+			return; // a mochila mudou: tenta de novo no próximo segundo
+		}
+		String name = one.getHoverName().getString();
+		ItemStack leftover = one.finishUsingItem(this.jnpc.level(), this.jnpc);
+		if (!leftover.isEmpty() && !this.jnpc.getInventory().add(leftover)) {
+			this.jnpc.drop(leftover, false);
+		}
+		IStillHere.LOGGER.info("JNPC of {} ate {} from a container item in slot {} (hunger now {}{})", this.jnpc.getPlainTextName(),
+				name, entry.inventorySlot(), food.getFoodLevel(), fits ? "" : ", eaten early to heal");
 	}
 
 	/**

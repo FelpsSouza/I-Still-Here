@@ -137,6 +137,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `ai/JnpcBehavior.java` | O "contrato" de um comportamento (cada tarefa implementa `tick`, `describe` e `workload`). |
 | `ai/Workload.java` | O "peso" da atividade (pesada, andar, esperando a caça, parado), que decide o custo de fome. |
 | `ai/JnpcHunger.java` | **A fome** (etapa 1): cobra o custo da atividade, faz o JNPC comer (da comida que enche menos para a que enche mais; ferido, come antes para regenerar; em perigo, só abaixo de `hunger.danger_eat_health`, ver `JnpcBrain.isInDanger`) e percebe o "sem comida". |
+| `ai/ContainerFood.java` | **Comida dentro de mochilas** (opção B, Fase 5, etapa 8): pela capability de item do NeoForge (`Capabilities.Item.ITEM`), acha e tira comida de dentro de qualquer item com inventário (mochilas de mods, caixa de shulker). Usada pelo `JnpcHunger` (ao vivo) e pelo `FarClock` (na conta longe, chave a partir de `CONTAINER_KEY_BASE`). |
 | `ai/StarvingBehavior.java` | O "sem comida": patrulha a base por `hunger.starving_patrol_time`, fica parado por `hunger.starving_idle_time` e sai do servidor de vez. |
 | `ai/PatrolBehavior.java` | Patrulha: pontos aleatórios dentro do raio em volta da base; colhe, corta árvores e caça (só no modo ativo); bolsa cheia → baú ou modo bolsa cheia; evita áreas com pillager e vilas (com Mau Presságio). |
 | `ai/FollowBehavior.java` | Seguir: anda atrás do alvo, atravessa o mesmo portal e desiste com aviso (End, `/tp`, logout, longe demais). |

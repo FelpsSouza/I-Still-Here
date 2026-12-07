@@ -104,12 +104,18 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ **Radar dos JNPCs** (ferramenta de debug, fora do release; para ver o que os JNPCs longe dos jogadores fazem): com `/istillhere radar enabled true`, o servidor grava `radar.json` na pasta do mundo e a página `tools/radar/radar.html` mostra os JNPCs (trabalhando, longe ou viajando), a base, o raio da tarefa, os jogadores e a fila, com rastros, replay do histórico e modo demonstração. Privacidade: coordenadas deslocadas por padrão, nomes anônimos e jogadores de fora são opcionais.
 - ✅ Apelidos de alvo, falas do JNPC, comidas proibidas e blocos da torre podem ser trocados por datapack.
 
+### Compatibilidade com o All The Mods 11 (Fase 5, etapa 8; testado com os mods do pack)
+- ✅ **Lápide (Epitaphs):** com o mod instalado, a morte do JNPC segue a regra da lápide (nada se perde, desgaste nos itens, metade do XP da bolsa). Não aparece lápide nem item no chão.
+- ✅ **Claims (FTB Chunks):** dentro do claim de outro time, o JNPC não quebra blocos, não abre o Baú de Expedição e não põe baú temporário. Ele desiste do bloco uma vez, sem ficar tentando.
+- ✅ **Armazenamentos de mods como Baú de Expedição:** baú e barril do Sophisticated Storage e gaveta do Functional Storage recebem a bolsa inteira. A "interface" do Refined Storage e do AE2 recebe 9 pilhas por vez (passa para a rede aos poucos), e o resto vai para um baú temporário, como num baú cheio.
+- ✅ **Comida dentro de mochilas (opção B):** sem comida solta no inventário, o JNPC come a de dentro de itens com inventário (mochilas de mods, caixa de shulker), ao vivo e na conta longe. Primeiro a comida solta.
+
 ---
 
 ## Parte 2 — O que está planejado
 
 ### Fase 5 — Equilíbrio (etapas que faltam)
-- ⬜ Compatibilidade com o All The Mods 11: lápide (epitaphs), FTB Chunks, armazenamentos, mochilas.
+- ⬜ Mochila do Sophisticated Backpacks: confirmar que o JNPC come de dentro depois que o jogador a abre pela primeira vez (com a caixa de shulker já funciona).
 - ⬜ Teste do "baú infinito": funil embaixo do Baú de Expedição levando os itens para outro baú duplo.
 - ⬜ Teste de corte de todas as árvores do Minecraft vanilla (e rever o corte das vinhas da selva com tesoura).
 - ⬜ Teste do comportamento com mobs hostis e neutros.

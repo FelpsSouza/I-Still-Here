@@ -38,6 +38,7 @@
 package dev.istillhere.jnpc;
 
 import dev.istillhere.IStillHere;
+import dev.istillhere.ai.ContainerFood;
 import dev.istillhere.ai.JnpcHunger;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
@@ -122,7 +123,7 @@ public final class FarClock {
 	 * @param health         vida final
 	 * @param starvingTicks  relógio do "sem comida" no fim (-1 = ainda há comida)
 	 * @param fullBagTicks   relógio da bolsa cheia no fim (-1 = fora do modo)
-	 * @param eaten          quantas unidades foram comidas de cada espaço do inventário, na ordem
+	 * @param eaten          quantas unidades foram comidas de cada espaço do inventário (comida de dentro de mochila: chave a partir de CONTAINER_KEY_BASE), na ordem
 	 * @param fights         o que as lutas esperadas deixaram (etapa 4; FarCombat)
 	 * @param taskTicks      quanto tempo o JNPC passou fazendo a linha do livro (sem o "sem comida" e o
 	 *                       modo bolsa cheia); o FarWork transforma isso em rendimento (etapa 6)
@@ -137,10 +138,26 @@ public final class FarClock {
 		}
 	}
 
+	/**
+	 * Chave de uma comida de dentro de mochila no mapa "eaten" (Fase 5, etapa 8): a partir deste número,
+	 * a chave é CONTAINER_KEY_BASE + espaço da mochila × CONTAINER_KEY_STRIDE + posição dentro dela. Abaixo
+	 * dele, a chave é só o espaço do inventário (como antes). Uma mochila grande tem bem menos de
+	 * CONTAINER_KEY_STRIDE posições.
+	 */
+	private static final int CONTAINER_KEY_BASE = 1_000_000;
+
+	/** Ver {@link #CONTAINER_KEY_BASE}. */
+	private static final int CONTAINER_KEY_STRIDE = 100_000;
+
 	/** Uma comida do inventário, copiada para a conta (o inventário de verdade não muda no cálculo). */
 	private static final class Food {
-		/** Espaço do inventário. */
+		/**
+		 * Espaço do inventário, ou a chave de uma comida de dentro de mochila (ver CONTAINER_KEY_BASE).
+		 * É a chave do mapa "eaten".
+		 */
 		final int slot;
+		/** {@code true} se a comida está dentro de uma mochila (comida só depois da solta acabar). */
+		final boolean packed;
 		/** Quanto enche a barra de fome. */
 		final int nutrition;
 		/** Quanto de saturação dá. */
@@ -155,6 +172,7 @@ public final class FarClock {
 		 */
 		Food(int slot, FoodProperties props, int count) {
 			this.slot = slot;
+			this.packed = slot >= CONTAINER_KEY_BASE;
 			this.nutrition = props.nutrition();
 			this.saturation = props.saturation();
 			this.count = count;
@@ -211,7 +229,7 @@ public final class FarClock {
 		long safeTicks = (long) (IStillHereConfig.FAR_TRAVEL_SAFE_MINUTES.get() * TICKS_PER_MINUTE);
 		long noFightEnd = travelTicks <= safeTicks ? travelTicks : safeTicks;
 
-		List<Food> foods = edibleFoods(player.getInventory());
+		List<Food> foods = edibleFoods(player);
 		Map<Integer, Integer> eaten = new LinkedHashMap<>();
 		End end = End.NONE;
 		long t = 0L;
@@ -435,17 +453,25 @@ public final class FarClock {
 	}
 
 	/**
-	 * Copia as comidas aceitas do inventário (mesma regra do JnpcHunger.isEdible).
+	 * Copia as comidas aceitas do inventário (mesma regra do JnpcHunger.isEdible) e, depois, as de
+	 * dentro das mochilas (ContainerFood, opção B da Fase 5).
 	 *
-	 * @param inventory o inventário
+	 * @param player o jogador
 	 * @return as comidas, uma por espaço
 	 */
-	private static List<Food> edibleFoods(Inventory inventory) {
+	private static List<Food> edibleFoods(ServerPlayer player) {
+		Inventory inventory = player.getInventory();
 		List<Food> foods = new ArrayList<>();
 		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
 			ItemStack stack = inventory.getItem(slot);
 			if (JnpcHunger.isEdible(stack)) {
 				foods.add(new Food(slot, stack.get(DataComponents.FOOD), stack.getCount()));
+			}
+		}
+		for (ContainerFood.Entry entry : ContainerFood.list(player)) {
+			if (entry.index() < CONTAINER_KEY_STRIDE) {
+				foods.add(new Food(CONTAINER_KEY_BASE + entry.inventorySlot() * CONTAINER_KEY_STRIDE + entry.index(), entry.food(),
+						entry.amount()));
 			}
 		}
 		return foods;
@@ -461,7 +487,11 @@ public final class FarClock {
 	private static Food cheapest(List<Food> foods) {
 		Food best = null;
 		for (Food food : foods) {
-			if (food.count > 0 && (best == null || food.nutrition < best.nutrition)) {
+			if (food.count <= 0) {
+				continue;
+			}
+			// A comida solta vem antes da de mochila (como no JnpcHunger); entre iguais, a que enche menos.
+			if (best == null || (best.packed && !food.packed) || (best.packed == food.packed && food.nutrition < best.nutrition)) {
 				best = food;
 			}
 		}
@@ -544,6 +574,10 @@ public final class FarClock {
 		Inventory inventory = player.getInventory();
 		for (Map.Entry<Integer, Integer> entry : result.eaten().entrySet()) {
 			int slot = entry.getKey();
+			if (slot >= CONTAINER_KEY_BASE) {
+				applyPacked(player, slot, entry.getValue());
+				continue;
+			}
 			for (int i = 0; i < entry.getValue(); i++) {
 				ItemStack stack = inventory.getItem(slot);
 				if (stack.isEmpty()) {
@@ -567,5 +601,40 @@ public final class FarClock {
 		foodData.exhaustionLevel = result.exhaustion();
 		foodData.tickTimer = result.tickTimer();
 		player.setHealth(result.health());
+	}
+
+	/**
+	 * Tira de uma mochila as unidades comidas na conta longe (opção B da Fase 5). O recipiente que a
+	 * comida deixa vai para o inventário ou, sem espaço, para o chão aos pés do jogador.
+	 *
+	 * <p>ARMADILHA: a conta partiu deste mesmo inventário, mas, se a mochila mudou no meio (não deveria),
+	 * só sai o que ainda existe: nunca duplica nem tira de outro lugar.
+	 *
+	 * @param player o jogador
+	 * @param key    a chave da comida (ver CONTAINER_KEY_BASE)
+	 * @param count  quantas unidades foram comidas
+	 */
+	private static void applyPacked(ServerPlayer player, int key, int count) {
+		int inventorySlot = (key - CONTAINER_KEY_BASE) / CONTAINER_KEY_STRIDE;
+		int index = (key - CONTAINER_KEY_BASE) % CONTAINER_KEY_STRIDE;
+		for (ContainerFood.Entry entry : ContainerFood.list(player)) {
+			if (entry.inventorySlot() != inventorySlot || entry.index() != index) {
+				continue;
+			}
+			for (int i = 0; i < count; i++) {
+				ItemStack one = ContainerFood.takeOne(player, inventorySlot, index, entry.resource());
+				if (one.isEmpty()) {
+					return;
+				}
+				UseRemainder remainder = one.get(DataComponents.USE_REMAINDER);
+				if (remainder != null) {
+					ItemStack leftover = remainder.convertInto().create();
+					if (!player.getInventory().add(leftover)) {
+						player.drop(leftover, false);
+					}
+				}
+			}
+			return;
+		}
 	}
 }

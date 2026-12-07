@@ -334,7 +334,8 @@ public final class IStillHereConfig {
 
 	/**
 	 * risk.grave_mods: IDs de mods de lápide. Com algum deles carregado, a morte do JNPC segue a regra do
-	 * keepInventory (itens não se perdem). A lista padrão precisa ser conferida nos mods do All The Mods.
+	 * keepInventory (itens não se perdem). "epitaphs" é a lápide do All The Mods 11 (conferida na Fase 5,
+	 * etapa 8); as outras três são lápides populares fora do pack.
 	 */
 	public static final ModConfigSpec.ConfigValue<List<? extends String>> RISK_GRAVE_MODS;
 
@@ -832,7 +833,7 @@ public final class IStillHereConfig {
 				.defineInRange("death_keep_xp_factor", 0.5, 0.0, 1.0));
 		RISK_GRAVE_MODS = register(builder
 				.comment("IDs de mods de lápide. Com algum deles instalado, a morte do JNPC segue a regra do keepInventory (itens não se perdem).")
-				.defineListAllowEmpty("grave_mods", List.of("gravestone", "tombstone", "yigd"), () -> "", value -> value instanceof String));
+				.defineListAllowEmpty("grave_mods", List.of("epitaphs", "gravestone", "tombstone", "yigd"), () -> "", value -> value instanceof String));
 		RISK_DANGER_RADIUS = register(builder
 				.comment("Raio (blocos) em volta do JNPC olhado no cálculo do perigo quando a tarefa não tem área própria (ex.: seguir).")
 				.defineInRange("danger_radius", 32, 8, 128));
