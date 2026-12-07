@@ -13,7 +13,7 @@
  *  1. O JnpcManager entrega ao cérebro o tempo de trabalho da patrulha longe (FarClock: taskTicks).
  *  2. No primeiro tick da patrulha, este arquivo procura de uma vez, no cubo da patrulha em volta da
  *     base, as plantas prontas (as mesmas regras da HarvestWork) e as árvores naturais (tronco de baixo
- *     sobre terra, ligado a folhas naturais).
+ *     sobre solo de árvore (tag jnpc_tree_soil), ligado a folhas naturais).
  *  3. Primeiro as plantas, depois as árvores, da mais perto da base para a mais longe. Cada bloco
  *     custa o tempo de quebra com a ferramenta (a conta do jogo, FarWork.digTicks) e cada planta ou
  *     árvore mais far.walk_seconds_per_block de caminhada. Sem multiplicador: é trabalho de verdade,
@@ -21,11 +21,13 @@
  *  4. PLANTAS: no máximo far.blocks_per_tick por tick, pela quebra acelerada do BlockBreaker
  *     (clique esquerdo e gameMode.destroyBlock: claims e o evento de quebra valem; drops na bolsa). O
  *     JNPC NÃO anda até a planta ou a árvore.
- *  5. ÁRVORE (ajuste 6c.5 da Fase 5, decisão do usuário): sai INTEIRA de uma vez (removeTree): os
+ *  5. ÁRVORE (ajuste 6c.5 da Fase 5, decisões do usuário): sai sem quebra animada (startRemoval): os
  *     troncos ligados (inclusive na diagonal) e as folhas naturais da copa dela (as ligadas aos
  *     troncos, folha a folha, sem passar para folhas encostadas no tronco de outra árvore). Antes, a
  *     permissão de todos os blocos (claims); um recusado = a árvore fica de pé. Os itens vão para a
- *     bolsa como se o jogador tivesse colhido a árvore. A muda é a que mais caiu dessas folhas e é
+ *     bolsa como se o jogador tivesse colhido a árvore. FILA contra lag: no máximo far.trees_per_tick
+ *     árvores inteiras por tick; árvore grande (mais de far.big_tree_blocks blocos) some aos poucos,
+ *     far.big_tree_blocks_per_tick blocos por tick. A muda é a que mais caiu dessas folhas e é
  *     plantada no lugar do tronco de baixo pelo clique normal (Planting). Árvore 2x2 precisa de 4
  *     mudas; com menos, não planta (as mudas ficam na bolsa).
  *  6. Para quando acaba o tempo, a lista ou o espaço da bolsa. O resto da patrulha segue normal.
@@ -99,6 +101,18 @@ public class FarCatchUp {
 	/** Troncos de baixo da árvore atual (onde plantar). */
 	private final List<BlockPos> treeBases = new ArrayList<>();
 
+	/**
+	 * Blocos da árvore GRANDE em andamento que ainda faltam sair (folhas primeiro, depois troncos);
+	 * vazia = nenhuma árvore grande em andamento. Ver far.big_tree_blocks.
+	 */
+	private final ArrayDeque<BlockPos> bigTree = new ArrayDeque<>();
+
+	/** Folhas da árvore em andamento (para contar as mudas que caem delas). */
+	private final Set<BlockPos> treeLeaves = new HashSet<>();
+
+	/** Mudas que caíram das folhas da árvore em andamento (item → quantidade). */
+	private final Map<Item, Integer> treeSaplings = new HashMap<>();
+
 	/** Contas para o log do fim. */
 	private int crops;
 	private int trees;
@@ -113,10 +127,16 @@ public class FarCatchUp {
 	 * @return {@code true} se usou o tick (a patrulha não faz mais nada neste tick)
 	 */
 	public boolean tick(JnpcBrain brain, int radius) {
+		JnpcPlayer jnpc = brain.jnpc();
+		// Árvore grande em andamento (já paga e com a permissão conferida): continua sumindo aos poucos,
+		// mesmo que o tempo de trabalho longe já tenha acabado. Nada mais acontece neste tick.
+		if (!this.bigTree.isEmpty()) {
+			this.continueBigTree(jnpc);
+			return true;
+		}
 		if (brain.farCatchUpTicks() <= 0.0) {
 			return false;
 		}
-		JnpcPlayer jnpc = brain.jnpc();
 		HomePoint home = brain.home();
 		if (home.level() != jnpc.level()) {
 			this.finish(brain, "the base is in another dimension");
@@ -129,7 +149,8 @@ public class FarCatchUp {
 		}
 		double walk = IStillHereConfig.FAR_WALK_SECONDS_PER_BLOCK.get() * TICKS_PER_SECOND;
 		int budget = IStillHereConfig.FAR_BLOCKS_PER_TICK.get();
-		while (budget > 0) {
+		int treesLeft = IStillHereConfig.FAR_TREES_PER_TICK.get(); // fila das árvores: no máximo N por tick
+		while (budget > 0 && treesLeft > 0) {
 			if (ExpeditionBag.of(jnpc).isFull()) {
 				this.finish(brain, "bag full");
 				return false;
@@ -149,7 +170,10 @@ public class FarCatchUp {
 					this.finish(brain, "time over");
 					return true;
 				}
-				budget--; // a árvore inteira sai de uma vez e conta como um bloco do teto por tick
+				treesLeft--;
+				if (!this.bigTree.isEmpty()) {
+					return true; // árvore grande: some aos poucos nos próximos ticks, sozinha
+				}
 			} else if (this.harvest(brain, next.pos())) {
 				budget--;
 			}
@@ -284,7 +308,7 @@ public class FarCatchUp {
 		this.treeBases.clear();
 		for (BlockPos log : logList) {
 			BlockState below = BlockReach.loadedState(level, log.below());
-			if (log.getY() == baseY && below != null && below.is(BlockTags.DIRT)) {
+			if (log.getY() == baseY && below != null && below.is(HarvestWork.TREE_SOIL)) {
 				this.treeBases.add(log);
 			}
 		}
@@ -302,38 +326,52 @@ public class FarCatchUp {
 		}
 		brain.spendFarCatchUpTicks(cost);
 		// O tempo é gasto mesmo se a árvore for recusada (o JNPC "foi até lá e tentou").
-		if (this.removeTree(jnpc, logList, leaves)) {
+		if (this.startRemoval(jnpc, logList, leaves)) {
 			this.trees++;
 		}
 		return true;
 	}
 
 	/**
-	 * Ajuste 6c.5 (Fase 5, decisão do usuário): tira a árvore INTEIRA de uma vez e põe na bolsa o que
-	 * ela daria, "como se o jogador tivesse colhido a árvore".
+	 * Continua uma árvore grande: tira até far.big_tree_blocks_per_tick blocos e, quando ela acaba,
+	 * planta a muda.
+	 *
+	 * @param jnpc o JNPC
+	 */
+	private void continueBigTree(JnpcPlayer jnpc) {
+		int budget = IStillHereConfig.FAR_BIG_TREE_BLOCKS_PER_TICK.get();
+		while (budget-- > 0 && !this.bigTree.isEmpty()) {
+			this.removeTreeBlock(jnpc, this.bigTree.poll());
+		}
+		if (this.bigTree.isEmpty()) {
+			this.plantTree(jnpc, this.treeSaplings);
+		}
+	}
+
+	/**
+	 * Ajuste 6c.5 (Fase 5, decisões do usuário): tira a árvore e põe na bolsa o que ela daria, "como
+	 * se o jogador tivesse colhido a árvore". Para não pesar no servidor, as árvores entram numa FILA:
+	 * no máximo far.trees_per_tick árvores saem inteiras por tick; uma árvore GRANDE (mais de
+	 * far.big_tree_blocks blocos, como o carvalho escuro gigante ou árvores de mods) some aos poucos,
+	 * far.big_tree_blocks_per_tick blocos por tick, sozinha.
 	 *
 	 * <p>ORDEM:
 	 *  1. Permissão de TODOS os blocos antes de tirar algum: clique esquerdo e evento de quebra
 	 *     (BlockBreaker.clickAllowed e breakAllowed; mods de claim). Um bloco recusado = a árvore inteira
 	 *     fica de pé (nunca uma árvore pela metade, sem replantio).
-	 *  2. Para cada bloco (troncos, depois folhas): a ferramenta que o JNPC usaria vai para a mão; os
-	 *     drops da loot table real do bloco com essa ferramenta (Block.getDrops: modificadores de loot de
-	 *     outros mods valem), o XP, o desgaste da ferramenta (ItemStack.mineBlock, o mesmo do jogo) e a
-	 *     estatística "minerado" do dono; depois o bloco vira ar (ou a água que tinha, se estava alagado).
-	 *  3. O que não couber na bolsa cai no chão no lugar do bloco (como os drops de caça ao vivo).
-	 *
-	 * <p>Não passa: o BlockDropsEvent (mods que mexem nos drops por esse evento, como ímãs, não veem a
-	 * árvore) e a animação de quebra.
+	 *  2. FOLHAS PRIMEIRO, depois os troncos: numa árvore que some aos poucos, folhas sem tronco
+	 *     começariam a cair sozinhas (o jogo as faz apodrecer) e soltariam itens no chão.
+	 *  3. Cada bloco: removeTreeBlock. No fim, a muda (plantTree).
 	 *
 	 * @param jnpc   o JNPC
 	 * @param logs   os troncos (de baixo para cima)
 	 * @param leaves as folhas naturais da copa
-	 * @return {@code true} se a árvore saiu (e foi replantada, se houve muda)
+	 * @return {@code true} se a árvore começou a sair
 	 */
-	private boolean removeTree(JnpcPlayer jnpc, List<BlockPos> logs, Set<BlockPos> leaves) {
+	private boolean startRemoval(JnpcPlayer jnpc, List<BlockPos> logs, Set<BlockPos> leaves) {
 		ServerLevel level = jnpc.level();
-		List<BlockPos> all = new ArrayList<>(logs);
-		all.addAll(leaves);
+		List<BlockPos> all = new ArrayList<>(leaves);
+		all.addAll(logs.reversed()); // troncos de cima para baixo: a árvore "encolhe" do topo
 		// 1. Permissão de todos os blocos.
 		for (BlockPos pos : all) {
 			if (level.getBlockState(pos).isAir()) {
@@ -345,44 +383,69 @@ public class FarCatchUp {
 				return false;
 			}
 		}
-		// 2. Tira bloco a bloco, com os drops na bolsa.
-		boolean blockDrops = level.getGameRules().get(GameRules.BLOCK_DROPS);
-		Map<Item, Integer> saplings = new HashMap<>(); // mudas que caíram das FOLHAS desta árvore
-		for (BlockPos pos : all) {
-			BlockState state = level.getBlockState(pos);
-			if (state.isAir()) {
-				continue;
-			}
-			ItemStack tool = BlockBreaker.equipToolFor(jnpc, state, false);
-			if (tool == null) {
-				continue; // sem com que quebrar este bloco: ele fica (não deveria acontecer: troncos e folhas vão na mão)
-			}
-			boolean isLeaf = leaves.contains(pos);
-			boolean canHarvest = !state.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(state));
-			BlockEntity blockEntity = level.getBlockEntity(pos);
-			if (blockDrops && canHarvest) {
-				// A ferramenta ANTES do desgaste, como no jogo (destroyBlock usa uma cópia de antes).
-				for (ItemStack drop : Block.getDrops(state, level, pos, blockEntity, jnpc, tool.copy())) {
-					if (isLeaf && drop.is(ItemTags.SAPLINGS)) {
-						saplings.merge(drop.getItem(), drop.getCount(), Integer::sum);
-					}
-					ExpeditionBag.insert(jnpc, drop); // diminui "drop" no que coube
-					if (!drop.isEmpty()) {
-						Block.popResource(level, pos, drop); // 3. bolsa cheia: cai no chão
-					}
-				}
-				ExpeditionBag.addXp(jnpc, EnchantmentHelper.processBlockExperience(level, tool,
-						state.getExpDrop(level, pos, blockEntity, jnpc, tool)));
-			}
-			if (!tool.isEmpty()) {
-				tool.mineBlock(level, state, pos, jnpc); // desgaste pelas regras do item (o Inquebrável vale)
-			}
-			jnpc.awardStat(Stats.BLOCK_MINED.get(state.getBlock()));
-			level.removeBlock(pos, false);
-			this.blocks++;
+		this.treeLeaves.clear();
+		this.treeLeaves.addAll(leaves);
+		this.treeSaplings.clear();
+		if (all.size() > IStillHereConfig.FAR_BIG_TREE_BLOCKS.get()) {
+			// Árvore grande: entra na fila e some aos poucos (continueBigTree, nos próximos ticks).
+			this.bigTree.addAll(all);
+			IStillHere.LOGGER.info("JNPC of {} is removing a big tree ({} blocks) at {} gradually",
+					jnpc.getPlainTextName(), all.size(), logs.get(0).toShortString());
+			return true;
 		}
-		this.plantTree(jnpc, saplings);
+		for (BlockPos pos : all) {
+			this.removeTreeBlock(jnpc, pos);
+		}
+		this.plantTree(jnpc, this.treeSaplings);
 		return true;
+	}
+
+	/**
+	 * Tira um bloco da árvore em andamento: a ferramenta que o JNPC usaria vai para a mão; os drops da
+	 * loot table real do bloco com essa ferramenta (Block.getDrops: modificadores de loot de outros mods
+	 * valem) vão para a bolsa (o que não couber cai no chão no lugar do bloco, como os drops de caça ao
+	 * vivo), mais o XP, o desgaste da ferramenta (ItemStack.mineBlock, o mesmo do jogo) e a estatística
+	 * "minerado" do dono; depois o bloco vira ar (ou a água que tinha, se estava alagado).
+	 *
+	 * <p>Não passa: o BlockDropsEvent (mods que mexem nos drops por esse evento, como ímãs, não veem a
+	 * árvore) e a animação de quebra.
+	 *
+	 * @param jnpc o JNPC
+	 * @param pos  o bloco
+	 */
+	private void removeTreeBlock(JnpcPlayer jnpc, BlockPos pos) {
+		ServerLevel level = jnpc.level();
+		BlockState state = level.getBlockState(pos);
+		if (state.isAir()) {
+			return; // já saiu (outro mod, ou uma folha que caiu)
+		}
+		ItemStack tool = BlockBreaker.equipToolFor(jnpc, state, false);
+		if (tool == null) {
+			return; // sem com que quebrar este bloco: ele fica (não deveria acontecer: troncos e folhas vão na mão)
+		}
+		boolean isLeaf = this.treeLeaves.contains(pos);
+		boolean canHarvest = !state.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(state));
+		BlockEntity blockEntity = level.getBlockEntity(pos);
+		if (level.getGameRules().get(GameRules.BLOCK_DROPS) && canHarvest) {
+			// A ferramenta ANTES do desgaste, como no jogo (destroyBlock usa uma cópia de antes).
+			for (ItemStack drop : Block.getDrops(state, level, pos, blockEntity, jnpc, tool.copy())) {
+				if (isLeaf && drop.is(ItemTags.SAPLINGS)) {
+					this.treeSaplings.merge(drop.getItem(), drop.getCount(), Integer::sum);
+				}
+				ExpeditionBag.insert(jnpc, drop); // diminui "drop" no que coube
+				if (!drop.isEmpty()) {
+					Block.popResource(level, pos, drop); // bolsa cheia: cai no chão
+				}
+			}
+			ExpeditionBag.addXp(jnpc, EnchantmentHelper.processBlockExperience(level, tool,
+					state.getExpDrop(level, pos, blockEntity, jnpc, tool)));
+		}
+		if (!tool.isEmpty()) {
+			tool.mineBlock(level, state, pos, jnpc); // desgaste pelas regras do item (o Inquebrável vale)
+		}
+		jnpc.awardStat(Stats.BLOCK_MINED.get(state.getBlock()));
+		level.removeBlock(pos, false);
+		this.blocks++;
 	}
 
 	/**
@@ -498,7 +561,7 @@ public class FarCatchUp {
 								BlockPos pos = cursor.immutable();
 								if (state.is(BlockTags.LOGS)) {
 									BlockState below = BlockReach.loadedState(level, pos.below());
-									if (below != null && below.is(BlockTags.DIRT) && GatherBehavior.isNaturalTree(level, pos)) {
+									if (below != null && below.is(HarvestWork.TREE_SOIL) && GatherBehavior.isNaturalTree(level, pos)) {
 										trees.add(new Target(pos, true));
 									}
 								} else if (HarvestWork.isReady(level, pos, state)) {

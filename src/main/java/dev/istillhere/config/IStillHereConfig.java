@@ -236,9 +236,25 @@ public final class IStillHereConfig {
 	 * far.blocks_per_tick: quantos blocos o JNPC quebra (e planta) por tick ao aplicar, na volta ao
 	 * mundo, a colheita e as árvores da patrulha longe (Fase 4, etapa 6c; proposta aceita pelo usuário
 	 * em 2026-12-06). Teto para o chunk que acabou de carregar não pesar no servidor. Ver FarCatchUp.
-	 * Desde a Fase 5 (ajuste 6c.5) uma árvore sai inteira de uma vez e conta como 1 neste teto.
+	 * Desde a Fase 5 as árvores têm a fila própria (FAR_TREES_PER_TICK e FAR_BIG_TREE_BLOCKS).
 	 */
 	public static final ModConfigSpec.IntValue FAR_BLOCKS_PER_TICK;
+
+	/**
+	 * far.trees_per_tick: quantas árvores saem inteiras por tick na volta ao mundo (fila das árvores,
+	 * decisão do usuário na Fase 5 para evitar lag: "de 2 em 2"). Ver FarCatchUp.
+	 */
+	public static final ModConfigSpec.IntValue FAR_TREES_PER_TICK;
+
+	/**
+	 * far.big_tree_blocks: a partir de quantos blocos (troncos + folhas) uma árvore é "grande" e some
+	 * aos poucos, em vez de sair inteira de uma vez (Fase 5). Um carvalho comum tem uns 60 a 80 blocos;
+	 * o carvalho escuro, uns 150; árvores gigantes de mods passam de 300.
+	 */
+	public static final ModConfigSpec.IntValue FAR_BIG_TREE_BLOCKS;
+
+	/** far.big_tree_blocks_per_tick: quantos blocos de uma árvore grande saem por tick (Fase 5). */
+	public static final ModConfigSpec.IntValue FAR_BIG_TREE_BLOCKS_PER_TICK;
 
 	/**
 	 * far.travel_safe_minutes: minutos da viagem para casa sem risco (Fase 4, etapa 7; decisão do
@@ -454,8 +470,17 @@ public final class IStillHereConfig {
 				.comment("Caça longe é por valor esperado (os animais reais continuam vivos). Freio anti-farm: o intervalo entre dois animais longe é patrol.hunt_interval vezes este número.")
 				.defineInRange("hunt_interval_multiplier", 3.0, 1.0, 100.0));
 		FAR_BLOCKS_PER_TICK = register(builder
-				.comment("Na volta ao mundo, a colheita e as árvores da patrulha longe são feitas de verdade, em ritmo acelerado: no máximo este número de plantas colhidas por tick (uma árvore sai inteira de uma vez e conta como 1).")
+				.comment("Na volta ao mundo, a colheita e as árvores da patrulha longe são feitas de verdade, em ritmo acelerado: no máximo este número de plantas colhidas por tick (as árvores têm a fila própria: trees_per_tick).")
 				.defineInRange("blocks_per_tick", 4, 1, 64));
+		FAR_TREES_PER_TICK = register(builder
+				.comment("Fila das árvores na volta ao mundo: no máximo este número de árvores sai inteira por tick (evita lag).")
+				.defineInRange("trees_per_tick", 2, 1, 16));
+		FAR_BIG_TREE_BLOCKS = register(builder
+				.comment("Árvore com mais blocos que isto (troncos + folhas) é grande: some aos poucos, big_tree_blocks_per_tick blocos por tick, sozinha.")
+				.defineInRange("big_tree_blocks", 128, 16, 4096));
+		FAR_BIG_TREE_BLOCKS_PER_TICK = register(builder
+				.comment("Quantos blocos de uma árvore grande saem por tick na volta ao mundo.")
+				.defineInRange("big_tree_blocks_per_tick", 32, 1, 512));
 		FAR_TRAVEL_SAFE_MINUTES = register(builder
 				.comment("A viagem para casa gasta fome (hunger.walk_cost). Os primeiros minutos dela são seguros; numa viagem mais longa, o tempo além deste tem lutas esperadas (perigo da área da base).")
 				.defineInRange("travel_safe_minutes", 3.0, 0.0, 1440.0));

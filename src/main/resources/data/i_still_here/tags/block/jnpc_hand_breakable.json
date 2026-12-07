@@ -2,6 +2,7 @@
   "values": [
     "#minecraft:logs",
     "#minecraft:dirt",
+    "#minecraft:grass_blocks",
     "#minecraft:leaves",
     "#i_still_here:jnpc_crops",
     "#i_still_here:jnpc_tall_plants",

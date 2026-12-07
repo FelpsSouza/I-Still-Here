@@ -82,6 +82,21 @@ Decisões tomadas pelo Claude na etapa 2 (**confirmar com o usuário**):
 - O modo bolsa cheia não começa no meio da sessão longe por causa dos drops das lutas (o relógio não sabe quando encheu); ele começa, se for o caso, quando o JNPC volta ao mundo.
 - Sem poder guardar, os drops que não cabem se perdem (como itens no chão longe), como antes.
 
+### Ajuste antes da etapa 3: fila de árvores (pedido do usuário, contra lag)
+
+- Na volta ao mundo, as árvores da patrulha longe somem **de 2 em 2 por tick** (`far.trees_per_tick`, padrão 2), em vez de todas de uma vez.
+- **Árvore grande** (vanilla ou de mod) com mais de `far.big_tree_blocks` blocos (padrão 128) some aos poucos, `far.big_tree_blocks_per_tick` blocos por tick (padrão 32). Ordem: folhas primeiro, depois os troncos de cima para baixo. A muda é plantada quando o último bloco sai.
+- Cada bloco vai para a bolsa como se o jogador o tivesse quebrado (drops reais com a ferramenta, XP, desgaste, estatística). O que não cabe cai no chão ao lado.
+- **Achado:** na 26.1.2, `#minecraft:dirt` não tem podzol, grama nem micélio, então o pinheiro gigante (que nasce em podzol) não era reconhecido como árvore, nem ao vivo nem longe. Nova tag `i_still_here:jnpc_tree_soil` (padrão `#minecraft:substrate_overworld`: terra, grama, podzol, micélio, lama, musgo), usada para achar a base da árvore e para plantar a muda. `#minecraft:grass_blocks` entrou em `jnpc_hand_breakable` e `jnpc_diggable`.
+
+Testado com servidor + Bob + Watcher (10 min adiantados): pinheiro gigante no podzol (400 blocos) e árvore grande da selva (299 blocos) sumiram aos poucos, a bétula sumiu de uma vez, as três mudas foram plantadas e a bolsa recebeu 308 itens (troncos e mudas).
+
+**Observação do teste (comportamento que já existia):** um pinheiro que o JNPC começou a cortar **ao vivo** ficou com troncos flutuando quando ele saiu do mundo no meio do corte (Bob se afastou). O corte ao vivo interrompido não é retomado. Fica para decidir com o usuário.
+
+Decisões tomadas pelo Claude neste ajuste (**confirmar com o usuário**):
+- Uma árvore grande que já começou a sumir termina de sumir mesmo se o tempo longe acabar ou a bolsa encher nesse meio-tempo (o custo foi pago antes de começar).
+- Se o JNPC sair do mundo no meio de uma árvore grande, o resto dela fica como está.
+
 ---
 
 ## Fase 4 em NeoForge: concluída (2026-12-06, branch `neoforge-fase4`)

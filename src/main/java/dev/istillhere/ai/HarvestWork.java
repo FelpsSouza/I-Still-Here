@@ -100,6 +100,15 @@ public class HarvestWork {
 	/** Plantas que rendem comida: colhidas primeiro quando o JNPC está "sem comida". Arquivo: .../jnpc_food_plants.json. */
 	public static final TagKey<Block> FOOD_PLANTS = tag("jnpc_food_plants");
 
+	/**
+	 * Solo de árvore: o bloco embaixo do tronco de baixo de uma árvore natural. Arquivo:
+	 * .../jnpc_tree_soil.json (padrão: #minecraft:substrate_overworld = terra, grama, podzol, micélio,
+	 * lama e musgo). Fase 5: na 26.1.2 a tag minecraft:dirt tem só terra, terra grossa e terra com
+	 * raízes; o pinheiro gigante nasce sobre podzol e nunca era reconhecido. O host acrescenta solos de
+	 * outros mods por datapack.
+	 */
+	public static final TagKey<Block> TREE_SOIL = tag("jnpc_tree_soil");
+
 	/** Nome da propriedade de idade das plantações no jogo (a mesma em trigo, cenoura, verruga...). */
 	private static final String AGE_PROPERTY = "age";
 
@@ -655,7 +664,7 @@ public class HarvestWork {
 
 	/**
 	 * Diz se uma posição é o tronco de baixo de uma árvore natural: tronco (tag minecraft:logs) em pé
-	 * sobre terra (tag minecraft:dirt: grama, terra, lama, podzol...), não anotado há pouco, e ligado a
+	 * sobre solo de árvore (tag i_still_here:jnpc_tree_soil: terra, grama, podzol, micélio...), não anotado há pouco, e ligado a
 	 * folhas naturais (GatherBehavior.isNaturalTree). O teste barato vem antes do caro.
 	 *
 	 * @param level o mundo
@@ -665,7 +674,7 @@ public class HarvestWork {
 	private boolean isTreeBase(ServerLevel level, BlockPos pos) {
 		BlockState state = BlockReach.loadedState(level, pos);
 		BlockState below = BlockReach.loadedState(level, pos.below());
-		if (state == null || below == null || !state.is(BlockTags.LOGS) || !below.is(BlockTags.DIRT)) {
+		if (state == null || below == null || !state.is(BlockTags.LOGS) || !below.is(TREE_SOIL)) {
 			return false;
 		}
 		if (this.skipped.getOrDefault(pos, 0L) > level.getGameTime()) {
