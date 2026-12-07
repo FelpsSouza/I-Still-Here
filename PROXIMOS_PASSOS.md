@@ -29,6 +29,10 @@ Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All Th
 11. **Área de config nova `balance`** (desgaste, rendimento por tempo, eficiência, 24 h, limite e fila de JNPCs).
 12. **Plano de 9 etapas aceito** (registrado abaixo, com as etapas concluídas).
 
+### Atualizações futuras pedidas durante a Fase 5 (levar à seção "Atualizações futuras" do `DESIGN.md` no fechamento)
+
+- **Espectador não vira JNPC (pedido do usuário em 2026-12-06):** hoje qualquer jogador que sai do servidor vira JNPC, inclusive em modo espectador (que não pode fazer tarefa nenhuma). Atualização futura: quem sai em modo espectador não gera JNPC.
+
 ### Plano da Fase 5 (um commit por etapa)
 
 1. Ajustes da Fase 4 (6b.4, 6c.5, 7c.6).
