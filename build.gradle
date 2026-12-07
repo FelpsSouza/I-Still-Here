@@ -64,6 +64,17 @@ neoForge {
             programArguments.addAll '--username', 'Bob', '--quickPlayMultiplayer', 'localhost'
         }
 
+        // Cliente só para ASSISTIR aos testes (pedido do usuário na Fase 5). O console o põe em modo
+        // espectador; com a regra "spectators_generate_chunks false" ele não carrega chunks e não muda
+        // o teste. O mod ignora espectadores na regra de "perto". Ferramenta de desenvolvimento: não
+        // entra no .jar do mod. CUIDADO: sair com o servidor ligado cria um JNPC "Watcher" (hoje todo
+        // jogador que sai vira JNPC); remova com /istillhere clear Watcher.
+        clientWatcher {
+            client()
+            gameDirectory = project.file('run/watcher')
+            programArguments.addAll '--username', 'Watcher', '--quickPlayMultiplayer', 'localhost'
+        }
+
         server {
             server()
             // Sem a janela gráfica do servidor: os comandos entram pelo console.

@@ -21,7 +21,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 
 | Arquivo | Para que serve |
 |---|---|
-| `build.gradle` | Receita de build (veio do MDK oficial do NeoForge 26.1.2). Define as execuções de teste (`runServer`, `runClient`, `runClientAlice`, `runClientBob`) e liga o teclado ao console do servidor. |
+| `build.gradle` | Receita de build (veio do MDK oficial do NeoForge 26.1.2). Define as execuções de teste (`runServer`, `runClient`, `runClientAlice`, `runClientBob`, `runClientWatcher`) e liga o teclado ao console do servidor. |
 | `gradle.properties` | **Versões** (Minecraft 26.1.2, NeoForge 26.1.2.130) e dados do mod: id, nome, licença, versão, pacote. |
 | `settings.gradle` | Nome do projeto e onde o Gradle busca plugins. |
 | `gradle/gradle-daemon-jvm.properties` | Diz ao Gradle para rodar com **Java 25** (exigido pela 26.1.2). Não é preciso definir `JAVA_HOME`. |
@@ -537,7 +537,7 @@ JnpcManager.onServerTick → FarSimulation (a cada 1 s)
 
 1. **Build:** `./gradlew build` (o `.jar` fica em `build/libs/i_still_here-<versão>.jar`).
 2. **Servidor:** `./gradlew runServer`. Na primeira vez, aceite a EULA em `run/eula.txt`; para contas sem login, `online-mode=false` em `run/server.properties`.
-3. **Clientes:** `./gradlew runClientAlice` e `./gradlew runClientBob` entram sozinhos em `localhost` com esses nomes. `./gradlew runClient` abre um cliente comum, no menu.
+3. **Clientes:** `./gradlew runClientAlice` e `./gradlew runClientBob` entram sozinhos em `localhost` com esses nomes. `./gradlew runClient` abre um cliente comum, no menu. `./gradlew runClientWatcher` (Fase 5) entra como "Watcher" só para assistir: no console, `gamerule spectators_generate_chunks false` e `gamemode spectator Watcher` (assim ele não carrega chunks nem conta como "perto"). Não feche a janela do Watcher com o servidor ligado: ele viraria um JNPC (remova com `/istillhere clear Watcher`).
 4. **Skins:** no modo offline não há skin própria; o jogo escolhe uma skin padrão pelo UUID. Como o JNPC tem o mesmo UUID, a skin padrão bate.
 
 ### Teste automático (console por arquivo)
