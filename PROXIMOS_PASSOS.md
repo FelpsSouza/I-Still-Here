@@ -170,12 +170,47 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
 | Mímico (Artifacts) | hostil | baú que morde | ataca | matar | ✅ morto, 0 de dano |
 | Dread Beast, Dread Horse, Dread Queen, verme da morte, sereia, hidra, serpente marinha, hipocampo | — | — | — | — | ⬜ não testados (água, deserto ou chefe) |
 
-**Pedidos do usuário para a 3ª rodada (2026-12-08; esperar o OK dele):** testes específicos da górgona e do ciclope (fuga).
+**Pedidos do usuário para a 3ª rodada (2026-12-08; feitos):** testes específicos da górgona e do ciclope (fuga).
+
+**Teste dos monstros, 3ª rodada (2026-12-08).** Mudanças, todas configuráveis:
+- **Homem do Fim (correção do usuário):** abaixo de 55% de chance o JNPC só **evita provocar** (olha para os pés, `GazeGuard`); o evento de raiva não é mais cancelado, ele pode ficar bravo se provocado.
+- **Pernas do homem do Fim:** 75% dos golpes miram as pernas (`combat.enderman_leg_aim_chance`).
+- **Górgona:** não olhar para o rosto dela (tag `jnpc_avoid_gaze`).
+- **Ciclope:** fuga correndo e pulando (tag `jnpc_sprint_jump_from`).
+- **Fuga perseguida:** continua até `raids.chased_flee_distance` (64).
+- **Tiro em parábola**, na regra do usuário: o JNPC precisa ter sido provocado (ou estar lutando contra um invasor). Persegue até o limite de sempre: raio da patrulha + 4 para invasores, `combat.self_defense_range` (16) na autodefesa; os valores 16/32 do exemplo do usuário eram fictícios. Passou do limite (ou sem caminho, ou o alvo foge mais rápido): está a até 59 blocos (`combat.long_shot_max_distance`)? Se sim, para e atira em parábola. Se não, desiste daquele inimigo de vez.
+- **Ghast e blaze:** notados até `combat.long_sight_distance` (59) e atacados primeiro; o JNPC tenta se aproximar para atirar melhor (tag `jnpc_long_sight_targets`).
+
+| Teste | Esperado | Aconteceu |
+|---|---|---|
+| Górgona (2 vezes) | fugir, sem olhar | ✅ fugiu, vida cheia |
+| Ciclope, antes das mudanças (2 vezes) | fugir | ❌ encurralado, morto (golpe e queda) |
+| Ciclope, só correr + pular | fugir | ❌ largava a fuga aos 24 blocos e voltava à base; morto |
+| Ciclope, fuga perseguida | fugir | ❌ fuga contínua, mas lenta (passava dos pontos do caminho); agarrado e morto |
+| Ciclope, tolerância do pulo corrigida | fugir | ✅ ~7 blocos/s, abriu 33–39 blocos, vida cheia por 30 s |
+| Cocatriz (2 vezes) | não provocar; revidar | 🟡 não lutou; o olhar a 18–40 blocos tirou 6 a 10 de vida |
+| Bruxa levada a 42 blocos | parar e atirar em parábola | ✅ parado, um acerto a cada ~3 s (19 → 7; ela se curava) |
+| Bruxa levada a 72 blocos | desistir de vez | ✅ desistiu na hora e não voltou a ela |
+| Ghast a 45 blocos | notar, atacar primeiro, aproximar | ✅ notado e acertado (10 → 3); fugiu voando, o JNPC desistiu a 59 blocos (aceito pelo usuário) |
+| Homem do Fim bravo, com armadura | mirar as pernas às vezes | ✅ olhando 14° a 67° para baixo na maioria dos golpes; abatido |
+| Homem do Fim calmo, JNPC sem armadura (0%) | olhar para os pés | ✅ olhou para baixo (11°), o homem do Fim ficou calmo |
+| Jogador (Watcher) bate no JNPC, pvp ligado | sem reação | ✅ levou o dano (20 → 13), não revidou, seguiu a patrulha e comeu para se curar |
+
+**Achado:** enquanto o JNPC olha para os pés de um homem do Fim que está na linha de tiro, ele não consegue mirar outro alvo na mesma direção (a mira e o olhar são a mesma coisa). Aceitável por enquanto.
+
+**Cocatriz, por que o JNPC não reage:** o olhar dela só funciona a mais de 5 blocos e é bloqueado por blocos ou por cegueira; perto, ela morde (40 de vida, golpe fraco). O dano do olhar vem sem um "atacante" que o JNPC reconheça, então a autodefesa não dispara. Sugestões levadas ao usuário: (1) correr para perto dela (o olhar para) e lutar de espada; (2) sair da linha de visão (um bloco na frente basta); (3) fugir; (4) arco só perto, nunca de longe.
+
+**Atualizações futuras pedidas na 3ª rodada:**
+- **Caçar outros jogadores** (pedido do usuário).
+- **Esconder-se do ghast** construindo paredes antes de revidar ou atacar primeiro (pedido do usuário).
+- **Reação a jogador que ataca o JNPC:** hoje ele não reage (jogadores estão fora da autodefesa).
+- **Telemetria antes do release** (pergunta do usuário): coleta de eventos do jogo enviada a uma plataforma online, para análises. Ver a resposta dada ao usuário; decidir antes do release.
+- Observação do usuário: o JNPC não precisa estar sendo perseguido por um inimigo para acertá-lo em parábola de longe, basta já estar lutando com ele.
 
 **Atualizações futuras pedidas nesta rodada (levar ao `DESIGN.md` no fechamento):**
 - **Kiting:** sempre tentar manter uma distância segura do monstro, com uma chance sorteada de o JNPC não fazer isso, para a luta continuar justa (o monstro precisa poder acertá-lo).
 - **"Fator medo"** contra monstros que não estavam previstos e precisam de comportamento próprio (górgona: não olhar; ciclope: não ser agarrado). Por enquanto o JNPC foge deles.
-- **Flechas mais longe com compensação de queda (pergunta do usuário):** sim, é possível. Hoje o JNPC já mira um pouco acima para compensar a queda, mas só atira até `combat.ranged_max_distance` (20 blocos). Um arco todo puxado alcança bem mais (cerca de 60 blocos em parábola); seria preciso calcular o ângulo de tiro em arco (conta de balística) e aceitar a pontaria pior de longe.
+- ~~**Flechas mais longe com compensação de queda**~~ **Feito na 3ª rodada (tiro em parábola).** Pergunta original: sim, é possível. Hoje o JNPC já mira um pouco acima para compensar a queda, mas só atira até `combat.ranged_max_distance` (20 blocos). Um arco todo puxado alcança bem mais (cerca de 60 blocos em parábola); seria preciso calcular o ângulo de tiro em arco (conta de balística) e aceitar a pontaria pior de longe.
 
 **Pedidos do usuário para a 2ª rodada (2026-12-08; feitos):** espera depois da barra cheia em 0,75 s (feito); dar uma arma de longe ao JNPC; creeper no corpo a corpo: um golpe e recuar correndo, repetindo até abater; enderman: se a chance de vitória for menor que 55%, olhar para os pés do enderman (não provocá-lo).
 

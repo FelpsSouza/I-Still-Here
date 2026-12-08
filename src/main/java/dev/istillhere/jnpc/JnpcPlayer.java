@@ -286,6 +286,9 @@ public class JnpcPlayer extends ServerPlayer {
 			}
 		}
 		this.navigator.tick();
+		// Depois do navegador, que é o último a mexer no olhar: não encarar a górgona nem (com pouca
+		// chance de vencê-lo) o homem do Fim. Ver GazeGuard.
+		dev.istillhere.ai.GazeGuard.tick(this);
 		this.doTick();
 		// Acabou de parar: continua rodando a física até tocar o chão (ou o líquido segurá-lo).
 		if (wasMoving && !this.navigator.isMoving()) {

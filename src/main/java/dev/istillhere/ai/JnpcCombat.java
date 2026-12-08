@@ -52,6 +52,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
@@ -122,6 +123,44 @@ public class JnpcCombat {
 	public static final TagKey<EntityType<?>> RANGED_PRIORITY = TagKey.create(Registries.ENTITY_TYPE,
 			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_ranged_priority"));
 
+	/**
+	 * Tag de mobs que veem e atacam o jogador de muito longe (ghast e blaze). Exceção à visão normal (o
+	 * raio da patrulha) (pedido do usuário em 2026-12-08): o JNPC os nota até
+	 * combat.long_sight_distance e ataca primeiro (patrulha ativa), tentando chegar perto para atirar com
+	 * mais precisão; se não há caminho, atira em parábola.
+	 * Arquivo: data/i_still_here/tags/entity_type/jnpc_long_sight_targets.json.
+	 */
+	public static final TagKey<EntityType<?>> LONG_SIGHT_TARGETS = TagKey.create(Registries.ENTITY_TYPE,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_long_sight_targets"));
+
+	/**
+	 * Quanto tempo (ticks) o JNPC desiste de correr atrás de um inimigo que ele percebeu que não vai
+	 * alcançar, antes de tentar de novo (100 = 5 s). Nesse tempo ele fica parado atirando em parábola.
+	 */
+	private static final int UNREACHABLE_TICKS = 100;
+
+	/**
+	 * De quantos em quantos ticks conferir se a perseguição está dando certo (40 = 2 s): se o inimigo
+	 * ficou mais longe do que estava, ele é mais rápido e o JNPC "percebe que não vai alcançar".
+	 */
+	private static final int CHASE_CHECK_TICKS = 40;
+
+	/** Velocidade da flecha da besta (blocos por tick; CrossbowItem usa 3,15 para flechas). */
+	private static final double CROSSBOW_ARROW_SPEED = 3.15;
+
+	/** Inércia da flecha no ar: a cada tick a velocidade é multiplicada por isto (AbstractArrow, 0,99). */
+	private static final double ARROW_INERTIA = 0.99;
+
+	/** Ângulos (graus) que a mira em parábola tenta, do mais baixo ao mais alto. */
+	private static final double MIN_PITCH = -45.0;
+	private static final double MAX_PITCH = 45.0;
+
+	/** Altura (blocos acima dos pés) do meio das pernas do homem do Fim, para onde o JNPC mira o golpe. */
+	private static final double ENDERMAN_LEG_HEIGHT = 0.8;
+
+	/** Quantos ticks de voo a simulação da flecha olha no máximo (5 s). */
+	private static final int MAX_FLIGHT_TICKS = 100;
+
 	/** A que distância (blocos) uma bola de fogo de ghast é sorteada para ser rebatida. */
 	private static final double FIREBALL_WATCH_DISTANCE = 8.0;
 
@@ -175,6 +214,32 @@ public class JnpcCombat {
 	 * Limpo quando passa de {@link #MAX_FIREBALLS_REMEMBERED}.
 	 */
 	private final Map<UUID, Boolean> fireballRolls = new HashMap<>();
+	/**
+	 * Contra homem do Fim: {@code true} = o próximo golpe é mirado nas pernas (sorteado no começo da luta
+	 * e depois de cada golpe, com combat.enderman_leg_aim_chance). Só muda para onde o JNPC olha.
+	 */
+	private boolean aimLegs;
+
+	/**
+	 * Até que tick (tempo do jogo) o inimigo atual conta como "inalcançável": sem caminho até ele, ou ele
+	 * se afastava mais rápido do que o JNPC corria. Nesse tempo, com arco, o JNPC atira em parábola
+	 * parado em vez de correr atrás. Zerado a cada inimigo novo.
+	 */
+	private long unreachableUntil;
+
+	/** Distância até o inimigo na última conferência da perseguição ({@link #CHASE_CHECK_TICKS}). */
+	private double lastChaseDistance = Double.MAX_VALUE;
+
+	/**
+	 * Inimigos dos quais o JNPC desistiu de vez: saíram do limite da perseguição e do alcance do tiro em
+	 * parábola (pedido do usuário em 2026-12-08: "parar perseguição por definitivo"). A patrulha não os
+	 * escolhe de novo; só voltam a ser inimigos se atacarem o JNPC (autodefesa). Limpo quando passa de
+	 * {@link #MAX_ABANDONED_REMEMBERED}.
+	 */
+	private final java.util.Set<UUID> abandoned = new java.util.HashSet<>();
+
+	/** Quantos inimigos abandonados lembrar no máximo (só para a lista não crescer sem fim). */
+	private static final int MAX_ABANDONED_REMEMBERED = 64;
 
 	/**
 	 * Conta os combates: aumenta 1 cada vez que o JNPC sai de "sem inimigo" para "lutando". As poções
@@ -317,7 +382,7 @@ public class JnpcCombat {
 			this.retreat(this.target);
 		} else if (CombatTargets.isCreeper(this.target)) {
 			this.fightCreeper((Creeper) this.target);
-		} else if (this.canShoot(this.target)) {
+		} else if (this.canShoot(this.target) || this.shouldLongShot(this.target)) {
 			this.fightRanged(this.target);
 		} else if (this.shouldKeepRange(this.target)) {
 			this.moveAwayFrom(this.target); // mob de arco primeiro, perto demais: recua para atirar
@@ -346,6 +411,9 @@ public class JnpcCombat {
 		this.ticks = 0;
 		this.ticksWithoutHit = 0;
 		this.creeperRetreat = false;
+		this.unreachableUntil = 0L;
+		this.lastChaseDistance = Double.MAX_VALUE;
+		this.rollLegAim();
 		IStillHere.LOGGER.debug("JNPC of {} is fighting {} ({})", this.brain.jnpc().getPlainTextName(), newTarget.getName().getString(), newReason);
 	}
 
@@ -443,10 +511,35 @@ public class JnpcCombat {
 		List<LivingEntity> candidates = jnpc.level().getEntitiesOfClass(LivingEntity.class, area, entity ->
 				CombatTargets.isInvader(entity)
 						&& home.horizontalDistanceTo(entity) <= radius
+						&& !this.abandoned.contains(entity.getUUID())
 						&& jnpc.hasLineOfSight(entity));
-		candidates.stream()
+		LivingEntity invader = candidates.stream().min(Comparator.comparingDouble(jnpc::distanceToSqr)).orElse(null);
+		if (invader == null) {
+			invader = this.findLongSightTarget(); // ghast ou blaze de longe: exceção à visão curta
+		}
+		if (invader != null) {
+			this.setTarget(invader, Reason.INVADER);
+		}
+	}
+
+	/**
+	 * Procura um mob da tag {@link #LONG_SIGHT_TARGETS} (ghast, blaze) a até combat.long_sight_distance,
+	 * à vista. Esses mobs veem e atacam o jogador de muito longe, por isso o JNPC ataca primeiro, sem
+	 * esperar ser provocado (pedido do usuário em 2026-12-08). Não depende do raio da patrulha.
+	 *
+	 * @return o mais perto, ou {@code null}
+	 */
+	private @Nullable LivingEntity findLongSightTarget() {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		double sight = IStillHereConfig.COMBAT_LONG_SIGHT_DISTANCE.get();
+		return jnpc.level().getEntitiesOfClass(LivingEntity.class, jnpc.getBoundingBox().inflate(sight), entity ->
+						entity.is(LONG_SIGHT_TARGETS) && CombatTargets.isValidTarget(entity)
+								&& jnpc.distanceToSqr(entity) <= sight * sight && jnpc.hasLineOfSight(entity)
+								&& !this.abandoned.contains(entity.getUUID())
+								&& !this.brain.raiders().shouldFlee(entity))
+				.stream()
 				.min(Comparator.comparingDouble(jnpc::distanceToSqr))
-				.ifPresent(invader -> this.setTarget(invader, Reason.INVADER));
+				.orElse(null);
 	}
 
 	/**
@@ -473,15 +566,15 @@ public class JnpcCombat {
 			return false; // o encurralamento acabou (ou é um monstro a evitar na patrulha pacífica): volta a fugir
 		}
 		return switch (this.reason) {
-			case SELF_DEFENSE -> jnpc.distanceToSqr(enemy) <= IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get() * IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get();
+			// Provocado (autodefesa) ou atacando um invasor: as faixas da perseguição (isWithinPursuit).
+			case SELF_DEFENSE -> this.isWithinPursuit(enemy);
 			case DEFEND_TARGET, ASSIST -> {
 				// Só enquanto ainda está seguindo e não se afastou demais do alvo seguido.
 				ServerPlayer player = this.brain.behavior() instanceof FollowBehavior follow ? follow.target(this.brain) : null;
 				double limit = IStillHereConfig.FOLLOW_CHASE_LIMIT.get();
 				yield player != null && player.level() == jnpc.level() && jnpc.distanceToSqr(player) <= limit * limit;
 			}
-			case INVADER -> this.brain.currentPatrol() instanceof PatrolBehavior patrol
-					&& this.brain.home().horizontalDistanceTo(enemy) <= patrol.radius() + INVADER_RADIUS_TOLERANCE;
+			case INVADER -> this.brain.currentPatrol() instanceof PatrolBehavior && this.isWithinPursuit(enemy);
 			case HUNT -> true; // já tratado acima
 		};
 	}
@@ -533,17 +626,22 @@ public class JnpcCombat {
 		boolean shieldAllowed = this.reason != Reason.HUNT;
 		// isWithinEntityInteractionRange: o mesmo teste de alcance que o jogo faz com um jogador real.
 		if (!jnpc.isWithinEntityInteractionRange(enemy, 0.0)) {
+			boolean pathFound = true;
 			if (!navigator.isMoving() || this.ticks % REPATH_INTERVAL_TICKS == 0) {
-				navigator.moveTo(enemy.blockPosition(), 1, distance > SPRINT_DISTANCE);
+				pathFound = navigator.moveTo(enemy.blockPosition(), 1, distance > SPRINT_DISTANCE);
+			}
+			if (this.reason != Reason.HUNT) {
+				this.notePursuit(enemy, pathFound); // percebe se não vai alcançá-lo (tiro em parábola)
 			}
 			this.setShield(shieldAllowed && distance < IStillHereConfig.COMBAT_SHIELD_RAISE_DISTANCE.get());
 			return;
 		}
 		navigator.stop();
-		navigator.lookAt(enemy);
+		this.lookAtForHit(enemy);
 		if (this.updateAttackBar() && jnpc.hasLineOfSight(enemy)) {
 			this.setShield(false);
 			this.hit(enemy);
+			this.rollLegAim();
 		} else {
 			this.setShield(shieldAllowed);
 		}
@@ -594,6 +692,148 @@ public class JnpcCombat {
 	}
 
 	/**
+	 * Sorteia se o próximo golpe contra um homem do Fim vai nas pernas (combat.enderman_leg_aim_chance).
+	 */
+	private void rollLegAim() {
+		this.aimLegs = this.brain.jnpc().getRandom().nextDouble() < IStillHereConfig.COMBAT_ENDERMAN_LEG_AIM_CHANCE.get();
+	}
+
+	/**
+	 * Olha para o inimigo antes do golpe. Contra um homem do Fim, na maior parte das vezes olha para as
+	 * pernas (pedido do usuário em 2026-12-08): encarar a cabeça é o que o deixa bravo, e um jogador
+	 * experiente bate nas pernas. O dano é o mesmo (o jogo não tem dano por parte do corpo).
+	 *
+	 * @param enemy o inimigo
+	 */
+	private void lookAtForHit(LivingEntity enemy) {
+		if (enemy instanceof EnderMan && this.aimLegs) {
+			this.brain.jnpc().lookAt(EntityAnchorArgument.Anchor.EYES, enemy.position().add(0.0, ENDERMAN_LEG_HEIGHT, 0.0));
+		} else {
+			this.brain.navigator().lookAt(enemy);
+		}
+	}
+
+	/**
+	 * Diz se o inimigo passou do limite de sempre da perseguição (os valores originais, mantidos a pedido
+	 * do usuário em 2026-12-08): invasor fora do raio da patrulha + {@link #INVADER_RADIUS_TOLERANCE};
+	 * autodefesa a mais de combat.self_defense_range do JNPC. As outras razões não têm limite aqui.
+	 *
+	 * @param enemy o inimigo
+	 * @return {@code true} se o JNPC não deve mais correr atrás dele
+	 */
+	private boolean isBeyondChaseLimit(LivingEntity enemy) {
+		return switch (this.reason) {
+			case INVADER -> !(this.brain.currentPatrol() instanceof PatrolBehavior patrol)
+					|| this.brain.home().horizontalDistanceTo(enemy) > patrol.radius() + INVADER_RADIUS_TOLERANCE;
+			case SELF_DEFENSE -> this.brain.jnpc().distanceTo(enemy) > IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get();
+			default -> false;
+		};
+	}
+
+	/**
+	 * A regra da perseguição (pedido do usuário em 2026-12-08), para um inimigo com quem o JNPC já luta:
+	 * <ol>
+	 *   <li>dentro do limite de sempre ({@link #isBeyondChaseLimit}): persegue normalmente;</li>
+	 *   <li>fora dele: o inimigo está a até combat.long_shot_max_distance (59), à vista, e o JNPC tem arco
+	 *       ou besta com munição? Se sim, ataca em parábola. Se não, desiste dele de vez (vai para
+	 *       {@link #abandoned}).</li>
+	 * </ol>
+	 * Ghast e blaze (tag {@link #LONG_SIGHT_TARGETS}) valem também até combat.long_sight_distance.
+	 *
+	 * @param enemy o inimigo
+	 * @return {@code true} para continuar a luta
+	 */
+	private boolean isWithinPursuit(LivingEntity enemy) {
+		if (!this.isBeyondChaseLimit(enemy) && !enemy.is(LONG_SIGHT_TARGETS)) {
+			return true;
+		}
+		JnpcPlayer jnpc = this.brain.jnpc();
+		boolean ranged = CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND;
+		if (ranged && jnpc.distanceTo(enemy) <= this.longShotRange(enemy) && jnpc.hasLineOfSight(enemy)) {
+			return true;
+		}
+		if (enemy.is(LONG_SIGHT_TARGETS) && !this.isBeyondChaseLimit(enemy)) {
+			return true; // ghast ou blaze ainda dentro da área de sempre: continua (pode ser de espada)
+		}
+		if (this.abandoned.size() >= MAX_ABANDONED_REMEMBERED) {
+			this.abandoned.clear();
+		}
+		this.abandoned.add(enemy.getUUID());
+		IStillHere.LOGGER.info("JNPC of {} gave up on {}: beyond chase and long-shot range", jnpc.getPlainTextName(), enemy.getName().getString());
+		return false;
+	}
+
+	/**
+	 * Até onde vai o tiro em parábola contra este inimigo: combat.long_shot_max_distance, ou
+	 * combat.long_sight_distance se for maior e o inimigo for ghast ou blaze.
+	 *
+	 * @param enemy o inimigo
+	 * @return a distância máxima (blocos)
+	 */
+	private double longShotRange(LivingEntity enemy) {
+		double max = IStillHereConfig.COMBAT_LONG_SHOT_MAX_DISTANCE.get();
+		return enemy.is(LONG_SIGHT_TARGETS) ? Math.max(max, IStillHereConfig.COMBAT_LONG_SIGHT_DISTANCE.get()) : max;
+	}
+
+	/**
+	 * Diz se o JNPC deve parar e atirar em parábola: tem arco ou besta com munição, o inimigo está entre
+	 * combat.ranged_max_distance e combat.long_shot_max_distance, à vista e com o caminho do tiro livre, e
+	 * o JNPC "percebeu que não vai alcançá-lo" ({@link #isOutOfReach}).
+	 *
+	 * @param enemy o inimigo
+	 * @return {@code true} para atirar em parábola
+	 */
+	private boolean shouldLongShot(LivingEntity enemy) {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		double distance = jnpc.distanceTo(enemy);
+		return distance > IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get() && distance <= this.longShotRange(enemy)
+				&& this.isOutOfReach(enemy)
+				&& CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND
+				&& jnpc.hasLineOfSight(enemy) && this.isClearShot(enemy);
+	}
+
+	/**
+	 * "Não vou alcançá-lo": o inimigo passou do limite da perseguição ({@link #isBeyondChaseLimit}), ou a
+	 * perseguição falhou há pouco (sem caminho, preso, ou o inimigo se afastava mais rápido; ver
+	 * {@link #notePursuit}). Ghast e blaze não contam o limite: o JNPC tenta chegar perto deles para atirar
+	 * com mais precisão enquanto houver caminho.
+	 *
+	 * @param enemy o inimigo
+	 * @return {@code true} se não vale correr atrás agora
+	 */
+	private boolean isOutOfReach(LivingEntity enemy) {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		if (jnpc.level().getGameTime() < this.unreachableUntil) {
+			return true;
+		}
+		return !enemy.is(LONG_SIGHT_TARGETS) && this.isBeyondChaseLimit(enemy);
+	}
+
+	/**
+	 * Chamado enquanto o JNPC corre atrás do inimigo (fightMelee, longe do alcance do braço): marca o
+	 * inimigo como inalcançável por {@link #UNREACHABLE_TICKS} se não há caminho, se o JNPC ficou preso,
+	 * ou se, além de combat.ranged_max_distance, o inimigo ficou mais longe nos últimos
+	 * {@link #CHASE_CHECK_TICKS} (é mais rápido que o JNPC).
+	 *
+	 * @param enemy o inimigo
+	 * @param pathFound resultado do último pedido de caminho ({@code true} se achou)
+	 */
+	private void notePursuit(LivingEntity enemy, boolean pathFound) {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		long now = jnpc.level().getGameTime();
+		double distance = jnpc.distanceTo(enemy);
+		boolean losing = false;
+		if (this.ticks % CHASE_CHECK_TICKS == 0) {
+			losing = distance > IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get() && distance > this.lastChaseDistance + 0.5;
+			this.lastChaseDistance = distance;
+		}
+		if (!pathFound || this.brain.navigator().wasStuck() || losing) {
+			this.unreachableUntil = now + UNREACHABLE_TICKS;
+			this.lastChaseDistance = Double.MAX_VALUE;
+		}
+	}
+
+	/**
 	 * Diz se o JNPC deve atirar no inimigo agora (etapa 8): tem arco ou besta com munição, o inimigo está
 	 * entre combat.ranged_min_distance e combat.ranged_max_distance, à vista, e o caminho do tiro está livre.
 	 *
@@ -603,7 +843,9 @@ public class JnpcCombat {
 	private boolean canShoot(LivingEntity enemy) {
 		JnpcPlayer jnpc = this.brain.jnpc();
 		double distance = jnpc.distanceTo(enemy);
-		return distance > IStillHereConfig.COMBAT_RANGED_MIN_DISTANCE.get() && distance <= IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get()
+		// Além de ranged_max_distance quem decide é shouldLongShot (tiro em parábola).
+		double max = IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get();
+		return distance > IStillHereConfig.COMBAT_RANGED_MIN_DISTANCE.get() && distance <= max
 				&& CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND
 				&& jnpc.hasLineOfSight(enemy) && this.isClearShot(enemy);
 	}
@@ -797,7 +1039,8 @@ public class JnpcCombat {
 
 	/**
 	 * Mira o arco: olha para o meio do alvo, um pouco acima para compensar a queda da flecha
-	 * (queda = gravidade × tempo² ÷ 2, com tempo = distância ÷ velocidade).
+	 * (queda = gravidade × tempo² ÷ 2, com tempo = distância ÷ velocidade). Além de
+	 * combat.ranged_max_distance, a mira é em parábola, com o ângulo de {@link #ballisticPitch}.
 	 *
 	 * @param enemy o alvo
 	 */
@@ -805,10 +1048,82 @@ public class JnpcCombat {
 		JnpcPlayer jnpc = this.brain.jnpc();
 		double dx = enemy.getX() - jnpc.getX();
 		double dz = enemy.getZ() - jnpc.getZ();
-		double flightTicks = Math.sqrt(dx * dx + dz * dz) / ARROW_SPEED;
+		double horizontal = Math.sqrt(dx * dx + dz * dz);
+		if (horizontal > IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get()) {
+			// Longe: tiro em parábola (compensação de queda; pedido do usuário em 2026-12-08).
+			boolean crossbow = jnpc.getMainHandItem().getItem() instanceof CrossbowItem;
+			Double pitch = ballisticPitch(horizontal, enemy.getY(0.5) - jnpc.getEyeY(), crossbow ? CROSSBOW_ARROW_SPEED : ARROW_SPEED);
+			if (pitch != null) {
+				// Um ponto na direção do alvo, na altura que dá o ângulo calculado.
+				double rise = horizontal * Math.tan(Math.toRadians(pitch));
+				jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(enemy.getX(), jnpc.getEyeY() + rise, enemy.getZ()));
+				return;
+			}
+		}
+		double flightTicks = horizontal / ARROW_SPEED;
 		double drop = ARROW_GRAVITY * flightTicks * flightTicks / 2.0;
 		Vec3 aim = new Vec3(enemy.getX(), enemy.getY(0.5) + drop, enemy.getZ());
 		jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, aim);
+	}
+
+	/**
+	 * Calcula o ângulo do arco (em graus, positivo = para cima) para a flecha chegar a um ponto, com a
+	 * física da flecha do jogo: a cada tick ela anda a velocidade, a velocidade é multiplicada por 0,99
+	 * (resistência do ar) e cai 0,05 (gravidade). A conta "atira" flechas imaginárias com ângulos entre
+	 * -45 e 45 graus e procura, por busca binária, o ângulo mais baixo que passa na altura do alvo.
+	 *
+	 * <p>Busca binária: testa o meio do intervalo; se a flecha passou abaixo do alvo, o ângulo certo está
+	 * na metade de cima; senão, na de baixo. Cada teste divide o intervalo por 2.
+	 *
+	 * @param horizontal distância horizontal até o alvo (blocos)
+	 * @param height     altura do alvo em relação aos olhos do JNPC (blocos; negativo = abaixo)
+	 * @param speed      velocidade inicial da flecha (blocos por tick)
+	 * @return o ângulo, ou {@code null} se nem o ângulo mais alto alcança o alvo
+	 */
+	static @Nullable Double ballisticPitch(double horizontal, double height, double speed) {
+		if (heightAt(MAX_PITCH, horizontal, speed) < height) {
+			return null; // longe demais para o arco
+		}
+		double low = MIN_PITCH;
+		double high = MAX_PITCH;
+		for (int i = 0; i < 30; i++) {
+			double mid = (low + high) / 2.0;
+			if (heightAt(mid, horizontal, speed) < height) {
+				low = mid;
+			} else {
+				high = mid;
+			}
+		}
+		return high;
+	}
+
+	/**
+	 * Simula uma flecha e diz em que altura (em relação ao ponto de saída) ela passa a uma distância
+	 * horizontal. Se cair antes de chegar lá (tempo de voo esgotado), devolve um valor muito baixo.
+	 *
+	 * @param pitch      ângulo do tiro (graus, positivo = para cima)
+	 * @param horizontal distância horizontal (blocos)
+	 * @param speed      velocidade inicial (blocos por tick)
+	 * @return a altura em que ela passa
+	 */
+	private static double heightAt(double pitch, double horizontal, double speed) {
+		double radians = Math.toRadians(pitch);
+		double vx = speed * Math.cos(radians);
+		double vy = speed * Math.sin(radians);
+		double x = 0.0;
+		double y = 0.0;
+		for (int tick = 0; tick < MAX_FLIGHT_TICKS; tick++) {
+			double nextX = x + vx;
+			double nextY = y + vy;
+			if (nextX >= horizontal) {
+				return y + (nextY - y) * (horizontal - x) / (nextX - x); // ponto exato entre os dois ticks
+			}
+			x = nextX;
+			y = nextY;
+			vx *= ARROW_INERTIA;
+			vy = vy * ARROW_INERTIA - ARROW_GRAVITY;
+		}
+		return Double.NEGATIVE_INFINITY;
 	}
 
 	/**

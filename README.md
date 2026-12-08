@@ -197,8 +197,8 @@ Os operadores também podem mudar os valores no jogo, sem reiniciar:
 | `follow` | `defend_range`, `chase_limit`, `retreat_health`, `assist_attack`, `start_distance`, `lose_distance`, `portal_timeout`, `dimensions`, `keep_distance`, `sprint_distance` |
 | `potions` | `heal_below`, `cooldown`, `throw_max_distance`, `low_air_fraction` |
 | `patrol` | `pacific_flee_distance`, `default_mode`, `max_radius`, `default_radius`, `home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`, `full_bag_patrol_time`, `min_adults`, `pen_radius`, `hunt_interval`, `min_radius`, `pause_min_seconds`, `pause_max_seconds`, `harvest_scan_seconds`, `harvest_retry_minutes` |
-| `raids` | `flee_distance`, `avoid_time`, `flee_step`, `cornered_distance`, `cornered_after_seconds`, `cornered_seconds` |
-| `combat` | `self_defense_range`, `give_up_seconds`, `creeper_safe_distance`, `ranged_min_distance`, `ranged_max_distance`, `shield_raise_distance`, `melee_extra_delay_seconds`, `ranged_shot_cooldown_seconds`, `fireball_deflect_chance`, `enderman_min_win_chance`, `invader_vertical_range` |
+| `raids` | `flee_distance`, `chased_flee_distance`, `avoid_time`, `flee_step`, `cornered_distance`, `cornered_after_seconds`, `cornered_seconds` |
+| `combat` | `self_defense_range`, `give_up_seconds`, `creeper_safe_distance`, `ranged_min_distance`, `ranged_max_distance`, `shield_raise_distance`, `melee_extra_delay_seconds`, `ranged_shot_cooldown_seconds`, `fireball_deflect_chance`, `enderman_min_win_chance`, `enderman_leg_aim_chance`, `long_shot_max_distance`, `long_sight_distance`, `invader_vertical_range` |
 | `hunt` | `max_escapes`, `escape_retry_seconds`, `rejected_seconds`, `empty_scans_to_finish`, `vertical_range`, `far_min_interval_seconds` |
 | `hunger` | `work_cost`, `walk_cost`, `hunt_wait_cost`, `danger_eat_health`, `starving_level`, `starving_patrol_time`, `starving_idle_time` |
 | `gather` | `bag_slots`, `overflow_chest_radius`, `min_tool_durability`, `default_radius`, `max_radius`, `access_blocks`, `chest_max_distance`, `max_temporary_chests`, `max_pillar_height`, `max_tree_pillar_height`, `max_bridge_length`, `min_radius`, `max_pillars`, `max_spiral_attempts`, `spiral_min_height`, `spiral_branch_radius`, `leaf_max_height`, `leaf_spread`, `leaves_max_seconds`, `max_pending_replants`, `deposit_timeout_seconds`, `max_notices` |
@@ -231,6 +231,9 @@ Nenhum bloco, item ou mob está fixo no código: tudo vem de tags e arquivos em 
 `"replace": false` soma à lista do mod; `true` a substitui. Use só blocos que não caem (areia e cascalho cairiam) e que o JNPC consegue quebrar de volta. Depois, `/reload`.
 | `tags/entity_type/jnpc_flee_from`, `jnpc_huntable` | Mobs dos quais ele foge (pillagers e, do Ice and Fire, a górgona e o ciclope) e animais que ele pode caçar. |
 | `tags/entity_type/jnpc_ranged_priority` | Mobs contra os quais ele prefere arco ou besta e recua para atirar (padrão: blaze, esqueleto wither, ghast). |
+| `tags/entity_type/jnpc_long_sight_targets` | Mobs que ele nota de longe (até `combat.long_sight_distance`) e ataca primeiro, sem esperar ser provocado (padrão: ghast e blaze). |
+| `tags/entity_type/jnpc_avoid_gaze` | Mobs para cujo rosto ele não olha (padrão: a górgona do Ice and Fire, se instalado). |
+| `tags/entity_type/jnpc_sprint_jump_from` | Mobs dos quais ele foge correndo e pulando ao mesmo tempo, mais rápido (padrão: o ciclope do Ice and Fire, se instalado). |
 | `tags/entity_type/jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` | Ajustes do cálculo de perigo. |
 | `tags/entity_type/jnpc_hunt_unavailable` | Mobs que o livro recusa com "não é possível caçar ... no momento" (padrão: Phantom). |
 | `jnpc_dragons/*.json` | Dragões de cada estrutura (ninho e caverna do Ice and Fire): o mob, a idade e a cor (NBT), a loot table do corpo e quantas vezes ela é sorteada, e itens extras (o coração). Entradas de mods ausentes são ignoradas. |

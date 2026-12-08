@@ -57,6 +57,14 @@ public class JnpcNavigator {
 	private static final double NODE_REACHED_HEIGHT = 1.0;
 
 	/**
+	 * Distância (ao quadrado) e altura para considerar um nó alcançado no modo "correr + pular". Nesse
+	 * modo o JNPC anda ~0,35 bloco por tick e passa metade do tempo no ar: com as tolerâncias normais
+	 * ele pulava por cima do nó, voltava para pegá-lo e perdia a corrida (teste do ciclope, rodada 3).
+	 */
+	private static final double HOP_NODE_REACHED_DISTANCE_SQR = 1.5 * 1.5;
+	private static final double HOP_NODE_REACHED_HEIGHT = 2.0;
+
+	/**
 	 * Se o próximo nó estiver mais alto que isso (em blocos), o JNPC pula. O jogador sobe sozinho
 	 * degraus de até 0,6 bloco (lajes, escadas); um bloco inteiro exige pulo.
 	 */
@@ -82,6 +90,13 @@ public class JnpcNavigator {
 
 	/** Se deve correr (sprint) enquanto segue o caminho. */
 	private boolean sprinting;
+
+	/**
+	 * Se deve pular sem parar enquanto corre (o "correr + pular" dos jogadores, que ganha velocidade:
+	 * o pulo com sprint dá um impulso para a frente). Ligado só pela fuga de mobs da tag
+	 * {@code jnpc_sprint_jump_from} (RaiderAvoidance); cada {@link #moveTo} novo desliga.
+	 */
+	private boolean sprintJump;
 
 	/** Ticks desde a última checagem de "preso". */
 	private int ticksSinceProgressCheck;
@@ -127,6 +142,7 @@ public class JnpcNavigator {
 		}
 		this.path = newPath;
 		this.sprinting = sprint;
+		this.sprintJump = false; // quem quiser o pulo contínuo liga de novo depois (enableSprintJump)
 		this.ticksSinceProgressCheck = 0;
 		this.lastProgressPosition = this.jnpc.position();
 		return true;
@@ -159,6 +175,15 @@ public class JnpcNavigator {
 	 */
 	public @Nullable BlockPos nextNodePos() {
 		return this.path != null && !this.path.isDone() ? this.path.getNextNodePos() : null;
+	}
+
+	/**
+	 * Liga o "correr + pular" no caminho atual: enquanto corre no chão, o JNPC pula sem parar, como
+	 * um jogador fugindo. Chamar logo depois de {@link #moveTo} com {@code sprint = true}; sem
+	 * corrida, não tem efeito (pular andando devagar não ganha velocidade).
+	 */
+	public void enableSprintJump() {
+		this.sprintJump = true;
 	}
 
 	/** Para de andar: solta todas as "teclas" e esquece o caminho. */
@@ -219,7 +244,11 @@ public class JnpcNavigator {
 		double heightDifference = node.y - this.jnpc.getY();
 		boolean climb = heightDifference > JUMP_HEIGHT_THRESHOLD && (dx * dx + dz * dz) < JUMP_HORIZONTAL_DISTANCE_SQR;
 		boolean blocked = this.jnpc.horizontalCollision && this.jnpc.onGround();
-		this.jnpc.setJumping(climb || blocked || this.jnpc.isInLiquid());
+		// Correr + pular: no chão e correndo, pula de novo. Não pula no último nó (chegando ao destino),
+		// para não passar do ponto.
+		boolean hop = this.sprintJump && this.sprinting && this.jnpc.onGround()
+				&& this.path.getNextNodeIndex() < this.path.getNodeCount() - 1;
+		this.jnpc.setJumping(climb || blocked || hop || this.jnpc.isInLiquid());
 	}
 
 	/**
@@ -231,6 +260,9 @@ public class JnpcNavigator {
 	private boolean isReached(Vec3 node) {
 		double dx = node.x - this.jnpc.getX();
 		double dz = node.z - this.jnpc.getZ();
+		if (this.sprintJump) {
+			return dx * dx + dz * dz < HOP_NODE_REACHED_DISTANCE_SQR && Math.abs(node.y - this.jnpc.getY()) < HOP_NODE_REACHED_HEIGHT;
+		}
 		return dx * dx + dz * dz < NODE_REACHED_DISTANCE_SQR && Math.abs(node.y - this.jnpc.getY()) < NODE_REACHED_HEIGHT;
 	}
 

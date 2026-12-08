@@ -68,6 +68,14 @@ public class RaiderAvoidance {
 	public static final TagKey<EntityType<?>> FLEE_FROM = TagKey.create(Registries.ENTITY_TYPE,
 			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_flee_from"));
 
+	/**
+	 * Tag dos mobs dos quais o JNPC foge correndo e pulando ao mesmo tempo, para ganhar velocidade
+	 * (data/i_still_here/tags/entity_type/jnpc_sprint_jump_from.json). Por enquanto só o ciclope do
+	 * Ice and Fire, que alcança e mata o JNPC numa fuga só correndo (teste da rodada 3).
+	 */
+	public static final TagKey<EntityType<?>> SPRINT_JUMP_FROM = TagKey.create(Registries.ENTITY_TYPE,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_sprint_jump_from"));
+
 	/** De quantos em quantos ticks procurar pillagers por perto (10 = 0,5 s). */
 	private static final int SCAN_INTERVAL_TICKS = 10;
 
@@ -354,10 +362,17 @@ public class RaiderAvoidance {
 		// Quem tem o JNPC como alvo pode estar mais longe (o zumbi persegue de ~35 blocos): olha até o
 		// maior dos dois alcances.
 		double range = pacific ? Math.max(raidRange, IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get()) : raidRange;
-		AABB area = jnpc.getBoundingBox().inflate(range);
+		// Mob do qual o JNPC foge e que o está perseguindo: a fuga vai mais longe (chased_flee_distance),
+		// mesmo sem vê-lo. Sem isso, o JNPC parava a fuga na borda de flee_distance, a patrulha o levava de
+		// volta para a base (onde o mob estava) e ele morria (teste do ciclope, rodada 3).
+		double chasedRange = Math.max(raidRange, IStillHereConfig.RAIDS_CHASED_FLEE_DISTANCE.get());
+		double pacificRange = range; // a patrulha pacífica continua olhando só até o alcance antigo
+		AABB area = jnpc.getBoundingBox().inflate(Math.max(range, chasedRange));
 		return jnpc.level().getEntitiesOfClass(LivingEntity.class, area, entity -> entity.isAlive()
-						&& ((isFleeFrom(entity) && jnpc.distanceToSqr(entity) <= raidRange * raidRange && jnpc.hasLineOfSight(entity))
-						|| (pacific && this.isPacificThreat(entity))))
+						&& ((isFleeFrom(entity) && entity instanceof Mob mob && mob.getTarget() == jnpc
+								&& jnpc.distanceToSqr(entity) <= chasedRange * chasedRange)
+						|| (isFleeFrom(entity) && jnpc.distanceToSqr(entity) <= raidRange * raidRange && jnpc.hasLineOfSight(entity))
+						|| (pacific && jnpc.distanceToSqr(entity) <= pacificRange * pacificRange && this.isPacificThreat(entity))))
 				.stream()
 				.min(Comparator.comparingDouble(jnpc::distanceToSqr))
 				.orElse(null);
@@ -445,7 +460,9 @@ public class RaiderAvoidance {
 		if (navigator.isMoving() && this.fleeTicks % REPATH_INTERVAL_TICKS != 0 && !navigator.wasStuck()) {
 			return;
 		}
-		navigator.moveTo(BlockPos.containing(this.safeDestination(raider)), 2, true);
+		if (navigator.moveTo(BlockPos.containing(this.safeDestination(raider)), 2, true) && raider.is(SPRINT_JUMP_FROM)) {
+			navigator.enableSprintJump();
+		}
 	}
 
 	/**

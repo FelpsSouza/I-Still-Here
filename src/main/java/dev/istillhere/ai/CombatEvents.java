@@ -14,8 +14,8 @@
  * Por isso o "golpe que mataria" é pego no passo 2: ali ainda dá para zerar o dano. Um totem da
  * imortalidade no inventário nunca é gasto, porque o golpe nem chega a "matar".
  *
- * Também aqui: a rede de segurança contra raid (onEffectApplicable) e o olhar para os pés do homem
- * do Fim (onEnderManAnger).
+ * Também aqui: a rede de segurança contra raid (onEffectApplicable) e o reforço do olhar para os pés
+ * do homem do Fim (onEnderManAnger; o principal fica no GazeGuard).
  *
  * CONEXÕES: registrado em IStillHere; avisa o JnpcBrain (onLethalHit e onHurtBy).
  */
@@ -25,12 +25,6 @@ import dev.istillhere.IStillHere;
 import dev.istillhere.jnpc.JnpcManager;
 import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.config.IStillHereConfig;
-import dev.istillhere.jnpc.FarCombat;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-import net.minecraft.commands.arguments.EntityAnchorArgument;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.event.entity.living.EnderManAngerEvent;
@@ -41,19 +35,6 @@ import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
  * Ouvintes de eventos de dano. Só métodos estáticos.
  */
 public final class CombatEvents {
-
-	/**
-	 * Por quanto tempo (ticks) a chance de vencer um homem do Fim fica guardada antes de ser refeita.
-	 * O evento de raiva roda a cada tick em que o JNPC "encara" o mob, e a conta cria uma cópia do mob;
-	 * 100 ticks (5 s) poupam o servidor e ainda acompanham a vida do JNPC mudando na luta.
-	 */
-	private static final int WIN_CHANCE_CACHE_TICKS = 100;
-
-	/**
-	 * A última chance de vencer calculada para cada JNPC (pelo UUID): o tick do jogo em que foi feita e
-	 * o valor. Só um tipo de mob passa por aqui (homem do Fim), então um valor por JNPC basta.
-	 */
-	private static final Map<UUID, double[]> WIN_CHANCE_CACHE = new HashMap<>();
 
 	/** Classe só de métodos estáticos: ninguém cria um objeto dela. */
 	private CombatEvents() {
@@ -133,17 +114,14 @@ public final class CombatEvents {
 	}
 
 	/**
-	 * Antes de um homem do Fim ficar bravo por ser encarado: se quem encara é um JNPC com pouca chance de
-	 * vencê-lo, a raiva é cancelada e o JNPC olha para os pés do mob (Fase 5, pedido do usuário em
-	 * 2026-12-08).
+	 * Quando um homem do Fim percebe que um JNPC o encara (Fase 5, pedido do usuário em 2026-12-08): se
+	 * a chance de vencê-lo é baixa, o JNPC desvia o olhar para os pés do mob na hora.
 	 *
 	 * <p>COMO O JOGO FAZ: o homem do Fim fica bravo com o jogador que olha direto para a cabeça dele. A
-	 * cada checagem, o NeoForge dispara o {@code EnderManAngerEvent}; cancelado, o olhar não conta. Um
-	 * jogador de verdade evita a briga olhando para os pés do mob, e o JNPC faz o mesmo: o cancelamento é
-	 * a garantia, e virar o rosto é o que quem assiste vê.
-	 *
-	 * <p>"Pouca chance" = abaixo de {@code combat.enderman_min_win_chance} (55%), pela conta das lutas
-	 * longe ({@link FarCombat#winChance}). Com chance maior, nada muda: ele pode provocar e lutar.
+	 * cada checagem, o NeoForge dispara o {@code EnderManAngerEvent}. O evento NÃO é cancelado (correção
+	 * do usuário: o JNPC só evita provocar; o mob sempre pode ficar bravo). Mas o mob só fica bravo se o
+	 * olhar continuar por alguns ticks, e o JNPC já terá desviado. Na maior parte das vezes o GazeGuard
+	 * desvia o olhar antes de o evento chegar a disparar; este é o reforço.
 	 *
 	 * @param event evento do NeoForge, com o homem do Fim e o jogador que o encara
 	 */
@@ -152,23 +130,9 @@ public final class CombatEvents {
 			return;
 		}
 		double minimum = IStillHereConfig.COMBAT_ENDERMAN_MIN_WIN_CHANCE.get();
-		if (minimum <= 0.0) {
-			return;
+		if (minimum > 0.0 && GazeGuard.endermanWinChance(jnpc, event.getEntity()) < minimum) {
+			GazeGuard.lookAtFeet(jnpc, event.getEntity());
 		}
-		long now = jnpc.level().getGameTime();
-		double[] cached = WIN_CHANCE_CACHE.get(jnpc.getUUID());
-		if (cached == null || now - (long) cached[0] > WIN_CHANCE_CACHE_TICKS) {
-			double chance = FarCombat.winChance(jnpc, BuiltInRegistries.ENTITY_TYPE.getKey(event.getEntity().getType()));
-			cached = new double[] {now, chance};
-			WIN_CHANCE_CACHE.put(jnpc.getUUID(), cached);
-			IStillHere.LOGGER.info("JNPC of {} has a {}% chance against an enderman", jnpc.getPlainTextName(), Math.round(chance * 100.0));
-		}
-		if (cached[1] >= minimum) {
-			return; // chance boa: olha à vontade (e luta, se o mob ficar bravo)
-		}
-		event.setCanceled(true);
-		// position() de uma entidade = o ponto no chão, entre os pés.
-		jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, event.getEntity().position());
 	}
 
 	/**

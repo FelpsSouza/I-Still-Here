@@ -411,6 +411,18 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** a pasta `jnpc_dragons` diz, para cada estrutura, o dragão com a idade e a cor (NBT gravado na cópia antes da conta) e a loot table do corpo. A luta usa a mesma conta de dano dos outros monstros. A cor precisou ir no NBT: sem ela, um dragão elétrico deixava escamas vermelhas.
 **Lição:** quando um mob depende de dados da geração do mundo, crie a cópia com esses dados (NBT) antes de ler os atributos.
 
+### JNPC desistindo da fuga
+**Problema (usuário, 3ª rodada, 2026-12-08):** fugindo do ciclope, o JNPC "desistia de correr e avançava em direção a ele".
+**Causa:** a fuga só valia com o mob a até `raids.flee_distance` (24) e à vista. Nos 24 blocos o JNPC esquecia a ameaça, a patrulha o levava de volta para a base, onde estava o ciclope, e ele era alcançado.
+**Solução:** enquanto o mob tem o JNPC como alvo (está perseguindo), a fuga continua até `raids.chased_flee_distance` (64), mesmo sem vê-lo.
+**Lição:** "fora de perigo" não é só distância: pergunte ao mob se ele ainda está atrás de você.
+
+### Correr + pular mais lento que correr
+**Problema:** com o pulo contínuo ligado, o JNPC ficava parado de tempos em tempos e o ciclope o alcançava.
+**Causa:** correndo e pulando ele anda ~0,35 bloco por tick e passa metade do tempo no ar. O ponto do caminho só contava como "alcançado" a 0,5 bloco e perto do chão: ele passava por cima, voltava para pegá-lo e perdia terreno.
+**Solução:** no modo correr + pular, o ponto conta como alcançado a 1,5 bloco e 2 de altura. Velocidade medida: ~7 blocos por segundo, contra 5,4 do ciclope.
+**Lição:** ao mudar a velocidade de quem segue um caminho, revise também a tolerância de chegada em cada ponto.
+
 ---
 
 ## Lições gerais

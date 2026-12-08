@@ -146,6 +146,8 @@ public final class IStillHereConfig {
 
 	/** Ao ver um pillager a até esta distância (blocos), o JNPC se afasta. */
 	public static final ModConfigSpec.IntValue RAIDS_FLEE_DISTANCE;
+	/** raids.chased_flee_distance (Fase 5): fuga continua até esta distância enquanto o mob persegue o JNPC. */
+	public static final ModConfigSpec.IntValue RAIDS_CHASED_FLEE_DISTANCE;
 	/** Depois de fugir, o JNPC evita aquela área por este tempo (minutos). */
 	public static final ModConfigSpec.IntValue RAIDS_AVOID_TIME;
 
@@ -456,7 +458,13 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue COMBAT_RANGED_SHOT_COOLDOWN_SECONDS;
 	/** combat.fireball_deflect_chance (Fase 5, pedido do usuário em 2026-12-08): Chance (0 a 1) de o JNPC rebater de volta, com um golpe, cada bola de fogo de ghast que chega perto. */
 	public static final ModConfigSpec.DoubleValue COMBAT_FIREBALL_DEFLECT_CHANCE;
-	/** combat.enderman_min_win_chance (Fase 5, pedido do usuário em 2026-12-08): Com chance de vencer um homem do Fim abaixo disto (0 a 1), o JNPC olha para os pés dele e não o provoca. */
+	/** combat.enderman_leg_aim_chance (Fase 5, pedido do usuário em 2026-12-08): Lutando contra um homem do Fim, chance (0 a 1) de cada golpe ser mirado nas pernas dele em vez da cabeça. */
+	public static final ModConfigSpec.DoubleValue COMBAT_ENDERMAN_LEG_AIM_CHANCE;
+	/** combat.long_shot_max_distance (Fase 5, pedido do usuário em 2026-12-08): Já lutando e sem conseguir alcançar o inimigo (passou do limite da perseguição), o JNPC para e atira em parábola até esta distância (blocos); mais longe, desiste de vez. */
+	public static final ModConfigSpec.DoubleValue COMBAT_LONG_SHOT_MAX_DISTANCE;
+	/** combat.long_sight_distance (Fase 5, pedido do usuário em 2026-12-08): Mobs da tag jnpc_long_sight_targets (ghast, blaze) são notados e atacados até esta distância (blocos). */
+	public static final ModConfigSpec.DoubleValue COMBAT_LONG_SIGHT_DISTANCE;
+	/** combat.enderman_min_win_chance (Fase 5, pedido do usuário em 2026-12-08): Com chance de vencer um homem do Fim abaixo disto (0 a 1), o JNPC evita provocá-lo: desvia o olhar para os pés dele. O mob ainda pode ficar bravo por outros motivos. */
 	public static final ModConfigSpec.DoubleValue COMBAT_ENDERMAN_MIN_WIN_CHANCE;
 	/** combat.invader_vertical_range (Fase 5, etapa 7): Patrulha ativa: até quantos blocos acima e abaixo da base o JNPC procura monstros invasores. */
 	public static final ModConfigSpec.IntValue COMBAT_INVADER_VERTICAL_RANGE;
@@ -663,6 +671,11 @@ public final class IStillHereConfig {
 		RAIDS_FLEE_DISTANCE = register(builder
 				.comment("Ao ver um pillager a até esta distância (blocos), o JNPC se afasta em direção à base ou ao alvo seguido.")
 				.defineInRange("flee_distance", 24, 4, 128));
+		RAIDS_CHASED_FLEE_DISTANCE = register(builder
+				.comment("Se o mob do qual o JNPC foge está perseguindo o JNPC (tem o JNPC como alvo), a fuga continua até esta",
+						"distância (blocos), mesmo sem vê-lo. Sem isso, o JNPC parava a fuga em flee_distance, voltava para a",
+						"patrulha perto da base e caía de novo nas mãos do mob (visto com o ciclope do Ice and Fire).")
+				.defineInRange("chased_flee_distance", 64, 4, 128));
 		RAIDS_AVOID_TIME = register(builder
 				.comment("Depois de fugir, o JNPC evita aquela área por este tempo (minutos).")
 				.defineInRange("avoid_time", 5, 0, 120));
@@ -708,8 +721,20 @@ public final class IStillHereConfig {
 		COMBAT_FIREBALL_DEFLECT_CHANCE = register(builder
 				.comment("Chance (0 a 1) de o JNPC rebater de volta, com um golpe, cada bola de fogo de ghast que chega perto. Sorteada uma vez por bola de fogo.")
 				.defineInRange("fireball_deflect_chance", 0.5, 0.0, 1.0));
+		COMBAT_ENDERMAN_LEG_AIM_CHANCE = register(builder
+				.comment("Lutando contra um homem do Fim, chance (0 a 1) de cada golpe ser mirado nas pernas dele em vez da cabeça. É só para onde o JNPC olha: o dano é o mesmo.")
+				.defineInRange("enderman_leg_aim_chance", 0.75, 0.0, 1.0));
+		// Faixas da luta (pedido do usuário em 2026-12-08): o JNPC persegue até o limite de sempre (raio da
+		// patrulha + folga para invasores, combat.self_defense_range na autodefesa); passou do limite e o
+		// inimigo está a até long_shot_max_distance, para e atira em parábola; mais longe, desiste de vez.
+		COMBAT_LONG_SHOT_MAX_DISTANCE = register(builder
+				.comment("Já lutando, quando percebe que não vai alcançar o inimigo (passou do limite da perseguição, não há caminho, ou o inimigo se afasta mais rápido), o JNPC para, mira e atira em parábola com arco ou besta (compensando a queda da flecha) até esta distância (blocos). Mais longe que isso e fora do limite da perseguição, desiste do inimigo de vez. Acerta menos que o tiro normal.")
+				.defineInRange("long_shot_max_distance", 59.0, 5.0, 100.0));
+		COMBAT_LONG_SIGHT_DISTANCE = register(builder
+				.comment("Mobs da tag jnpc_long_sight_targets (ghast e blaze, que veem e atacam o jogador de muito longe): o JNPC os nota até esta distância (blocos) e ataca primeiro, mesmo sem ser provocado. Ele tenta chegar perto para atirar com mais precisão; se não consegue, atira em parábola.")
+				.defineInRange("long_sight_distance", 59.0, 4.0, 128.0));
 		COMBAT_ENDERMAN_MIN_WIN_CHANCE = register(builder
-				.comment("Com chance de vencer um homem do Fim abaixo disto (0 a 1), o JNPC olha para os pés dele e não o provoca. A chance vem da mesma conta das lutas longe (dano tomado na luta, com a variação risk.damage_variation, contra a vida atual). 0 = nunca desvia o olhar.")
+				.comment("Com chance de vencer um homem do Fim abaixo disto (0 a 1), o JNPC evita provocá-lo: desvia o olhar para os pés dele (o mob ainda pode ficar bravo por outros motivos, como um golpe). A chance vem da mesma conta das lutas longe (dano tomado na luta, com a variação risk.damage_variation, contra a vida atual). 0 = nunca desvia o olhar.")
 				.defineInRange("enderman_min_win_chance", 0.55, 0.0, 1.0));
 		COMBAT_INVADER_VERTICAL_RANGE = register(builder
 				.comment("Patrulha ativa: até quantos blocos acima e abaixo da base o JNPC procura monstros invasores.")
