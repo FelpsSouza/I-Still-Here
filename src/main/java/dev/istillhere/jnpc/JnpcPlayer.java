@@ -28,7 +28,6 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stat;
-import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec2;
@@ -45,10 +44,11 @@ import org.jetbrains.annotations.Nullable;
  * ({@link #isAwake()}): andando ou terminando de cair. Fora disso fica congelado, como na Fase 1,
  * e o jogador volta com o estado idêntico.
  *
- * <p><b>Phantoms (Fase 5, etapa 6, decisão do usuário).</b> O {@code doTick()} somaria o "tempo sem
- * dormir" (estatística TIME_SINCE_REST) como num jogador real; o {@link #awardStat} deste JNPC pula essa
- * estatística, então o jogador volta com a mesma "insônia" de quando saiu, como no jogo normal para quem
- * está offline. E nenhum Phantom nasce por causa do JNPC (JnpcPresence.onSpawnPhantoms).
+ * <p><b>Estatísticas e Phantoms.</b> O {@code doTick()} somaria o "tempo sem dormir" (estatística
+ * TIME_SINCE_REST) como num jogador real. Desde 2026-12-07 o {@link #awardStat} deste JNPC não soma
+ * NENHUMA estatística (decisão do usuário), então o jogador volta com as mesmas estatísticas, inclusive
+ * a mesma "insônia", de quando saiu. E nenhum Phantom nasce por causa do JNPC
+ * (JnpcPresence.onSpawnPhantoms).
  *
  * <p><b>Dano.</b> O JNPC leva dano normal (mobs, queda, lava...). O golpe que o mataria é anulado
  * em CombatEvents e vira uma viagem para casa (até a Fase 4 não há morte).
@@ -315,23 +315,36 @@ public class JnpcPlayer extends ServerPlayer {
 
 	/**
 	 * Soma uma estatística (blocos minerados, distância andada, tempo de jogo...). Chamado pelo jogo a
-	 * cada ação que conta para as estatísticas do jogador.
+	 * cada ação que conta para as estatísticas do jogador. Todas as outras formas de somar
+	 * ({@code awardStat(stat)}, {@code awardStat(Identifier)}) passam por este método.
 	 *
-	 * <p>Fase 5, etapa 6 (decisão do usuário): o "tempo sem dormir" (TIME_SINCE_REST, que decide os
-	 * Phantoms depois de 3 dias) não anda enquanto o JNPC trabalha. As outras estatísticas continuam
-	 * contando, porque são trabalho de verdade do personagem.
+	 * <p>NADA CONTA (decisão do usuário em 2026-12-07, no ANALISES_PENDENTES.md: "não contar mais para as
+	 * estatísticas do jogo"): o JNPC não soma nenhuma estatística ao jogador. Antes (Fase 5, etapa 6) só o
+	 * "tempo sem dormir" era pulado. Motivos: missões de estatística (FTB Quests) e placares
+	 * ("scoreboard" ligado a estatísticas) não devem andar sozinhos com o jogador offline. O jogador
+	 * volta com as mesmas estatísticas de quando saiu.
 	 *
 	 * <p>Por que aqui e não num evento: o NeoForge não tem evento de estatística; como o JNPC é uma
-	 * classe do mod, basta sobrescrever o método (sem mixin).
+	 * classe do mod, basta sobrescrever o método (sem mixin). O placar ligado à estatística também é
+	 * atualizado só dentro do método original, então ele também fica parado.
 	 *
 	 * @param stat  a estatística
 	 * @param count quanto somar
 	 */
 	@Override
 	public void awardStat(Stat<?> stat, int count) {
-		if (stat == Stats.CUSTOM.get(Stats.TIME_SINCE_REST)) {
-			return;
-		}
-		super.awardStat(stat, count);
+		// De propósito vazio: nenhuma estatística muda enquanto o JNPC age.
+	}
+
+	/**
+	 * Zera uma estatística (o jogo zera, por exemplo, o "tempo desde a última morte" na morte e o
+	 * "tempo sem dormir" ao dormir). Pela mesma decisão de {@link #awardStat(Stat, int)}, o JNPC não
+	 * mexe nas estatísticas do jogador: nada é zerado.
+	 *
+	 * @param stat a estatística
+	 */
+	@Override
+	public void resetStat(Stat<?> stat) {
+		// De propósito vazio (ver awardStat).
 	}
 }

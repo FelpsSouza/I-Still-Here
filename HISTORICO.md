@@ -339,6 +339,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** a pergunta só conta o cinto quando há um espaço vazio (`ToolContainers.canBorrow`). Agora a tarefa diz uma vez que não tem ferramenta e o JNPC fica parado.
 **Lição:** a pergunta "dá para fazer?" e a ação "fazer" precisam usar as mesmas condições; senão o JNPC escolhe trabalho que não consegue fazer.
 
+### Estatísticas do jogo e mods que leem o jogador
+**Problema (ANALISES_PENDENTES.md):** o JNPC somava as estatísticas do jogo (blocos minerados, distância andada) para o jogador, e missões de estatística do FTB Quests avançavam sozinhas com o jogador offline.
+**Causa:** o JNPC é um jogador de verdade para o jogo; tudo que ele faz conta como do jogador.
+**Solução:** `JnpcPlayer.awardStat` e `resetStat` ficaram vazios (o NeoForge não tem evento de estatística, mas o JNPC é uma classe do mod). Para o Spice of Life, bastou conferir no jar qual evento ele escuta: o JNPC já não passa por ele.
+**Lição:** antes de bloquear algo de outro mod, descubra por onde ele "ouve" o jogador (evento, mixin, estatística); às vezes o JNPC já está fora desse caminho.
+
 ---
 
 ## Lições gerais

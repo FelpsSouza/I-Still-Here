@@ -166,7 +166,8 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.IntValue HUNGER_STARVING_LEVEL;
 	/**
 	 * hunger.danger_eat_health: em perigo (fugindo, lutando ou atacado há pouco), o JNPC só come com a
-	 * vida abaixo disto (pontos; 2 = 1 coração). Ver JnpcHunger e JnpcBrain.isInDanger.
+	 * vida abaixo disto (pontos; 2 = 1 coração), para a vida normal de 20; com mais vida, proporcional
+	 * (JnpcHunger.dangerEatHealth). Ver JnpcHunger e JnpcBrain.isInDanger.
 	 */
 	public static final ModConfigSpec.DoubleValue HUNGER_DANGER_EAT_HEALTH;
 	/** Sem comida: minutos patrulhando em volta da base. */
@@ -722,6 +723,7 @@ public final class IStillHereConfig {
 		HUNGER_DANGER_EAT_HEALTH = register(builder
 				.comment("Em perigo (fugindo, lutando ou atacado nos últimos segundos), o JNPC só come se a vida estiver abaixo disto",
 						"(pontos de vida; 2 = 1 coração; padrão 12 = 6 corações): aí come para a regeneração do jogo voltar e ele sobreviver.",
+						"O valor é para a vida normal (20); com corações extras de mods, cresce na mesma proporção (vida 40 = 24).",
 						"Fora de perigo, come normalmente.")
 				.defineInRange("danger_eat_health", 12.0, 0.0, 20.0));
 		HUNGER_STARVING_LEVEL = register(builder

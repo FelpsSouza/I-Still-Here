@@ -445,6 +445,8 @@ public class FarCatchUp {
 		if (!tool.isEmpty()) {
 			tool.mineBlock(level, state, pos, jnpc); // desgaste pelas regras do item (o Inquebrável vale)
 		}
+		// Como no caminho normal da quebra. Desde 2026-12-07 o JNPC não soma estatísticas
+		// (JnpcPlayer.awardStat está vazio); a chamada fica para o caso de essa regra mudar.
 		jnpc.awardStat(Stats.BLOCK_MINED.get(state.getBlock()));
 		level.removeBlock(pos, false);
 		this.blocks++;

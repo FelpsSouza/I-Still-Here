@@ -8,7 +8,8 @@
  *   - sono: o JNPC não conta na porcentagem de jogadores dormindo (mixin SleepStatusMixin);
  *   - /list e o menu de servidores: o JNPC não aparece nem conta (mixins ListPlayersCommandMixin e
  *     MinecraftServerMixin);
- *   - insônia: o tempo do JNPC acordado não soma no "tempo sem dormir" do jogador (JnpcPlayer.awardStat).
+ *   - insônia: o tempo do JNPC acordado não soma no "tempo sem dormir" do jogador (JnpcPlayer.awardStat,
+ *     que desde 2026-12-07 não soma nenhuma estatística).
  * O TAB e o limite de vagas já eram tratados desde a Fase 1 (ClientboundPlayerInfoUpdatePacketMixin e
  * PlayerListMixin).
  *

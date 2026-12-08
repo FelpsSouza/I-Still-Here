@@ -125,6 +125,9 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 - ✅ **Baús do Lootr:** não podem ser escolhidos como Baú de Expedição (cada jogador vê um conteúdo próprio neles). Tag `jnpc_chest_refused`.
 - ✅ **ToolBelt:** o cinto já tem inventário sem ser aberto, então não recebe o aviso abaixo.
 - ✅ **Baú de Expedição com funil embaixo ("baú infinito"):** o JNPC reconhece o baú normalmente. Se ele voltar antes de o funil esvaziar o baú, guarda o que cabe e põe o resto num baú temporário, como num baú cheio. 🟡 O funil só funciona com um jogador por perto: com o JNPC longe, ele para.
+- ✅ **Estatísticas do jogo:** o JNPC não soma nenhuma estatística ao jogador (blocos minerados, distância andada...), então missões de estatística e placares não andam com o jogador offline.
+- ✅ **Spice of Life (diário de comidas):** o que o JNPC come não entra no diário do jogador.
+- ✅ **Corações extras:** com mais vida máxima (Heart Canisters, Apotheosis), o "comer em perigo só com pouca vida" sobe na mesma proporção.
 - ✅ **Ferramentas do cinto (ToolBelt):** o JNPC usa as ferramentas guardadas no cinto, no inventário ou vestido no Curios. A melhor ferramenta sai do cinto, é usada e volta para o mesmo lugar quando a quebra acaba. Outros cintos podem entrar pela tag `jnpc_tool_containers`. 🟡 O espaço de cinto próprio do ToolBelt (sem o Curios) ainda não é lido, e as armas do cinto não entram nas lutas.
 - ✅ **Ímãs (Simple Magnets) e Clumps:** um ímã ligado no JNPC não traz itens nem XP para ele (o JNPC não pega nada do chão, e o XP das orbes vai para um jogador real perto, como antes). Com o Clumps (orbes juntas) também.
 - ✅ **Mochila vestida (Curios):** a mochila no espaço de costas do Curios também serve de despensa: o JNPC come dela como das mochilas do inventário.

@@ -13,7 +13,13 @@
  *    o JNPC com vida baixa ficava preso recuando (pendência da Fase 2);
  *  - SÓ COME EM SEGURANÇA (pedido do usuário em 2026-12-07): fugindo, lutando ou atacado há pouco
  *    (JnpcBrain.isInDanger), espera o perigo passar, a menos que a vida esteja abaixo de
- *    hunger.danger_eat_health (padrão 12 = 6 corações). Aí come para a regeneração voltar e sobreviver;
+ *    hunger.danger_eat_health (padrão 12 = 6 corações). Aí come para a regeneração voltar e sobreviver.
+ *    VIDA ACIMA DE 20 (decisão do usuário em 2026-12-07): o valor da config vale para a vida normal
+ *    (20); com corações extras de mods, ele cresce na mesma proporção (ver dangerEatHealth);
+ *  - SPICE OF LIFE (Carrot Edition) e outros mods que contam as comidas: o JNPC come chamando direto
+ *    o efeito da comida (finishUsingItem), sem o evento LivingEntityUseItemEvent.Finish, que só o
+ *    "terminar de usar o item" segurando o botão dispara. Por isso esses mods NÃO veem o que o JNPC
+ *    come, como decidido pelo usuário (2026-12-07: a comida do JNPC não entra no diário de comidas);
  *  - MOCHILAS (opção B, Fase 5, etapa 8): sem comida solta no inventário, come a de dentro de itens com
  *    inventário (mochilas de outros mods; ver ContainerFood). "Sem comida" só quando não há nenhuma;
  *  - nunca come os itens da tag i_still_here:jnpc_inedible (maçã dourada, carne podre...);
@@ -64,6 +70,13 @@ public class JnpcHunger {
 
 	/** De quantos em quantos ticks o JNPC olha o inventário para comer (20 ticks = 1 s). */
 	private static final int EAT_CHECK_INTERVAL_TICKS = 20;
+
+	/**
+	 * Vida máxima normal de um jogador (10 corações). Os limites de vida da config que são pontos (não
+	 * porcentagens), como hunger.danger_eat_health, foram pensados para ela e crescem na mesma proporção
+	 * quando a vida máxima é maior (corações extras de mods).
+	 */
+	private static final float VANILLA_MAX_HEALTH = 20.0F;
 
 	/** Ticks em um minuto (o jogo roda 20 ticks por segundo). */
 	private static final double TICKS_PER_MINUTE = 20.0 * 60.0;
@@ -138,7 +151,7 @@ public class JnpcHunger {
 		ContainerFood.Entry packed = slot >= 0 ? null : ContainerFood.cheapest(this.jnpc);
 		if (slot >= 0 || packed != null) {
 			// Em perigo, comer espera (o tempo de comer é tempo sem fugir nem lutar), salvo com a vida baixa.
-			if (brain.isInDanger() && this.jnpc.getHealth() >= IStillHereConfig.HUNGER_DANGER_EAT_HEALTH.get()) {
+			if (brain.isInDanger() && this.jnpc.getHealth() >= dangerEatHealth(this.jnpc)) {
 				return;
 			}
 			if (slot >= 0) {
@@ -191,6 +204,21 @@ public class JnpcHunger {
 		}
 		FoodProperties food = stack.get(DataComponents.FOOD);
 		return food != null && food.nutrition() > 0;
+	}
+
+	/**
+	 * A vida abaixo da qual o JNPC come mesmo em perigo, já ajustada à vida máxima dele.
+	 *
+	 * <p>A config (hunger.danger_eat_health, padrão 12 = 6 corações) vale para a vida normal de 20.
+	 * Com corações extras (Baubley Heart Canisters, Apotheosis...), o limite sobe na mesma proporção
+	 * (decisão do usuário em 2026-12-07: "proporcionalmente de 6 e 20"). Ex.: vida máxima 40 = come em
+	 * perigo abaixo de 24 (12 corações). Com vida máxima menor que 20, o limite desce do mesmo jeito.
+	 *
+	 * @param jnpc o JNPC
+	 * @return o limite, em pontos de vida
+	 */
+	public static float dangerEatHealth(JnpcPlayer jnpc) {
+		return (float) (IStillHereConfig.HUNGER_DANGER_EAT_HEALTH.get() * jnpc.getMaxHealth() / VANILLA_MAX_HEALTH);
 	}
 
 	/**
