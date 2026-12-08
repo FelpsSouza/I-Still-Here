@@ -142,6 +142,18 @@ public final class ToolContainers {
 	}
 
 	/**
+	 * Diz se uma ferramenta do cinto PODERIA sair agora: precisa de um espaço vazio no inventário.
+	 * Usado pelas perguntas que não mudam nada (BlockBreaker.canBreak), para a resposta bater com o que
+	 * {@link #borrow} vai conseguir fazer.
+	 *
+	 * @param player o JNPC (ou o jogador)
+	 * @return {@code true} se há um espaço vazio no inventário principal
+	 */
+	public static boolean canBorrow(ServerPlayer player) {
+		return freeSlot(player.getInventory()) >= 0;
+	}
+
+	/**
 	 * Tira a ferramenta do cinto e a põe num espaço vazio do inventário (o primeiro vazio, de 0 a 35:
 	 * a barra de atalhos vem antes, e aí ela nem precisa trocar de lugar com o item da mão).
 	 *

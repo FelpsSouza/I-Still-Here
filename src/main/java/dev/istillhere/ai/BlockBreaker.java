@@ -433,11 +433,16 @@ public class BlockBreaker {
 				stack -> stack.getDestroySpeed(state), bestSpeed);
 		if (inBelt != null) {
 			if (!borrow) {
-				return IN_BELT;
-			}
-			int borrowed = ToolContainers.borrow(jnpc, inBelt);
-			if (borrowed >= 0) {
-				return borrowed;
+				// Só conta se der para tirar: sem espaço vazio no inventário, a ferramenta do cinto não
+				// sai, e a tarefa ficaria pulando bloco por bloco com "sem ferramenta adequada".
+				if (ToolContainers.canBorrow(jnpc)) {
+					return IN_BELT;
+				}
+			} else {
+				int borrowed = ToolContainers.borrow(jnpc, inBelt);
+				if (borrowed >= 0) {
+					return borrowed;
+				}
 			}
 			// Inventário cheio (ou o cinto mudou): segue com as ferramentas soltas.
 		}

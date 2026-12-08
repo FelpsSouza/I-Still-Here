@@ -333,6 +333,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** por enquanto, o aviso vai pelo chat nos momentos em que o jogador está olhando: ao entrar no servidor e ao fechar o livro (`ToDoListBook.warnMissingExpeditionChest`). Uma tela de confirmação ao clicar em "Desconectar" fica para a Fase 7, no cliente.
 **Lição:** um aviso precisa chegar quando o jogador ainda pode agir; se o servidor não vê o momento certo, avise antes e mais de uma vez.
 
+### "Minerar" pulando pedra por pedra com a picareta no cinto
+**Problema (teste do baú infinito):** com o inventário do Bob cheio de pedregulho, o JNPC no "minerar pedra" pulava um bloco atrás do outro com "sem ferramenta adequada", mesmo com uma picareta no cinto do ToolBelt.
+**Causa:** para usar a ferramenta do cinto, ela precisa sair para um espaço vazio do inventário. A pergunta "consegue quebrar?" (usada pelas tarefas para escolher o bloco) dizia que sim, mas na hora de quebrar não havia espaço.
+**Solução:** a pergunta só conta o cinto quando há um espaço vazio (`ToolContainers.canBorrow`). Agora a tarefa diz uma vez que não tem ferramenta e o JNPC fica parado.
+**Lição:** a pergunta "dá para fazer?" e a ação "fazer" precisam usar as mesmas condições; senão o JNPC escolhe trabalho que não consegue fazer.
+
 ---
 
 ## Lições gerais
