@@ -44,6 +44,14 @@
  * A flecha do arco todo puxado (e a da besta disparada por um jogador) sai sempre crítica: o jogo
  * soma um bônus sorteado de 0 a dano/2 + 1 (AbstractArrow.onHitEntity); aqui entra a MÉDIA desse
  * bônus (valor esperado). Sem Perfuração e sem Rajada (conta conservadora).
+ *
+ * APOTHEOSIS (Fase 5, itens A4 e A5; decisão do usuário em 2026-12-07): com o Apotheosis instalado, cada
+ * luta pode ser contra um INVASOR (chefe; chance pelo nível de mundo do dono, com a espera entre um e
+ * outro) ou contra um ELITE do monstro sorteado (chance do elite). Os números vêm dos arquivos de dados
+ * do Apotheosis (ApothMobs) e os bônus entram na cópia do monstro antes de medir a luta. O invasor
+ * derrotado sorteia também as loot tables extras dele (boss_drops) para a bolsa. Sem o Apotheosis, nada
+ * disso é sorteado e a conta fica como antes. Config: risk.apotheosis_mobs e
+ * risk.apotheosis_chance_multiplier.
  */
 package dev.istillhere.jnpc;
 
@@ -166,8 +174,59 @@ public final class FarCombat {
 	 * @param attacks    golpes que o JNPC dá (cada um gasta 1 de durabilidade da arma)
 	 * @param armorWear  desgaste de cada peça de armadura na luta
 	 * @param xp         XP que o monstro daria ao ser derrotado
+	 * @param label      vazio para um monstro comum; "elite ..." ou "invader ..." para os do Apotheosis (log)
+	 * @param bonusLoot  loot tables extras sorteadas quando derrotado (invasores do Apotheosis)
 	 */
-	public record Foe(Identifier id, double day, double night, float damage, float exhaustion, int attacks, int armorWear, int xp) {
+	public record Foe(Identifier id, double day, double night, float damage, float exhaustion, int attacks, int armorWear, int xp,
+			String label, List<Identifier> bonusLoot) {
+
+		/**
+		 * Um monstro comum (sem rótulo de elite ou invasor e sem loot extra).
+		 *
+		 * @param id         o ID do monstro
+		 * @param day        chance de dia
+		 * @param night      chance de noite
+		 * @param damage     dano médio tomado
+		 * @param exhaustion cansaço
+		 * @param attacks    golpes dados
+		 * @param armorWear  desgaste da armadura
+		 * @param xp         XP
+		 */
+		public Foe(Identifier id, double day, double night, float damage, float exhaustion, int attacks, int armorWear, int xp) {
+			this(id, day, night, damage, exhaustion, attacks, armorWear, xp, "", List.of());
+		}
+
+		/**
+		 * Uma cópia marcada como elite ou invasor do Apotheosis (Fase 5, A4).
+		 *
+		 * @param newLabel     o nome para o log ("elite ...", "invader ...")
+		 * @param newBonusLoot loot tables extras quando derrotado
+		 * @return a cópia
+		 */
+		Foe special(String newLabel, List<Identifier> newBonusLoot) {
+			return new Foe(this.id, this.day, this.night, this.damage, this.exhaustion, this.attacks, this.armorWear, this.xp,
+					newLabel, List.copyOf(newBonusLoot));
+		}
+	}
+
+	/**
+	 * Uma loot table extra a sortear por um monstro derrotado (invasor do Apotheosis: "bonus_loot").
+	 *
+	 * @param mob   o tipo do monstro (a loot table pode olhar quem morreu)
+	 * @param table a loot table
+	 */
+	public record BonusLoot(Identifier mob, Identifier table) {
+	}
+
+	/**
+	 * Uma versão especial de um monstro no plano (elite ou invasor do Apotheosis), com os números das
+	 * duas lutas (perto e longe) já medidos com os bônus.
+	 *
+	 * @param weight peso no sorteio entre as versões do mesmo grupo
+	 * @param melee  a luta corpo a corpo
+	 * @param ranged a luta de longe ({@code null} = sem arma de longe ou a flecha não fere)
+	 */
+	record Special(double weight, Foe melee, @Nullable Foe ranged) {
 	}
 
 	/**
@@ -184,19 +243,23 @@ public final class FarCombat {
 	 * @param killer     o monstro que teria matado o JNPC, ou {@code null} se ele sobreviveu
 	 * @param rangedSlot o espaço do arco ou da besta (etapa 8), ou -1 sem arma de longe
 	 * @param shots      tiros dados com ela (flechas gastas e desgaste)
+	 * @param bonusLoot  loot tables extras a sortear (invasores do Apotheosis derrotados) e quantas vezes
+	 * @param specials   elites e invasores enfrentados, pelo rótulo (para o log)
 	 */
 	public record Summary(int fights, float damage, Map<Identifier, Integer> kills, int weaponSlot, int attacks, int armorWear, int xp,
-			boolean unknown, @Nullable Identifier killer, int rangedSlot, int shots) {
+			boolean unknown, @Nullable Identifier killer, int rangedSlot, int shots, Map<BonusLoot, Integer> bonusLoot,
+			Map<String, Integer> specials) {
 
 		/** Nada aconteceu (sem lutas). */
 		public static final Summary NONE = new Summary(0, 0.0F, Map.of(), CombatEquipment.NOT_FOUND, 0, 0, 0, false, null,
-				CombatEquipment.NOT_FOUND, 0);
+				CombatEquipment.NOT_FOUND, 0, Map.of(), Map.of());
 
 		/** @return resumo de uma linha para o log */
 		public String describe() {
 			return this.fights + " fight(s)" + (this.unknown ? " in unknown lands" : "") + ", "
 					+ String.format(java.util.Locale.ROOT, "%.1f", this.damage) + " damage taken, kills " + this.kills
 					+ ", " + this.attacks + " weapon hit(s), " + this.shots + " shot(s), armor wear " + this.armorWear + ", " + this.xp + " XP"
+					+ (this.specials.isEmpty() ? "" : ", Apotheosis " + this.specials)
 					+ (this.killer != null ? ", would have been killed by " + this.killer : "");
 		}
 	}
@@ -221,6 +284,10 @@ public final class FarCombat {
 		@Nullable Identifier killer;
 		/** Tiros dados com a arma de longe (etapa 8). */
 		int shots;
+		/** Loot tables extras a sortear (invasores derrotados). */
+		final Map<BonusLoot, Integer> bonusLoot = new LinkedHashMap<>();
+		/** Elites e invasores enfrentados, pelo rótulo. */
+		final Map<String, Integer> specials = new LinkedHashMap<>();
 
 		/**
 		 * Fecha as somas.
@@ -233,7 +300,7 @@ public final class FarCombat {
 				return Summary.NONE;
 			}
 			return new Summary(this.fights, this.damage, Map.copyOf(this.kills), plan.weaponSlot, this.attacks, this.armorWear,
-					this.xp, plan.unknown, this.killer, plan.rangedSlot, this.shots);
+					this.xp, plan.unknown, this.killer, plan.rangedSlot, this.shots, Map.copyOf(this.bonusLoot), Map.copyOf(this.specials));
 		}
 	}
 
@@ -273,6 +340,21 @@ public final class FarCombat {
 		 * risk.dragon_encounters_per_hour); já somadas em {@link #rateDay} e {@link #rateNight}.
 		 */
 		final double dragonRate;
+		/**
+		 * Elites do Apotheosis (Fase 5, A4): para cada monstro de {@link #foes} (mesma ordem), as versões
+		 * elite possíveis; vazio = nenhuma. Preenchido pelo {@link FarCombat#plan} só com o Apotheosis.
+		 */
+		List<List<Special>> elites = List.of();
+		/** Chance de cada monstro de {@link #foes} ser um elite (mesma ordem; vazio = nenhuma). */
+		double[] eliteChances = new double[0];
+		/** Os invasores possíveis (já abertos por raridade); vazio = nenhum. */
+		List<Special> invaders = List.of();
+		/** Chance de uma luta ser contra um invasor (nível de mundo do dono). */
+		double invaderChance;
+		/** Espera mínima entre dois invasores, em ticks. */
+		long invaderCooldown;
+		/** Tick do último invasor (bem no passado = nenhum ainda; sem passar do limite na subtração). */
+		long lastInvader = Long.MIN_VALUE / 2;
 
 		/**
 		 * @param foes         os monstros (corpo a corpo)
@@ -294,6 +376,31 @@ public final class FarCombat {
 		 */
 		public List<Foe> foes() {
 			return this.foes;
+		}
+
+		/**
+		 * Resumo dos elites e invasores do Apotheosis no plano (para o /istillhere debug combat): chance
+		 * de invasor, espera e cada versão com os números de UMA luta.
+		 *
+		 * @return o texto, ou vazio sem o Apotheosis
+		 */
+		public String describeApotheosis() {
+			if (this.invaders.isEmpty() && this.elites.stream().allMatch(List::isEmpty)) {
+				return "";
+			}
+			StringBuilder text = new StringBuilder(String.format(java.util.Locale.ROOT,
+					"Apotheosis: chance de invasor %.3f por luta, espera %d ticks", this.invaderChance, this.invaderCooldown));
+			for (int i = 0; i < this.elites.size(); i++) {
+				for (Special elite : this.elites.get(i)) {
+					text.append(String.format(java.util.Locale.ROOT, "; %s (chance %.3f): %d golpe(s), %.1f de dano",
+							elite.melee().label(), this.eliteChances[i], elite.melee().attacks(), elite.melee().damage()));
+				}
+			}
+			for (Special invader : this.invaders) {
+				text.append(String.format(java.util.Locale.ROOT, "; %s (peso %.1f): %d golpe(s), %.1f de dano",
+						invader.melee().label(), invader.weight(), invader.melee().attacks(), invader.melee().damage()));
+			}
+			return text.toString();
 		}
 
 		Plan(List<Foe> foes, List<@Nullable Foe> rangedFoes, int rangedSlot, long arrows, boolean unknown, int weaponSlot, long seed,
@@ -411,8 +518,14 @@ public final class FarCombat {
 				}
 			}
 			Foe chosen = this.foes.get(index);
-			// Etapa 8: a melhor das duas armas (a que toma menos dano), enquanto houver flechas.
 			Foe ranged = this.rangedFoes.get(index);
+			// Fase 5, A4: a luta pode ser contra um invasor ou um elite do Apotheosis (troca os números).
+			Special special = this.rollSpecial(t, index);
+			if (special != null) {
+				chosen = special.melee();
+				ranged = special.ranged();
+			}
+			// Etapa 8: a melhor das duas armas (a que toma menos dano), enquanto houver flechas.
 			boolean shoot = ranged != null && ranged.damage < chosen.damage && this.arrowsLeft >= ranged.attacks;
 			if (shoot) {
 				chosen = ranged;
@@ -430,8 +543,37 @@ public final class FarCombat {
 			}
 			tally.armorWear += chosen.armorWear;
 			tally.kills.merge(chosen.id, 1, Integer::sum);
+			if (!chosen.label().isEmpty()) {
+				tally.specials.merge(chosen.label(), 1, Integer::sum);
+				for (Identifier table : chosen.bonusLoot()) {
+					tally.bonusLoot.merge(new BonusLoot(chosen.id(), table), 1, Integer::sum);
+				}
+			}
 			tally.xp += chosen.xp * (this.unknown ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1);
 			return new Fight(chosen, damage);
+		}
+
+		/**
+		 * Sorteia se a luta é contra uma versão especial do Apotheosis (Fase 5, A4). Primeiro o invasor
+		 * (chance do nível de mundo, só depois da espera desde o último), depois o elite do monstro
+		 * sorteado (chance dele). Sem o Apotheosis as listas são vazias e nada é sorteado (o sorteio da
+		 * sessão fica igual ao de antes).
+		 *
+		 * @param t     tick do cálculo
+		 * @param index o monstro sorteado em {@link #foes}
+		 * @return a versão especial, ou {@code null} para o monstro comum
+		 */
+		private @Nullable Special rollSpecial(long t, int index) {
+			if (!this.invaders.isEmpty() && this.invaderChance > 0.0 && t - this.lastInvader >= this.invaderCooldown
+					&& this.random.nextDouble() < this.invaderChance) {
+				this.lastInvader = t;
+				return pickSpecial(this.invaders, this.random);
+			}
+			if (index < this.eliteChances.length && this.eliteChances[index] > 0.0 && !this.elites.get(index).isEmpty()
+					&& this.random.nextDouble() < this.eliteChances[index]) {
+				return pickSpecial(this.elites.get(index), this.random);
+			}
+			return null;
 		}
 
 		/**
@@ -504,10 +646,10 @@ public final class FarCombat {
 		List<Foe> foes = new ArrayList<>();
 		List<@Nullable Foe> rangedFoes = new ArrayList<>();
 		for (DangerProfile.Entry entry : profile.entries()) {
-			Foe foe = foe(player, level, weapon, entry);
+			Foe foe = foe(player, level, weapon, entry, List.of());
 			if (foe != null) {
 				foes.add(foe);
-				rangedFoes.add(bow.isEmpty() ? null : rangedFoe(player, level, bow, entry));
+				rangedFoes.add(bow.isEmpty() ? null : rangedFoe(player, level, bow, entry, List.of()));
 			}
 		}
 		// Sem monstros comuns, só há luta se a área tiver dragão (todas as lutas serão contra ele).
@@ -521,8 +663,114 @@ public final class FarCombat {
 		}
 		// Expedição (Fase 5): a dificuldade própria do lugar multiplica as lutas (nas outras tarefas, 1).
 		rateFactor *= Math.max(0.0F, record.work().difficulty());
-		return new Plan(List.copyOf(foes), java.util.Collections.unmodifiableList(rangedFoes), rangedSlot, arrows, unknown, weaponSlot, seed,
+		Plan plan = new Plan(List.copyOf(foes), java.util.Collections.unmodifiableList(rangedFoes), rangedSlot, arrows, unknown, weaponSlot, seed,
 				clockAtStart, advanceTime, rateFactor, profile.dragonShare());
+		if (ApothMobs.active()) {
+			addApotheosis(plan, player, level, weapon, bow);
+		}
+		return plan;
+	}
+
+	/**
+	 * Põe no plano os elites e invasores do Apotheosis (Fase 5, A4 e A5), pelo nível de mundo do dono
+	 * (o JNPC carrega os mesmos dados dele). Cada versão é medida como uma luta normal, com os bônus na
+	 * cópia do monstro (ApothMobs.boost). Uma versão que a arma não consegue derrotar fica de fora (o
+	 * JNPC a evita, como os monstros comuns).
+	 *
+	 * @param plan   o plano a completar
+	 * @param player o JNPC (ou o jogador)
+	 * @param level  a dimensão
+	 * @param weapon a arma de perto
+	 * @param bow    a arma de longe (ou vazio)
+	 */
+	private static void addApotheosis(Plan plan, ServerPlayer player, ServerLevel level, ItemStack weapon, ItemStack bow) {
+		String tier = ApothMobs.tier(player);
+		List<List<Special>> elites = new ArrayList<>();
+		double[] chances = new double[plan.foes.size()];
+		for (int i = 0; i < plan.foes.size(); i++) {
+			Foe base = plan.foes.get(i);
+			List<Special> versions = new ArrayList<>();
+			for (ApothMobs.Variant variant : ApothMobs.elitesFor(base.id(), level, tier)) {
+				Special special = special(player, level, weapon, bow, new DangerProfile.Entry(base.id(), (float) base.day(), (float) base.night(), 1.0F), variant);
+				if (special != null) {
+					versions.add(special);
+				}
+			}
+			elites.add(List.copyOf(versions));
+			chances[i] = versions.isEmpty() ? 0.0 : ApothMobs.eliteChance(base.id(), level, tier);
+		}
+		List<Special> invaders = new ArrayList<>();
+		for (ApothMobs.Variant variant : ApothMobs.invadersFor(level, tier)) {
+			Special special = special(player, level, weapon, bow, new DangerProfile.Entry(variant.entity(), 1.0F, 1.0F, 1.0F), variant);
+			if (special != null) {
+				invaders.add(special);
+			}
+		}
+		plan.elites = List.copyOf(elites);
+		plan.eliteChances = chances;
+		plan.invaders = List.copyOf(invaders);
+		plan.invaderChance = invaders.isEmpty() ? 0.0 : ApothMobs.invaderChance(level, tier);
+		plan.invaderCooldown = ApothMobs.invaderCooldown(level);
+		IStillHere.LOGGER.debug("Far fights of {}: Apotheosis tier {}, {} elite version(s), {} invader version(s), invader chance {}",
+				player.getPlainTextName(), tier, versionsCount(elites), invaders.size(), plan.invaderChance);
+	}
+
+	/**
+	 * Conta as versões elite de todos os monstros (só para o log).
+	 *
+	 * @param elites as listas
+	 * @return o total
+	 */
+	private static int versionsCount(List<List<Special>> elites) {
+		int total = 0;
+		for (List<Special> list : elites) {
+			total += list.size();
+		}
+		return total;
+	}
+
+	/**
+	 * Mede uma versão especial (elite ou invasor) de um monstro: as duas lutas com os bônus dela.
+	 *
+	 * @param player  o JNPC
+	 * @param level   a dimensão
+	 * @param weapon  a arma de perto
+	 * @param bow     a arma de longe (ou vazio)
+	 * @param entry   o monstro (tipo e chances, que só seguem para o registro da luta)
+	 * @param variant a versão
+	 * @return a versão medida, ou {@code null} se a arma não a derrota
+	 */
+	private static @Nullable Special special(ServerPlayer player, ServerLevel level, ItemStack weapon, ItemStack bow,
+			DangerProfile.Entry entry, ApothMobs.Variant variant) {
+		Foe melee = foe(player, level, weapon, entry, variant.modifiers());
+		if (melee == null) {
+			return null;
+		}
+		Foe ranged = bow.isEmpty() ? null : rangedFoe(player, level, bow, entry, variant.modifiers());
+		return new Special(variant.weight(), melee.special(variant.label(), variant.bonusLoot()),
+				ranged == null ? null : ranged.special(variant.label(), variant.bonusLoot()));
+	}
+
+	/**
+	 * Sorteia uma versão especial pelo peso.
+	 *
+	 * @param options as versões (não vazia)
+	 * @param random  o sorteio da sessão
+	 * @return a escolhida
+	 */
+	private static Special pickSpecial(List<Special> options, RandomSource random) {
+		double total = 0.0;
+		for (Special option : options) {
+			total += option.weight();
+		}
+		double roll = random.nextDouble() * total;
+		for (Special option : options) {
+			roll -= option.weight();
+			if (roll < 0.0) {
+				return option;
+			}
+		}
+		return options.get(options.size() - 1);
 	}
 
 	/**
@@ -620,10 +868,12 @@ public final class FarCombat {
 	 * @param level  a dimensão
 	 * @param weapon a arma (ou vazio = mão)
 	 * @param entry  o monstro no perfil de perigo
+	 * @param boost  bônus de atributo do Apotheosis (elite ou invasor); vazio = monstro comum
 	 * @return o plano da luta, ou {@code null} se o monstro não existe mais (mod removido), não é um ser
 	 *         vivo ou não pode ser derrotado com essa arma (o JNPC o evita)
 	 */
-	private static @Nullable Foe foe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry) {
+	private static @Nullable Foe foe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry,
+			List<ApothMobs.Modifier> boost) {
 		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(entry.mob());
 		if (type.isEmpty() || (entry.day() <= 0.0F && entry.night() <= 0.0F)) {
 			return null;
@@ -631,6 +881,9 @@ public final class FarCombat {
 		LivingEntity mob = createMob(level, type.get(), player);
 		if (mob == null) {
 			return null;
+		}
+		if (!boost.isEmpty()) {
+			ApothMobs.boost(mob, boost); // elite ou invasor: mais vida, dano, armadura...
 		}
 		// --- Golpes do JNPC: dano da arma (atributos do JNPC com esta arma na mão, veja withWeapon) e
 		// encantamentos de dano contra este monstro, depois a armadura do monstro.
@@ -661,9 +914,11 @@ public final class FarCombat {
 	 * @param level  a dimensão
 	 * @param weapon o arco ou a besta
 	 * @param entry  o monstro no perfil de perigo
+	 * @param boost  bônus de atributo do Apotheosis; vazio = monstro comum
 	 * @return o plano da luta, ou {@code null} se o monstro não existe mais ou a flecha não o fere
 	 */
-	private static @Nullable Foe rangedFoe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry) {
+	private static @Nullable Foe rangedFoe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry,
+			List<ApothMobs.Modifier> boost) {
 		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(entry.mob());
 		if (type.isEmpty() || (entry.day() <= 0.0F && entry.night() <= 0.0F)) {
 			return null;
@@ -671,6 +926,9 @@ public final class FarCombat {
 		LivingEntity mob = createMob(level, type.get(), player);
 		if (mob == null) {
 			return null;
+		}
+		if (!boost.isEmpty()) {
+			ApothMobs.boost(mob, boost); // elite ou invasor: mais vida, dano, armadura...
 		}
 		boolean crossbow = weapon.getItem() instanceof CrossbowItem;
 		Arrow arrow = new Arrow(EntityType.ARROW, level); // só para a fonte de dano; nunca entra no mundo
@@ -817,27 +1075,38 @@ public final class FarCombat {
 		long tripTicks = 0L;
 		boolean chestUsable = true; // vira false na primeira ida ao baú que falha
 		List<ItemStack> overflow = new ArrayList<>();
+		// Fase 5, A4: as loot tables extras dos invasores do Apotheosis (boss_drops) entram depois dos
+		// drops comuns, na mesma fila (com a mesma ida ao baú quando a bolsa enche).
+		List<Runnable> rollsInOrder = new ArrayList<>();
 		for (Map.Entry<Identifier, Integer> kill : summary.kills().entrySet()) {
-			// Um monstro por vez: a ida ao baú acontece logo depois do monstro que encheu a bolsa.
 			for (int i = 0; i < kill.getValue(); i++) {
-				rollLoot(player, kill.getKey(), rolls, overflow);
-				if (overflow.isEmpty()) {
-					continue;
-				}
-				if (chestUsable) {
-					long trip = FarDeposit.depositAndInsert(player, record, overflow); // a sobra entra na bolsa
-					if (trip == FarDeposit.NOT_DEPOSITED) {
-						chestUsable = false;
-					} else {
-						tripTicks += trip;
-						deposits++;
-					}
-				}
-				for (ItemStack drop : overflow) {
-					lost += drop.getCount(); // o que sobrou (sem baú, ou o baú encheu) se perde
-				}
-				overflow.clear();
+				rollsInOrder.add(() -> rollLoot(player, kill.getKey(), rolls, overflow));
 			}
+		}
+		for (Map.Entry<BonusLoot, Integer> bonus : summary.bonusLoot().entrySet()) {
+			for (int i = 0; i < bonus.getValue(); i++) {
+				rollsInOrder.add(() -> rollBonusLoot(player, bonus.getKey(), rolls, overflow));
+			}
+		}
+		// Um sorteio por vez: a ida ao baú acontece logo depois do monstro que encheu a bolsa.
+		for (Runnable roll : rollsInOrder) {
+			roll.run();
+			if (overflow.isEmpty()) {
+				continue;
+			}
+			if (chestUsable) {
+				long trip = FarDeposit.depositAndInsert(player, record, overflow); // a sobra entra na bolsa
+				if (trip == FarDeposit.NOT_DEPOSITED) {
+					chestUsable = false;
+				} else {
+					tripTicks += trip;
+					deposits++;
+				}
+			}
+			for (ItemStack drop : overflow) {
+				lost += drop.getCount(); // o que sobrou (sem baú, ou o baú encheu) se perde
+			}
+			overflow.clear();
 		}
 		ExpeditionBag.addXp(player, summary.xp());
 		if (deposits > 0) {
@@ -926,17 +1195,55 @@ public final class FarCombat {
 	 */
 	public static int[] rollLoot(ServerPlayer player, Identifier id, int rolls, @Nullable List<ItemStack> overflow) {
 		int[] result = {0, 0};
-		ServerLevel level = player.level();
 		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id);
 		if (type.isEmpty() || rolls <= 0) {
 			return result;
 		}
-		LivingEntity mob = createMob(level, type.get(), player);
 		Optional<ResourceKey<LootTable>> key = type.get().getDefaultLootTable();
-		if (mob == null || key.isEmpty()) {
+		if (key.isEmpty()) {
 			return result;
 		}
-		LootTable table = level.getServer().reloadableRegistries().getLootTable(key.get());
+		return rollTable(player, type.get(), key.get(), rolls, overflow);
+	}
+
+	/**
+	 * Sorteia uma loot table extra de um monstro derrotado (invasor do Apotheosis: "bonus_loot", como a
+	 * apotheosis:entity/boss_drops), com os mesmos parâmetros dos drops comuns.
+	 *
+	 * @param player   quem derrotou
+	 * @param bonus    o monstro e a loot table
+	 * @param rolls    quantas vezes sortear
+	 * @param overflow onde pôr o que não coube
+	 * @return {itens que entraram na bolsa, itens que não couberam}
+	 */
+	private static int[] rollBonusLoot(ServerPlayer player, BonusLoot bonus, int rolls, List<ItemStack> overflow) {
+		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(bonus.mob());
+		if (type.isEmpty() || rolls <= 0) {
+			return new int[] {0, 0};
+		}
+		return rollTable(player, type.get(), ResourceKey.create(Registries.LOOT_TABLE, bonus.table()), rolls, overflow);
+	}
+
+	/**
+	 * O sorteio de uma loot table de um monstro derrotado pelo jogador (a parte comum de
+	 * {@link #rollLoot(ServerPlayer, Identifier, int, List)} e {@link #rollBonusLoot}).
+	 *
+	 * @param player   quem derrotou
+	 * @param type     o tipo do monstro (a cópia vira o "THIS_ENTITY" da loot table)
+	 * @param key      a loot table (uma que não existe sorteia nada)
+	 * @param rolls    quantas vezes sortear
+	 * @param overflow onde pôr o que não coube; {@code null} = perder
+	 * @return {itens que entraram na bolsa, itens que não couberam}
+	 */
+	private static int[] rollTable(ServerPlayer player, EntityType<?> type, ResourceKey<LootTable> key, int rolls,
+			@Nullable List<ItemStack> overflow) {
+		int[] result = {0, 0};
+		ServerLevel level = player.level();
+		LivingEntity mob = createMob(level, type, player);
+		if (mob == null) {
+			return result;
+		}
+		LootTable table = level.getServer().reloadableRegistries().getLootTable(key);
 		DamageSource source = level.damageSources().playerAttack(player);
 		for (int i = 0; i < rolls; i++) {
 			// Os mesmos parâmetros de LivingEntity.dropFromLootTable, com o jogador como quem derrotou
@@ -975,6 +1282,6 @@ public final class FarCombat {
 	public static @Nullable Foe huntFoe(ServerPlayer player, Identifier animal) {
 		int weaponSlot = CombatEquipment.bestMeleeSlot(player);
 		ItemStack weapon = weaponSlot == CombatEquipment.NOT_FOUND ? ItemStack.EMPTY : player.getInventory().getItem(weaponSlot);
-		return foe(player, player.level(), weapon, new DangerProfile.Entry(animal, 1.0F, 1.0F, 1.0F));
+		return foe(player, player.level(), weapon, new DangerProfile.Entry(animal, 1.0F, 1.0F, 1.0F), List.of());
 	}
 }

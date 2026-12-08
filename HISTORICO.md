@@ -345,6 +345,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** `JnpcPlayer.awardStat` e `resetStat` ficaram vazios (o NeoForge não tem evento de estatística, mas o JNPC é uma classe do mod). Para o Spice of Life, bastou conferir no jar qual evento ele escuta: o JNPC já não passa por ele.
 **Lição:** antes de bloquear algo de outro mod, descubra por onde ele "ouve" o jogador (evento, mixin, estatística); às vezes o JNPC já está fora desse caminho.
 
+### Elites e invasores do Apotheosis nas lutas longe
+**Problema (ANALISES_PENDENTES.md):** longe, a conta de perigo via só monstros comuns, mas com o Apotheosis alguns nascem como elites ou invasores (chefes), muito mais fortes.
+**Causa:** o FarCombat cria uma cópia "pura" de cada monstro para medir a luta; os bônus do Apotheosis só entram quando o monstro nasce de verdade no mundo.
+**Solução:** `ApothMobs` lê os mesmos arquivos de dados do Apotheosis (como JSON, sem usar classes dele) e o nível de mundo do dono pelo nome do attachment. O FarCombat sorteia em cada luta se ela é contra um invasor ou um elite e põe os bônus na cópia antes de medir. No primeiro teste, alguns arquivos não foram lidos: `entities` às vezes é um texto só, `weights` às vezes é um peso único para todos os níveis, e o nome do Craig é um componente de texto. O leitor passou a aceitar as três formas.
+**Lição:** ao ler dados de outro mod, abra vários arquivos dele antes de escrever o leitor (não só o primeiro), e faça o leitor pular um arquivo com aviso no log em vez de parar.
+
 ---
 
 ## Lições gerais

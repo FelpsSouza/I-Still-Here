@@ -105,6 +105,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `jnpc/JnpcPlayer.java` | O JNPC em si: um `ServerPlayer` (jogador falso). Roda a física só quando está "acordado" (com tarefa, luta ou fuga) e chama o cérebro a cada tick. |
 | `jnpc/JnpcConnection.java` | A "conexão de mentira" do JNPC: canal embutido de teste, configurado como cliente NeoForge completo; descarta tudo o que o servidor manda. |
 | `jnpc/JnpcFoodData.java` | A barra de fome do JNPC: a do jogo (gasta e regenera), com um piso em `hunger.starving_level` para ele nunca morrer de fome. |
+| `jnpc/ApothMobs.java` | **Elites e invasores do Apotheosis longe** (Fase 5): lê os dados do Apotheosis (elites, invasores, raridades, chances por nível de mundo) como JSON, lê o nível de mundo do dono pelo nome do attachment e põe os bônus na cópia do monstro que o `FarCombat` mede. Sem o Apotheosis, não faz nada. |
 | `jnpc/JnpcMessages.java` | Lê as falas do JNPC dos arquivos `jnpc_messages` (reload listener, também no `/reload`) e sorteia uma frase por motivo. Motivo sem frase = o JNPC fica calado. |
 | `jnpc/JnpcPresence.java` | **O JNPC "não está presente"** (Fase 5, etapa 6): nenhum Phantom por causa dele (evento `PlayerSpawnPhantomsEvent`) e a lista sem JNPCs usada pelos mixins do `/list` e do menu de servidores. |
 | `jnpc/RadarExport.java` | **O radar** (ferramenta de debug, fora do jogo e do release): com `radar.enabled`, grava a cada `radar.interval_seconds` um retrato em JSON (`<mundo>/i_still_here/radar/radar.json`, troca atômica) com jogadores, JNPCs (ao vivo, longe ou viajando), bases, tarefas e fila; opções de privacidade (coordenadas deslocadas, nomes anônimos) e histórico em `history.jsonl`. A página que desenha é `tools/radar/radar.html`. |
@@ -555,6 +556,7 @@ dono entra no meio → ExpeditionPlaces.onOwnerLogin → aparece na base
 | Horas de sessão até o JNPC ir embora de vez | config `balance.inactivity_hours` (24; 0 = nunca) |
 | Máximo de JNPCs ao mesmo tempo (o resto espera na fila) | config `balance.max_jnpcs` (5) |
 | Monstros que não contam no perigo / com regras próprias / das terras desconhecidas | datapack: tags de entidade `jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` |
+| Elites e invasores do Apotheosis nas lutas longe | config `risk.apotheosis_mobs` e `risk.apotheosis_chance_multiplier`; os números vêm dos dados do próprio Apotheosis |
 | Áreas de dragão e a chance de vencer um dragão | datapack: tag de estrutura `jnpc_dragon_areas`; config `risk.dragon_encounters_per_hour` e `risk.dragon_win_chance` |
 | Expedição: tempo no lugar, dificuldade por lugar, recompensa, cooldown dos baús, terras desconhecidas | config área `expedition` (`work_minutes`, `place_difficulty`, `danger_reward_bonus`, `loot_cooldown_hours`, `unknown_difficulty_multiplier`, `unknown_reward_multiplier`, `catalog_max_places`...); datapack: tags `jnpc_expedition_blocks` e `jnpc_expedition_ignored` |
 | Blocos recusados como Baú de Expedição (fornalhas, funil, baús do Lootr) | datapack: tag de bloco `jnpc_chest_refused` |

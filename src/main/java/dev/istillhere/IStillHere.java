@@ -141,6 +141,8 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(HuntTargetAliases::onAddReloadListeners);
 		// Falas do JNPC (saídas por fome e bolsa cheia, desistência do "seguir"), em datapack.
 		NeoForge.EVENT_BUS.addListener(JnpcMessages::onAddReloadListeners);
+		// Elites e invasores do Apotheosis nas lutas longe (Fase 5, A4): lê os dados dele, se existirem.
+		NeoForge.EVENT_BUS.addListener(dev.istillhere.jnpc.ApothMobs::onAddReloadListeners);
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);
