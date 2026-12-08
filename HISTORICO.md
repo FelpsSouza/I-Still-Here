@@ -363,6 +363,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** a lista vai para um attachment do jogador (`TEMP_BRIDGES`), no mesmo .dat do inventário, como a dívida da torre. O primeiro teste de crash não provou nada: o JNPC cortou a árvore e desmontou a ponte antes de o servidor cair. O teste certo derrubou o servidor durante a construção.
 **Lição:** num teste de crash, derrube o servidor no meio da ação que você quer provar (e confira no .dat o que ficou gravado), senão o teste passa sem testar.
 
+### Teste só com o ISH sem estragar o mundo de teste
+**Problema (pergunta do usuário):** confirmar que, sem os mods do ATM, o I Still Here segue funcionando.
+**Causa:** abrir o mundo de teste sem os mods apagaria para sempre os blocos e itens deles.
+**Solução:** um mundo novo (`level-name=ish_only` no `server.properties`) e as pastas `mods` do servidor e do Bob trocadas por pastas vazias só durante o teste; depois tudo voltou e o mundo novo foi apagado.
+**Lição:** antes de tirar mods de um servidor, troque de mundo; um mundo aberto sem um mod perde o conteúdo daquele mod.
+
 ---
 
 ## Lições gerais
