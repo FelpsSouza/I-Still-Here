@@ -39,7 +39,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Cena 4. Seguir um jogador (Fase 2)
 - ✅ `seguir <jogador>`: acompanha o alvo e atravessa portais do Nether atrás dele. Não vai para o End: avisa e volta para casa.
 - ✅ Defende o alvo: ataca o monstro que machucou o alvo ou que o alvo está atacando.
-- ✅ Contra creeper, mantém distância e usa arco se tiver.
+- ✅ Contra creeper, mantém distância e usa arco se tiver. ❌ **Sem arco:** um creeper que chega perto não é evitado e explode do lado do JNPC (teste de 2026-12-08). A corrigir: um golpe e recuar correndo, repetindo até abater (pedido do usuário).
+- ✅ **Ritmo do golpe:** depois que a barra de ataque enche, o JNPC ainda espera 0,75 s (`combat.melee_extra_delay_seconds`) antes de bater, ao vivo e na conta longe. Antes ele batia no ritmo máximo da arma, rápido demais.
 - ✅ Joga poções de arremesso benéficas: cura com vida baixa, resistência ao fogo, respiração aquática e buffs no início da luta. Nunca joga se houver monstro no raio do respingo.
 - ✅ Com vida baixa, para de atacar e se afasta.
 

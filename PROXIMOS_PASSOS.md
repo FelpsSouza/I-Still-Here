@@ -115,6 +115,20 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
 
 ### Testes para o fechamento da Fase 5 (pedidos do usuário)
 
+**Teste dos monstros, 1ª rodada (2026-12-08, mundo plano de arenito `flat_sandstone`, planície sem estruturas, `spawn_mobs` desligado, noite fixa, dificuldade normal).** Bob com armadura e espada de ferro, sem arco, "patrulhar 10 ativo". Cada mob invocado a 4–8 blocos.
+
+| Mob | Esperado | Aconteceu |
+|---|---|---|
+| Zumbi | Atacar (invasor) e matar | ✅ Matou em ~9 s, levou 4 de dano |
+| Esqueleto | Atacar e matar | ✅ Matou em ~3 s |
+| Aranha | Atacar e matar | ✅ Matou em ~4 s |
+| Creeper (sem arco) | Manter distância (`combat.creeper_safe_distance`) | ❌ Ficou parado a ~3,7 blocos; o creeper explodiu em 3 s (4–5 de dano, cratera). O afastamento só existe quando o creeper é o alvo, e sem arco ele nunca vira alvo |
+| Bruxa | Atacar e matar (fora da lista de fuga) | 🟡 Atacou e baixou a vida a 4; ela bebeu poção de cura e recuou para fora do raio da patrulha; o Bob voltou para a base e levou dano de poção de longe (até 8,2 de vida) |
+| Enderman, piglin zumbi, lobo, lhama, golem de ferro, urso polar, abelha (calmos) | Não provocar | ✅ Nenhum foi atacado nem ficou bravo em 15 s |
+| Os mesmos, provocados | Defender-se | ⚠️ Não testado: `damage ... by Bob` não deixou nenhum bravo com o Bob. Pelo código, lobo, urso, abelha, lhama e golem nunca seriam atacados de volta (só mobs `Enemy` são alvos) |
+
+**Pedidos do usuário para a 2ª rodada (2026-12-08; esperar a confirmação dele para começar):** espera depois da barra cheia em 0,75 s (feito); dar uma arma de longe ao JNPC; creeper no corpo a corpo: um golpe e recuar correndo, repetindo até abater; enderman: se a chance de vitória for menor que 55%, olhar para os pés do enderman (não provocá-lo).
+
 **Próxima etapa (pedido do usuário em 2026-12-07):** depois do teste do baú infinito, uma **fase de testes visuais** de todas as funcionalidades feitas até agora (o usuário olhando no jogo). Os testes abaixo que ainda faltam entram nela.
 
 - ~~**"Baú infinito" (pedido em 2026-12-07)**~~ **Testado em 2026-12-07** (Baú de Expedição em 739, 73, 1038; funil embaixo levando para um baú duplo):

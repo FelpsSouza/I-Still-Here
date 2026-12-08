@@ -58,6 +58,7 @@ package dev.istillhere.jnpc;
 import dev.istillhere.IStillHere;
 import dev.istillhere.ai.BlockBreaker;
 import dev.istillhere.ai.CombatEquipment;
+import dev.istillhere.ai.JnpcCombat;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.task.JnpcTask;
 import dev.istillhere.book.ToDoListBook;
@@ -1085,8 +1086,9 @@ public final class FarCombat {
 		if (perHit <= 0.0F) {
 			return null;
 		}
-		// Um golpe com força total a cada 20 / velocidade ticks (o "carregar" da arma).
-		int attackInterval = Math.max(1, Mth.ceil(20.0 / Math.max(0.1, speed)));
+		// Um golpe com força total a cada 20 / velocidade ticks (o "carregar" da arma), mais a espera
+		// a mais depois da barra cheia (combat.melee_extra_delay_seconds), a mesma do JNPC ao vivo.
+		int attackInterval = Math.max(1, Mth.ceil(20.0 / Math.max(0.1, speed))) + JnpcCombat.extraDelayTicks();
 		return fight(player, level, mob, entry, perHit, attackInterval, 0, EXHAUSTION_PER_ATTACK);
 	}
 

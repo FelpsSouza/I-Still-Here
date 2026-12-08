@@ -375,6 +375,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** `jnpc/FarEvents.java` dispara os mesmos eventos (velocidade de quebra, drops do bloco, drops do mob) com itens que nunca entram no mundo. A ferramenta ou a arma vai para a mão principal só durante o evento e volta no mesmo instante. A espada com Conhecimento das Eras, que troca os drops por XP no chão, passou a ser evitada fora do seguir. Testado: 193 pedras longe com Dádiva da Terra alta deram 699 itens; 2 zumbis com Saqueador deram 8 carnes podres (o máximo sem ele é 4); a espada evitada ficou sem desgaste.
 **Lição:** quando um efeito de mod não aparece na conta longe, procure o evento em que ele age e dispare o evento, em vez de copiar a regra de cada mod.
 
+### JNPC batendo rápido demais
+**Problema (usuário, teste dos monstros em 2026-12-08):** o JNPC batia muito rápido.
+**Causa:** ele batia assim que a barra de ataque enchia, todo golpe no ritmo máximo da arma. Um jogador de verdade quase nunca faz isso.
+**Solução:** depois da barra cheia, o JNPC espera mais `combat.melee_extra_delay_seconds` (0,75 s; primeiro 1,5 s, reduzido pelo usuário). A conta longe soma a mesma espera ao intervalo dos golpes, para os dois lados darem o mesmo resultado.
+**Lição:** um ritmo "perfeito" fica artificial; ao mudar um ritmo ao vivo, mude também a conta longe.
+
 ### Armadura ignorada na conta feita no login
 **Problema:** no teste do dragão, o JNPC que saía para longe logo no login levava cerca de 36 de dano por luta; o mesmo equipamento, no `debug combat`, levava 13.
 **Causa:** os bônus de atributo da armadura e da arma (armadura, vida, dano) não ficam gravados no jogador: o jogo os aplica de novo no primeiro tick, quando compara o equipamento com o do tick anterior. A conta longe do login rodava antes desse tick, com armadura zero.

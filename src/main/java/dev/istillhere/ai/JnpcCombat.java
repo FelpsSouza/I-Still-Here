@@ -126,6 +126,13 @@ public class JnpcCombat {
 
 	/** Ticks desde o último golpe ou tiro (para desistir de inimigos inalcançáveis). */
 	private int ticksWithoutHit;
+	/**
+	 * Quantos ticks seguidos a barra de ataque está cheia (pedido do usuário em 2026-12-08). O golpe só
+	 * sai depois de {@code combat.melee_extra_delay_seconds} com a barra cheia: com a barra sozinha, o
+	 * JNPC batia no ritmo máximo da arma, rápido demais. Volta a zero quando a barra esvazia (o golpe a
+	 * esvazia).
+	 */
+	private int barFullTicks;
 
 	/**
 	 * Conta os combates: aumenta 1 cada vez que o JNPC sai de "sem inimigo" para "lutando". As poções
@@ -420,6 +427,16 @@ public class JnpcCombat {
 	// ------------------------------------------------------------------------------------------
 
 	/**
+	 * A espera a mais depois da barra de ataque cheia, em ticks ({@code combat.melee_extra_delay_seconds}
+	 * x 20). Também usada pela conta longe ({@code FarCombat}), para as duas darem o mesmo ritmo.
+	 *
+	 * @return os ticks de espera (0 = sem espera)
+	 */
+	public static int extraDelayTicks() {
+		return (int) Math.round(IStillHereConfig.COMBAT_MELEE_EXTRA_DELAY_SECONDS.get() * 20.0);
+	}
+
+	/**
 	 * Corpo a corpo: aproxima, levanta o escudo enquanto a barra de ataque enche e bate com ela cheia.
 	 *
 	 * @param enemy o inimigo
@@ -451,7 +468,9 @@ public class JnpcCombat {
 		navigator.stop();
 		navigator.lookAt(enemy);
 		// getAttackStrengthScale: a "barra de ataque" (1 = cheia). Bater antes disso dá pouco dano.
-		if (jnpc.getAttackStrengthScale(0.5F) >= 1.0F && jnpc.hasLineOfSight(enemy)) {
+		// Depois de cheia, ainda espera combat.melee_extra_delay_seconds (ver barFullTicks).
+		this.barFullTicks = jnpc.getAttackStrengthScale(0.5F) >= 1.0F ? this.barFullTicks + 1 : 0;
+		if (this.barFullTicks > extraDelayTicks() && jnpc.hasLineOfSight(enemy)) {
 			this.setShield(false);
 			// attack: o mesmo método que o jogo chama quando um jogador real clica num mob. Passa pelos
 			// eventos do NeoForge (AttackEntityEvent), então mods de proteção podem impedir o golpe.

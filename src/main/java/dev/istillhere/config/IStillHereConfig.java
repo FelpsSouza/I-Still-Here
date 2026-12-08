@@ -450,6 +450,8 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue COMBAT_RANGED_MAX_DISTANCE;
 	/** combat.shield_raise_distance (Fase 5, etapa 7): Com escudo, o JNPC o levanta quando o inimigo chega a menos que isto (blocos). */
 	public static final ModConfigSpec.DoubleValue COMBAT_SHIELD_RAISE_DISTANCE;
+	/** combat.melee_extra_delay_seconds (Fase 5, pedido do usuário em 2026-12-08): Espera a mais (segundos) depois que a barra de ataque do JNPC enche, antes do golpe corpo a corpo. Vale ao vivo e na conta longe. */
+	public static final ModConfigSpec.DoubleValue COMBAT_MELEE_EXTRA_DELAY_SECONDS;
 	/** combat.invader_vertical_range (Fase 5, etapa 7): Patrulha ativa: até quantos blocos acima e abaixo da base o JNPC procura monstros invasores. */
 	public static final ModConfigSpec.IntValue COMBAT_INVADER_VERTICAL_RANGE;
 	/** hunt.max_escapes (Fase 5, etapa 7): Um animal que escapa tantas vezes é ignorado até a caça acabar. */
@@ -691,6 +693,9 @@ public final class IStillHereConfig {
 		COMBAT_SHIELD_RAISE_DISTANCE = register(builder
 				.comment("Com escudo, o JNPC o levanta quando o inimigo chega a menos que isto (blocos).")
 				.defineInRange("shield_raise_distance", 5.0, 0.0, 16.0));
+		COMBAT_MELEE_EXTRA_DELAY_SECONDS = register(builder
+				.comment("Espera a mais (segundos) depois que a barra de ataque do JNPC enche, antes do golpe corpo a corpo. Vale ao vivo e na conta longe. 0 = bate assim que a barra enche, como um jogador.")
+				.defineInRange("melee_extra_delay_seconds", 0.75, 0.0, 10.0));
 		COMBAT_INVADER_VERTICAL_RANGE = register(builder
 				.comment("Patrulha ativa: até quantos blocos acima e abaixo da base o JNPC procura monstros invasores.")
 				.defineInRange("invader_vertical_range", 8, 1, 64));

@@ -550,7 +550,7 @@ dono entra no meio → ExpeditionPlaces.onOwnerLogin → aparece na base
 | Desgaste a mais dos itens do JNPC (anti-farm) | config `balance.extra_wear` (0.15 = 15%; 0 = desgaste normal) |
 | Velocidade de trabalho do JNPC comparada a um jogador | config `balance.efficiency` (0.7 = 70%) |
 | Rendimento decrescente (a cada quantas horas, quanto a mais, piso) | config `balance.fatigue_step_hours` (3), `balance.fatigue_per_step` (0.15), `balance.min_performance` (0.4) |
-| Combate do JNPC (autodefesa, desistir, creeper, arco, escudo, invasores) | config `combat.*` (Fase 5, etapa 7) |
+| Combate do JNPC (autodefesa, desistir, creeper, arco, escudo, invasores, espera depois da barra de ataque cheia) | config `combat.*` (Fase 5, etapa 7; `melee_extra_delay_seconds` em 2026-12-08) |
 | Regras da caça (fugas, recusas, fim da tarefa, altura, intervalo mínimo longe) | config `hunt.*` (Fase 5, etapa 7) |
 | Pausas da patrulha, procura de plantações, raios mínimos do livro | config `patrol.pause_min_seconds`, `pause_max_seconds`, `harvest_scan_seconds`, `harvest_retry_minutes`, `patrol.min_radius`, `gather.min_radius` |
 | Escada caracol, torres, folhas do replantio, depósito, avisos guardados | config `gather.max_pillars`, `max_spiral_attempts`, `spiral_min_height`, `spiral_branch_radius`, `leaf_max_height`, `leaf_spread`, `leaves_max_seconds`, `max_pending_replants`, `deposit_timeout_seconds`, `max_notices` |
