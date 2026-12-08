@@ -351,6 +351,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** `ApothMobs` lê os mesmos arquivos de dados do Apotheosis (como JSON, sem usar classes dele) e o nível de mundo do dono pelo nome do attachment. O FarCombat sorteia em cada luta se ela é contra um invasor ou um elite e põe os bônus na cópia antes de medir. No primeiro teste, alguns arquivos não foram lidos: `entities` às vezes é um texto só, `weights` às vezes é um peso único para todos os níveis, e o nome do Craig é um componente de texto. O leitor passou a aceitar as três formas.
 **Lição:** ao ler dados de outro mod, abra vários arquivos dele antes de escrever o leitor (não só o primeiro), e faça o leitor pular um arquivo com aviso no log em vez de parar.
 
+### Lista do Apothic Enchanting: nomes que não existem
+**Problema:** a primeira versão da lista trazia quatro encantamentos (Golpe Montado, Perdição dos Illagers, Aversão Oculta, Pesca com Lança) que não existem nesta versão do mod.
+**Causa:** os nomes foram tirados do arquivo de tradução, que guarda textos de versões antigas.
+**Solução:** a lista foi conferida com o comando do próprio mod no servidor (`/apoth dump_enchantment_info`, que lista os encantamentos carregados) e com a pasta `enchantment` dos dados.
+**Lição:** a tradução não prova que algo existe; confira no registro do jogo (comando, dados carregados).
+
 ---
 
 ## Lições gerais
