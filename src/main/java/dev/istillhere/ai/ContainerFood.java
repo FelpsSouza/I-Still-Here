@@ -113,13 +113,45 @@ public final class ContainerFood {
 	}
 
 	/**
+	 * O inventário do Curios do jogador (todos os espaços vestidos), ou {@code null} sem o Curios.
+	 * Usado pelo ToolContainers para trocar um cinto vestido pela versão nova dele.
+	 *
+	 * @param player o JNPC (ou o jogador)
+	 * @return o inventário do Curios, ou {@code null}
+	 */
+	static @Nullable ResourceHandler<ItemResource> curios(ServerPlayer player) {
+		return player.getCapability(CURIOS_ITEMS);
+	}
+
+	/**
+	 * O item que está num espaço (inventário principal ou, a partir de {@link #CURIOS_SLOT_BASE}, Curios).
+	 * Usado pelo ToolContainers para saber se o item é um cinto de ferramentas (tag) antes de abrir o
+	 * inventário dele.
+	 *
+	 * @param player o JNPC (ou o jogador)
+	 * @param slot   o espaço, nos mesmos números de {@link #containerSlots}
+	 * @return uma cópia do item (mudá-la não muda o inventário), ou {@link ItemStack#EMPTY}
+	 */
+	static ItemStack itemIn(ServerPlayer player, int slot) {
+		if (slot >= CURIOS_SLOT_BASE) {
+			ResourceHandler<ItemResource> curios = player.getCapability(CURIOS_ITEMS);
+			int index = slot - CURIOS_SLOT_BASE;
+			if (curios == null || index >= curios.size()) {
+				return ItemStack.EMPTY;
+			}
+			return curios.getResource(index).toStack(curios.getAmountAsInt(index));
+		}
+		return player.getInventory().getItem(slot).copy();
+	}
+
+	/**
 	 * Os espaços onde pode haver uma mochila: os 36 do inventário comum e, com o Curios, os dele (a partir
 	 * de CURIOS_SLOT_BASE). Primeiro o inventário: a mochila na mão é usada antes da vestida.
 	 *
 	 * @param player o jogador
 	 * @return os números dos espaços
 	 */
-	private static List<Integer> containerSlots(ServerPlayer player) {
+	static List<Integer> containerSlots(ServerPlayer player) {
 		List<Integer> slots = new ArrayList<>();
 		for (int slot = 0; slot < MAIN_SLOTS; slot++) {
 			slots.add(slot);

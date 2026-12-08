@@ -58,6 +58,7 @@ Este guia é o mapa do código. Para as regras de design, veja o `DESIGN.md`.
 | `resources/data/i_still_here/jnpc_messages/default.json` | **Falas do JNPC** no chat, por motivo (`starvation`, `full_bag_leave`, `follow_going_home`, `follow_cannot_go`, `inactivity`). O host soma frases com arquivos em `data/<namespace>/jnpc_messages/` ou troca as do mod com `"replace": true`; `{nick}` vira o nome. Lidas pelo `JnpcMessages`. |
 | `resources/data/i_still_here/tags/item/jnpc_no_square_replant.json` | Mudas que **nunca são plantadas em 2x2** (padrão: muda de pinheiro, porque o pinheiro gigante espalha podzol). |
 | `resources/data/i_still_here/tags/item/jnpc_pillar_blocks.json` | Itens que o JNPC pode usar para montar a **torre de blocos** (terra, pedregulho, pedregulho de ardósia, netherrack, pedra-negra, pedra do End e, desde a Fase 5, `#minecraft:planks`, pedra, deepslate, andesito, diorito e granito). Saem da bolsa e, se ela não tiver, do inventário; cada um volta para onde saiu. Exemplo de datapack para somar blocos no `README.md`. |
+| `resources/data/i_still_here/tags/item/jnpc_tool_containers.json` | Itens que contam como **cinto de ferramentas**: o JNPC pega emprestadas as ferramentas guardadas neles (padrão: `toolbelt:belt`, opcional). |
 | `resources/data/i_still_here/jnpc_hunt_targets/default.json` | Apelidos de animais da tarefa "caçar" ("vaca" → `minecraft:cow`, "animais" → `#i_still_here:jnpc_huntable`...). |
 | `resources/data/i_still_here/tags/block/jnpc_hand_breakable.json` | Blocos que o JNPC também quebra com a mão (tronco, terra, folhas, plantas), quando não tem ferramenta melhor. |
 | `resources/data/i_still_here/tags/block/jnpc_tree_soil.json` | **Solo de árvore**: blocos onde uma base de tronco conta como árvore natural e onde a muda pode ser plantada (padrão `#minecraft:substrate_overworld`, que inclui o podzol do pinheiro gigante). |
@@ -159,6 +160,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 | `ai/HomePoint.java` | A base: ponto de respawn (cama, âncora) ou spawn do mundo. |
 | `ai/JnpcNavigator.java` | As "pernas": caminho calculado por um zumbi fantasma (nunca colocado no mundo) e as "teclas" de andar, pular e correr. |
 | `ai/BlockBreaker.java` | **As "mãos"** (etapa 3): quebra um bloco pelo mesmo caminho do servidor para um jogador real (claims, proteção do spawn, loot table, desgaste), escolhendo a melhor ferramenta; folhas não pedidas só com enxada ou mão. |
+| `ai/ToolContainers.java` | **Ferramentas do cinto** (ToolBelt e outros da tag `jnpc_tool_containers`): o `BlockBreaker` pergunta se há no cinto (inventário ou Curios) uma ferramenta mais rápida; ela sai do cinto para um espaço vazio, é usada e volta ao mesmo lugar (`returnBorrowed`, chamado pelo `JnpcBrain` e pelo `FarWork`). Lê e grava o componente `minecraft:container` direto, porque a capability do ToolBelt não grava no item. |
 | `ai/BlockReach.java` | Contas de "alcançar um bloco" usadas por minerar/coletar, pela colheita e pela torre: face aberta, pontos de mira, linha de visão (`canSee`), onde ficar de pé para quebrar. |
 | `ai/TrunkSpiral.java` | **A escada caracol**: em troncos 2x2 altos, o JNPC entra pelo pé do tronco, sobe abrindo degraus (cada um 1 bloco acima, na coluna vizinha) até o topo e corta tudo na descida, inclusive os galhos ao alcance. Interrompida (luta, troca de tarefa, saída do mundo), põe o JNPC no chão da entrada. Usada pelo `GatherBehavior`. Galho ao alcance escondido atrás de folhas: quebra até 3 folhas antes (`hiddenBranch`, com `GatherBehavior.leavesHiding`). |
 | `data/TreeCut.java` | A **árvore em corte** (dimensão, troncos e a escada caracol), gravada no jogador para terminar o corte na volta ao mundo. Apagada no fim do corte e no login do jogador. |
@@ -581,6 +583,7 @@ dono entra no meio → ExpeditionPlaces.onOwnerLogin → aparece na base
 | Mudas que nunca são plantadas em 2x2 | datapack: tag `item/jnpc_no_square_replant.json` |
 | Solo onde a árvore nasce e a muda é plantada | datapack: tag `block/jnpc_tree_soil.json` |
 | Blocos que a torre pode usar | datapack: tag `item/jnpc_pillar_blocks.json` |
+| Cintos de ferramentas que o JNPC usa | datapack: tag `item/jnpc_tool_containers.json` |
 | Quantas torres por tarefa | `GatherBehavior.MAX_PILLARS` |
 | Custo de fome esperando o intervalo da caça (padrão 8 min por ponto) | config `hunger.hunt_wait_cost` |
 | Fugas até um animal ser ignorado (3) | `HuntWork.MAX_ESCAPES` |

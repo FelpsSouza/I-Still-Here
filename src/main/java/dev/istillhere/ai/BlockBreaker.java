@@ -102,6 +102,13 @@ public class BlockBreaker {
 	/** "Escolha de ferramenta" que significa "não dá para quebrar". */
 	private static final int NONE = -1;
 
+	/**
+	 * "Escolha de ferramenta" que significa "há uma ferramenta boa dentro de um cinto" (ToolContainers).
+	 * Só aparece nas perguntas que não mudam nada (canBreak); quem vai quebrar pega a ferramenta
+	 * emprestada e recebe o espaço do inventário onde ela ficou.
+	 */
+	private static final int IN_BELT = -3;
+
 	/** Como terminou a última quebra. */
 	public enum Outcome {
 		/** Ainda quebrando. */
@@ -289,7 +296,7 @@ public class BlockBreaker {
 	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
 	 */
 	public static boolean canBreak(ServerPlayer jnpc, BlockState state) {
-		return chooseTool(jnpc, state, false) != NONE;
+		return chooseTool(jnpc, state, false, false) != NONE;
 	}
 
 	/**
@@ -302,7 +309,7 @@ public class BlockBreaker {
 	 * @return {@code true} se há ferramenta adequada ou o bloco pode ir com a mão
 	 */
 	public static boolean canBreak(ServerPlayer jnpc, BlockState state, boolean keepLeaves) {
-		return chooseTool(jnpc, state, keepLeaves) != NONE;
+		return chooseTool(jnpc, state, keepLeaves, false) != NONE;
 	}
 
 	/**
@@ -383,6 +390,26 @@ public class BlockBreaker {
 	 * @return o espaço do inventário, {@link #HAND} ou {@link #NONE}
 	 */
 	private static int chooseTool(ServerPlayer jnpc, BlockState state, boolean keepLeaves) {
+		return chooseTool(jnpc, state, keepLeaves, true);
+	}
+
+	/**
+	 * Igual a {@link #chooseTool(ServerPlayer, BlockState, boolean)}, dizendo se pode tirar uma
+	 * ferramenta de um cinto (ToolContainers).
+	 *
+	 * <p>CINTOS (Fase 5, decisão do usuário em 2026-12-07): depois das ferramentas soltas, olha as de
+	 * dentro dos cintos de ferramentas (tag jnpc_tool_containers), com as mesmas regras. Se uma delas for
+	 * mais rápida, ela vence: com {@code borrow}, sai do cinto para um espaço vazio do inventário e esse
+	 * espaço é a resposta (ela volta ao cinto depois, ver ToolContainers.returnBorrowed); sem
+	 * {@code borrow} (só perguntando), a resposta é {@link #IN_BELT}.
+	 *
+	 * @param jnpc       o JNPC
+	 * @param state      o bloco
+	 * @param keepLeaves {@code true} se o bloco é o alvo pedido pela tarefa
+	 * @param borrow     {@code true} se pode tirar a ferramenta do cinto (quem vai quebrar de verdade)
+	 * @return o espaço do inventário, {@link #HAND}, {@link #IN_BELT} ou {@link #NONE}
+	 */
+	private static int chooseTool(ServerPlayer jnpc, BlockState state, boolean keepLeaves, boolean borrow) {
 		boolean onlyFoliageTools = !keepLeaves && isFoliage(state);
 		Inventory inventory = jnpc.getInventory();
 		int best = NONE;
@@ -398,6 +425,21 @@ public class BlockBreaker {
 				best = slot;
 				bestSpeed = speed;
 			}
+		}
+		// As mesmas regras das ferramentas soltas, para as de dentro dos cintos.
+		ToolContainers.Candidate inBelt = ToolContainers.best(jnpc,
+				stack -> hasDurabilityLeft(stack) && (!onlyFoliageTools || isFoliageTool(stack))
+						&& (!state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state)),
+				stack -> stack.getDestroySpeed(state), bestSpeed);
+		if (inBelt != null) {
+			if (!borrow) {
+				return IN_BELT;
+			}
+			int borrowed = ToolContainers.borrow(jnpc, inBelt);
+			if (borrowed >= 0) {
+				return borrowed;
+			}
+			// Inventário cheio (ou o cinto mudou): segue com as ferramentas soltas.
 		}
 		if (best != NONE) {
 			return best;

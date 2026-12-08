@@ -321,6 +321,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** o `ContainerFood` também lê os itens do Curios pela capability de entidade `curios:item_handler`, criada só pelo nome (sem depender do Curios para compilar; sem o mod, ela volta vazia). Esses espaços recebem números a partir de 1000 (`CURIOS_SLOT_BASE`). Testado: "comeu Steak de um item no espaço 1002".
 **Lição:** capabilities por nome deixam o mod conversar com outro sem colocá-lo como dependência.
 
+### Cinto do ToolBelt "duplicava" a ferramenta
+**Problema (ferramentas do cinto):** na primeira versão, o JNPC tirava a picareta do cinto pela capability de item do NeoForge. A picareta aparecia na mão dele, mas o cinto continuava mostrando a mesma picareta dentro. Na volta, a picareta gasta sumia.
+**Causa:** o cinto do ToolBelt responde à capability ("tirei 1", "pus 1"), mas a mudança não é gravada no item: o jogo entrega ao mod uma cópia do cinto, e é a cópia que muda. Com a mochila do Sophisticated Backpacks isso não aparecia, porque o conteúdo dela fica guardado fora do item.
+**Solução:** o `ToolContainers` lê e grava direto o componente `minecraft:container` do cinto (o mesmo da caixa de shulker), sempre nesta ordem: primeiro o cinto, depois o inventário. Testado no inventário e no Curios: a picareta sai, gasta 1 de durabilidade e volta, sem cópia.
+**Lição:** "a operação disse que deu certo" não basta para inventários de outros mods. Confira o item depois (`/data get entity`), principalmente quando a regra é nunca duplicar.
+
 ---
 
 ## Lições gerais

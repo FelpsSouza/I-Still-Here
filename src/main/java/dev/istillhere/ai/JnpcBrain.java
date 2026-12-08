@@ -866,6 +866,11 @@ public class JnpcBrain {
 		}
 		// A quebra avança depois do comportamento, que pode ter acabado de pedir um bloco novo.
 		this.breaker.tick();
+		// Sem bloco em quebra, a ferramenta tirada de um cinto (ToolBelt) volta para ele. Barato quando
+		// não há nenhuma emprestada (só olha um mapa).
+		if (!this.breaker.isBusy()) {
+			ToolContainers.returnBorrowed(this.jnpc);
+		}
 		// Por último, com o caminho do tick já decidido: com Mau Presságio, não entra em vila.
 		this.raiders.guardVillageBorder();
 		this.logActionChange();

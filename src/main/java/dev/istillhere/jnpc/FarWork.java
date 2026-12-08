@@ -48,6 +48,7 @@ package dev.istillhere.jnpc;
 import dev.istillhere.IStillHere;
 import dev.istillhere.ai.BlockBreaker;
 import dev.istillhere.ai.CombatEquipment;
+import dev.istillhere.ai.ToolContainers;
 import dev.istillhere.bag.ExpeditionBag;
 import dev.istillhere.book.ToDoListBook;
 import dev.istillhere.config.IStillHereConfig;
@@ -263,6 +264,25 @@ public final class FarWork {
 	}
 
 	/**
+	 * Faz o minerar/coletar longe ({@link #mineBlocks}) e, no fim, devolve aos cintos de ferramentas
+	 * (ToolBelt) as ferramentas que a conta tirou deles (BlockBreaker.toolFor pega emprestado, como ao
+	 * vivo; ver ToolContainers).
+	 *
+	 * @param player    quem recebe (o JNPC ou o jogador que entrou)
+	 * @param record    a ficha
+	 * @param work      o trabalho
+	 * @param taskTicks o tempo de trabalho
+	 * @return o resumo
+	 */
+	private static Summary applyBlocks(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
+		try {
+			return mineBlocks(player, record, work, taskTicks);
+		} finally {
+			ToolContainers.returnBorrowed(player);
+		}
+	}
+
+	/**
 	 * Minerar/coletar longe: gasta o tempo bloco a bloco (ver o cabeçalho).
 	 *
 	 * @param player    quem recebe
@@ -271,7 +291,7 @@ public final class FarWork {
 	 * @param taskTicks ticks de trabalho
 	 * @return o resumo
 	 */
-	private static Summary applyBlocks(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
+	private static Summary mineBlocks(ServerPlayer player, JnpcRecord record, WorkProfile work, long taskTicks) {
 		ServerLevel level = player.level();
 		BlockPos pos = player.blockPosition(); // só para a loot table (ORIGIN) e o sorteio do XP
 		RandomSource random = player.getRandom();

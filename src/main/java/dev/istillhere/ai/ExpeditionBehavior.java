@@ -18,6 +18,13 @@
  * fica parado, olhando em volta (TODO(fase7): trabalhar ao vivo no lugar). Quando o jogador sai, ele
  * volta a ser só dados e o trabalho continua de onde parou (ExpeditionState.worked).
  *
+ * PEDIDOS PARA DEPOIS (usuário, 2026-12-07; detalhes e perguntas em aberto no PROXIMOS_PASSOS.md,
+ * "Expedição longa, com diário e log"):
+ *  - TODO(fase6): guardar um log gravado da expedição (só o da última; a próxima sobrescreve) e
+ *    contá-la no Diário de Expedição como uma aventura resumida.
+ *  - TODO(futuro): expedição sempre como a última tarefa do livro, mais longa, podendo encher o
+ *    inventário inteiro, e esvaziar o inventário no Baú de Expedição antes de partir.
+ *
  * CONEXÕES: criado pelo JnpcBrain.createBehavior; usa ExpeditionPlaces (lugares) e
  * JnpcManager.requestExpedition (viagem de ida).
  */
