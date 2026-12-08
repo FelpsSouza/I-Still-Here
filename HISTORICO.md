@@ -327,6 +327,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** o `ToolContainers` lê e grava direto o componente `minecraft:container` do cinto (o mesmo da caixa de shulker), sempre nesta ordem: primeiro o cinto, depois o inventário. Testado no inventário e no Curios: a picareta sai, gasta 1 de durabilidade e volta, sem cópia.
 **Lição:** "a operação disse que deu certo" não basta para inventários de outros mods. Confira o item depois (`/data get entity`), principalmente quando a regra é nunca duplicar.
 
+### Aviso "antes do logout"
+**Problema (pedido do usuário):** avisar o jogador, antes de ele sair, que o livro tem uma expedição e não há Baú de Expedição escolhido.
+**Causa:** o servidor só fica sabendo do logout depois que ele aconteceu, quando o jogador já não lê o chat.
+**Solução:** por enquanto, o aviso vai pelo chat nos momentos em que o jogador está olhando: ao entrar no servidor e ao fechar o livro (`ToDoListBook.warnMissingExpeditionChest`). Uma tela de confirmação ao clicar em "Desconectar" fica para a Fase 7, no cliente.
+**Lição:** um aviso precisa chegar quando o jogador ainda pode agir; se o servidor não vê o momento certo, avise antes e mais de uma vez.
+
 ---
 
 ## Lições gerais

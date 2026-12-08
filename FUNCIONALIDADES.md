@@ -99,6 +99,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Cena 12b. Expedição (Fase 5)
 - ✅ Pisar num bioma ou estrutura (do jogo ou de mods) desbloqueia o lugar para expedições, com um aviso no chat que cada jogador pode desligar. O mod guarda uma "foto" do lugar: o perigo dos monstros de lá, os troncos e minérios, os animais e os baús fechados da estrutura.
 - ✅ `expedição <lugar>`: o JNPC viaja pela conta até o lugar desbloqueado mais perto da base, trabalha lá (`expedition.work_minutes`), volta e guarda a bolsa no Baú de Expedição, seguindo para a próxima linha do livro.
+- ✅ **Aviso sem Baú de Expedição:** se o livro tem uma linha `expedição` e o jogador não escolheu um Baú de Expedição, ele lê um aviso amarelo no chat ao entrar no servidor e ao fechar o livro. 🟡 O aviso na hora de desconectar (uma tela no cliente) fica para a Fase 7.
 - ✅ Recompensa pelo lugar real: troncos, minérios e caça pela foto, e os baús da estrutura sorteados pelas loot tables deles (inclusive baús e areia suspeita do Lootr). Mais perigo e lugares difíceis (`expedition.place_difficulty`) rendem mais. Os baús só rendem de novo depois de `expedition.loot_cooldown_hours`.
 - ✅ `expedição desconhecida`: um lugar já gerado do mundo, desbloqueado por qualquer jogador, de preferência um que o dono ainda não conhece; mais lutas (x1,5) e mais recompensa (x2). Sem nenhum lugar no servidor, vai a um ponto sorteado longe da base, só com lutas.
 - ✅ Livro com lugar ainda não desbloqueado: erro no chat e a linha vira `expedição desconhecida`.

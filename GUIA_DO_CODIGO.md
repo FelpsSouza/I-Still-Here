@@ -131,7 +131,7 @@ Comece a leitura por `IStillHere.java` (liga tudo), depois `jnpc/JnpcManager.jav
 
 | Arquivo | Papel |
 |---|---|
-| `book/ToDoListBook.java` | O livro To Do List: entrega no primeiro login, jogador gravado no item, Baú de Expedição gravado no item, leitura das tarefas e avisos ao fechar o livro. |
+| `book/ToDoListBook.java` | O livro To Do List: entrega no primeiro login, jogador gravado no item, Baú de Expedição gravado no item, leitura das tarefas e avisos ao fechar o livro. `warnMissingExpeditionChest` avisa no chat (login e ao fechar o livro) quando há uma linha "expedição" sem Baú de Expedição. |
 | `task/JnpcTask.java` | As tarefas que o livro pode ter (`Patrol`, `Follow`, `Gather`, `Hunt`), como dados. |
 | `task/TaskParser.java` | Lê o texto do livro, linha por linha, e devolve as tarefas e os problemas (sem acento e sem diferença de maiúsculas; português ou inglês). |
 | `task/TargetAliases.java` | Lê os apelidos de minerar/coletar (`data/<namespace>/jnpc_targets/*.json`, ex.: "carvão" → `#c:ores/coal`), ao abrir o mundo e no `/reload`. |

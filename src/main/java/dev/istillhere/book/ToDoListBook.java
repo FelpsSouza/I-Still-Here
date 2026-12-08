@@ -83,6 +83,12 @@ public final class ToDoListBook {
 	/** Cor vermelha (formato 0xRRGGBB) dos avisos de erro no chat. */
 	private static final int ERROR_COLOR = 0xFF5555;
 
+	/**
+	 * Cor dos avisos do livro que não são erro (amarelo do chat do jogo, 0xFFFF55): hoje, a falta do Baú
+	 * de Expedição para uma linha "expedição".
+	 */
+	private static final int WARNING_COLOR = 0xFFFF55;
+
 	/** Construtor privado: a classe só tem métodos estáticos. */
 	private ToDoListBook() {
 	}
@@ -313,6 +319,8 @@ public final class ToDoListBook {
 			return;
 		}
 		if (player.getData(ModAttachments.BOOK_RECEIVED)) {
+			// Já tem o livro: confere se falta o Baú de Expedição para uma linha "expedição".
+			warnMissingExpeditionChest(player);
 			return;
 		}
 		ItemStack book = create();
@@ -369,6 +377,35 @@ public final class ToDoListBook {
 			}
 		}
 		player.sendSystemMessage(summary);
+		warnMissingExpeditionChest(player);
+	}
+
+	/**
+	 * Avisa no chat quando o livro tem uma linha "expedição" e o jogador ainda não escolheu um Baú de
+	 * Expedição (pedido do usuário em 2026-12-07: "antes do logoff, avisar o jogador que ele não tem um
+	 * baú de expedição selecionado").
+	 *
+	 * <p>POR QUE NO LOGIN E AO EDITAR O LIVRO: o servidor só fica sabendo do logout depois que ele
+	 * aconteceu, quando o jogador já não lê o chat. Então o aviso vem nos dois momentos em que o jogador
+	 * está olhando: ao entrar e ao fechar o livro. TODO(fase7): uma tela de confirmação no cliente, ao
+	 * clicar em "Desconectar" (decisão do usuário: avisar pelo cliente; por enquanto, pelo chat).
+	 *
+	 * <p>TODO(futuro): quando a expedição sem baú for recusada (decisão do usuário em 2026-12-07), o
+	 * texto deve dizer isso.
+	 *
+	 * @param player o jogador real (não o JNPC)
+	 */
+	public static void warnMissingExpeditionChest(ServerPlayer player) {
+		if (findOwnedBook(player).isEmpty() || findExpeditionChest(player).isPresent()) {
+			return;
+		}
+		boolean hasExpedition = readTasksQuietly(player).stream().anyMatch(task -> task instanceof JnpcTask.Expedition);
+		if (!hasExpedition) {
+			return;
+		}
+		player.sendSystemMessage(Component.literal("To Do List: seu livro tem uma expedição, mas você não escolheu um Baú "
+				+ "de Expedição. Escolha um antes de sair (Shift + botão direito no baú, segurando o livro): é nele que "
+				+ "o seu personagem guarda o que trouxer.").withStyle(style -> style.withColor(WARNING_COLOR)));
 	}
 
 	/**
