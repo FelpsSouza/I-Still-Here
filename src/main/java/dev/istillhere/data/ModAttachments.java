@@ -23,6 +23,7 @@ package dev.istillhere.data;
 
 import com.mojang.serialization.Codec;
 import dev.istillhere.IStillHere;
+import dev.istillhere.ai.BridgeBuilder;
 import dev.istillhere.bag.ExpeditionBag;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +144,20 @@ public final class ModAttachments {
 					// unboundedMap: um mapa "id do item -> número" no arquivo (ex.: minecraft:oak_planks: 3).
 					.serialize(Codec.unboundedMap(BuiltInRegistries.ITEM.byNameCodec(), Codec.INT).fieldOf("blocks"),
 							borrowed -> !borrowed.isEmpty())
+					.build());
+
+	/**
+	 * Pontes temporárias do JNPC ainda de pé (Fase 5, item B7): onde estão, de que beira saíram e de
+	 * onde veio cada bloco (bolsa ou inventário), para serem desmontadas mesmo depois de um crash, de
+	 * um reinício ou de uma ida para longe.
+	 *
+	 * <p>POR QUE NO .dat (e não na ficha do JNPC): é o mesmo arquivo do inventário, como a dívida da
+	 * torre (PILLAR_BORROWED). Lista vazia não é gravada. Sem copyOnDeath. Ver ai/BridgeBuilder.
+	 */
+	public static final Supplier<AttachmentType<List<BridgeBuilder.Built>>> TEMP_BRIDGES = ATTACHMENT_TYPES.register(
+			"temp_bridges",
+			() -> AttachmentType.<List<BridgeBuilder.Built>>builder(() -> List.of())
+					.serialize(BridgeBuilder.Built.CODEC.listOf().fieldOf("bridges"), bridges -> !bridges.isEmpty())
 					.build());
 
 	/**

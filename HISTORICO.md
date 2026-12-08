@@ -357,6 +357,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** a lista foi conferida com o comando do próprio mod no servidor (`/apoth dump_enchantment_info`, que lista os encantamentos carregados) e com a pasta `enchantment` dos dados.
 **Lição:** a tradução não prova que algo existe; confira no registro do jogo (comando, dados carregados).
 
+### Ponte temporária esquecida depois de um crash
+**Problema:** a lista das pontes temporárias ficava só na memória; depois de um crash ou reinício, a ponte ficava no mundo e as tábuas não voltavam.
+**Causa:** a ficha do JNPC já estava no limite de 16 campos do codec, então a lista não foi gravada na Fase 5 de início.
+**Solução:** a lista vai para um attachment do jogador (`TEMP_BRIDGES`), no mesmo .dat do inventário, como a dívida da torre. O primeiro teste de crash não provou nada: o JNPC cortou a árvore e desmontou a ponte antes de o servidor cair. O teste certo derrubou o servidor durante a construção.
+**Lição:** num teste de crash, derrube o servidor no meio da ação que você quer provar (e confira no .dat o que ficou gravado), senão o teste passa sem testar.
+
 ---
 
 ## Lições gerais

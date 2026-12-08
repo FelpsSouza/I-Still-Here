@@ -182,7 +182,7 @@ Decisões tomadas pelo Claude neste ajuste (**confirmadas pelo usuário em 2026-
 ### Pendências de desenvolvimento (2026-12-07)
 
 O `PRIORIDADES.md` é a ordem de decisão do JNPC no jogo (o usuário reorganiza). O trabalho de desenvolvimento pendente fica aqui:
-- Pontes agachado: **feitas e testadas** (ver a seção do modo pacífico e pontes). Falta gravar as pontes temporárias na ficha (hoje só na memória: depois de um crash, a ponte fica no mundo). `TODO(fase5)` no `BridgeBuilder`.
+- Pontes agachado: **feitas e testadas** (ver a seção do modo pacífico e pontes). **Pontes temporárias gravadas (item B7, 2026-12-07):** no attachment `TEMP_BRIDGES` do .dat (o mesmo arquivo do inventário, como a dívida da torre), com a beira, os blocos e a origem de cada um; não na ficha (codec no limite e o inventário precisa seguir junto). Gravado a cada bloco posto, ao terminar e ao desmontar. Testado: `save-all` e servidor derrubado à força com a ponte de 5 tábuas de pé; ao religar, o JNPC leu "1 temporary bridge left from before", desmontou a ponte no fim do "coletar", as 64 tábuas voltaram ao inventário e a lista saiu do .dat. A ponte também segue com o jogador quando ele entra (o próximo JNPC a desmonta).
 - Oscilação depois da fuga (volta ao trabalho por 1 s e foge de novo) e queda de beira alta na fuga: propostas marcadas com 🆕 no `PRIORIDADES.md`.
 - Testes do fechamento da Fase 5 (baú infinito, todas as árvores e as vinhas da selva, mobs hostis e neutros, piglins e ouro, perigo longe).
 - Etapa 8 (compatibilidade ATM11): **concluída** (ver "Etapa 8 concluída"); a mochila Sophisticated aberta pelo jogador também foi testada (comeu da mochila ao vivo); lápide e aviso da mochila em "Lápide e aviso da mochila".

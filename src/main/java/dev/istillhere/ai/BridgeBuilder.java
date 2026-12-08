@@ -19,10 +19,15 @@
  * pode estar em cima deles, e tirá-los o derrubaria). Se a ponte era temporária, ela continua anotada
  * para ser desmontada depois.
  *
- * LIMITE CONHECIDO: a lista das pontes temporárias fica só na memória. Depois de um crash ou reinício,
- * uma ponte temporária que ainda estava de pé fica no mundo (os blocos não somem, mas não voltam).
- * TODO(fase5): gravar na ficha, como a torre faz com pillarBlocks (o codec da ficha está no limite de
- * 16 campos; ver JnpcRecord).
+ * PONTES GRAVADAS (Fase 5, item B7): as pontes temporárias de pé (as já prontas e a que está sendo
+ * feita) ficam no attachment TEMP_BRIDGES (ModAttachments), no mesmo arquivo .dat do inventário, com a
+ * origem de cada bloco (bolsa ou inventário). Assim, depois de um crash, de um reinício, da ida para
+ * longe ou de um login do dono, o próximo JNPC lê a lista e desmonta as pontes normalmente, e cada
+ * bloco volta para onde saiu. POR QUE NO .dat E NÃO NA FICHA: o inventário e a origem dos blocos são
+ * salvos juntos (um bloco nunca volta duas vezes nem para o lugar errado), e o codec da ficha já está
+ * no limite de 16 campos. ARMADILHA (a mesma da torre): se o servidor cair entre gravar o mundo e
+ * gravar o jogador, um bloco pode ficar no mundo e no inventário ao mesmo tempo, ou em nenhum dos dois;
+ * o salvamento automático do jogo grava os dois juntos, então isso só acontece num crash no meio dele.
  *
  * CONEXÕES: o JnpcBrain tem uma ponte (bridge()), usada pelo GatherBehavior (fase BRIDGE). Usa
  * PillarClimb (material e devolução) e Planting.clickFace (o clique do jogador: claims e o evento de
@@ -32,7 +37,10 @@
 package dev.istillhere.ai;
 
 import dev.istillhere.IStillHere;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.ModAttachments;
 import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.ArrayList;
 import java.util.List;
@@ -97,7 +105,17 @@ public final class BridgeBuilder {
 	 * @param blocks        os blocos postos, na ordem
 	 * @param fromInventory para cada bloco, se ele saiu do inventário (senão, da bolsa)
 	 */
-	private record Built(ResourceKey<Level> dimension, BlockPos start, List<BlockPos> blocks, List<Boolean> fromInventory) {
+	public record Built(ResourceKey<Level> dimension, BlockPos start, List<BlockPos> blocks, List<Boolean> fromInventory) {
+
+		/**
+		 * Codec: "receita" para gravar a ponte no .dat (attachment TEMP_BRIDGES) e ler de volta.
+		 */
+		public static final Codec<Built> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+				Level.RESOURCE_KEY_CODEC.fieldOf("dimension").forGetter(Built::dimension),
+				BlockPos.CODEC.fieldOf("start").forGetter(Built::start),
+				BlockPos.CODEC.listOf().fieldOf("blocks").forGetter(Built::blocks),
+				Codec.BOOL.listOf().fieldOf("from_inventory").forGetter(Built::fromInventory)
+		).apply(instance, Built::new));
 	}
 
 	/**
@@ -140,6 +158,13 @@ public final class BridgeBuilder {
 
 	/** Pontes temporárias esperando a desmontagem. */
 	private final List<Built> pending = new ArrayList<>();
+
+	/**
+	 * {@code true} depois de ler as pontes gravadas no .dat (TEMP_BRIDGES). A leitura é feita na
+	 * primeira consulta, e não no construtor, porque o cérebro pode ser criado antes de o JNPC ter os
+	 * dados do arquivo.
+	 */
+	private boolean loaded;
 
 	/**
 	 * Cria a ponte de um JNPC (uma por cérebro).
@@ -445,6 +470,9 @@ public final class BridgeBuilder {
 		}
 		this.placed.add(next);
 		this.placedFromInventory.add(taken.fromInventory());
+		if (this.temporary) {
+			this.save(); // a ponte em construção já vai para o .dat (crash no meio dela)
+		}
 		return Status.WORKING;
 	}
 
@@ -490,6 +518,7 @@ public final class BridgeBuilder {
 	/** Ponte temporária com blocos postos: anota para a desmontagem. Permanente: os blocos ficam no mundo. */
 	private void keepPlaced() {
 		if (this.temporary && !this.placed.isEmpty() && this.plan != null) {
+			this.load();
 			this.pending.add(new Built(this.brain.jnpc().level().dimension(), this.plan.start(),
 					List.copyOf(this.placed), List.copyOf(this.placedFromInventory)));
 		}
@@ -502,8 +531,12 @@ public final class BridgeBuilder {
 		this.owner = null;
 		this.goal = null;
 		this.plan = null;
+		boolean hadTemporaryBlocks = this.temporary && !this.placed.isEmpty();
 		this.placed.clear();
 		this.placedFromInventory.clear();
+		if (hadTemporaryBlocks) {
+			this.save(); // a ponte em construção virou uma da lista (keepPlaced) ou acabou
+		}
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -526,6 +559,7 @@ public final class BridgeBuilder {
 	 * @return a ponte, ou {@code null}
 	 */
 	private @Nullable Built nextBuilt() {
+		this.load();
 		ResourceKey<Level> dimension = this.brain.jnpc().level().dimension();
 		for (Built built : this.pending) {
 			if (built.dimension() == dimension) {
@@ -570,6 +604,7 @@ public final class BridgeBuilder {
 			int index = lastStanding(level, built);
 			if (index < 0) {
 				this.pending.remove(built);
+				this.save();
 				IStillHere.LOGGER.info("JNPC of {} took down the temporary bridge at {}", this.brain.jnpc().getPlainTextName(),
 						built.start().toShortString());
 				continue;
@@ -608,7 +643,39 @@ public final class BridgeBuilder {
 		BlockState state = level.getBlockState(pos);
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
 		PillarClimb.giveBack(jnpc, new ItemStack(state.getBlock().asItem()), built.fromInventory().get(index));
+		// A lista no .dat não muda: a desmontagem relê o mundo, e o bloco tirado agora (ar) é pulado. A
+		// ponte sai da lista quando não sobra nenhum bloco dela (nextRemovalStand).
 		return true;
+	}
+
+	/**
+	 * Lê as pontes gravadas no .dat (attachment TEMP_BRIDGES) uma vez, juntando-as à lista da memória.
+	 */
+	private void load() {
+		if (this.loaded) {
+			return;
+		}
+		this.loaded = true;
+		List<Built> saved = this.brain.jnpc().getData(ModAttachments.TEMP_BRIDGES);
+		if (!saved.isEmpty()) {
+			this.pending.addAll(0, saved);
+			IStillHere.LOGGER.info("JNPC of {} has {} temporary bridge(s) left from before to take down",
+					this.brain.jnpc().getPlainTextName(), saved.size());
+		}
+	}
+
+	/**
+	 * Grava no .dat as pontes temporárias de pé: as da lista e a que está sendo feita (se temporária).
+	 * Lista vazia não é gravada (o attachment some do arquivo).
+	 */
+	private void save() {
+		this.load(); // nunca gravar por cima de uma lista que ainda não foi lida
+		List<Built> all = new ArrayList<>(this.pending);
+		if (this.temporary && !this.placed.isEmpty() && this.plan != null) {
+			all.add(new Built(this.brain.jnpc().level().dimension(), this.plan.start(),
+					List.copyOf(this.placed), List.copyOf(this.placedFromInventory)));
+		}
+		this.brain.jnpc().setData(ModAttachments.TEMP_BRIDGES, List.copyOf(all));
 	}
 
 	/**
@@ -625,7 +692,9 @@ public final class BridgeBuilder {
 	 */
 	public void keepAt(BlockPos start) {
 		ResourceKey<Level> dimension = this.brain.jnpc().level().dimension();
+		this.load();
 		if (this.pending.removeIf(built -> built.dimension() == dimension && built.start().equals(start))) {
+			this.save();
 			IStillHere.LOGGER.info("JNPC of {} could not reach the temporary bridge at {}: it stays in the world",
 					this.brain.jnpc().getPlainTextName(), start.toShortString());
 		}
