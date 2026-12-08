@@ -528,7 +528,7 @@ public class RaiderAvoidance {
 			return true; // o JNPC é o "foco" deste mob
 		}
 		double range = IStillHereConfig.PATROL_PACIFIC_FLEE_DISTANCE.get();
-		return CombatTargets.isInvader(entity) && jnpc.distanceToSqr(entity) <= range * range && entity.hasLineOfSight(jnpc);
+		return CombatTargets.isInvader(entity, jnpc) && jnpc.distanceToSqr(entity) <= range * range && entity.hasLineOfSight(jnpc);
 	}
 
 	/**

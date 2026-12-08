@@ -217,7 +217,15 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
 | Ciclope com a espera depois da fuga (1ª versão, 5 s fixos) | não voltar ao perigo | ❌ voltou à base, foi pego |
 | Ciclope com a espera renovada enquanto o vê | ficar longe observando | ✅ 45–50 blocos, vida cheia por 45 s |
 | Pillager, JNPC numa plataforma 3x3 a 5 blocos do chão | beira = encurralado, defender | ✅ abatido com o arco, sem dano, sem queda |
-| Jogador real ataca o JNPC | lutar (chance ≥ 55%) ou fugir | ⏳ esperando o teste do usuário |
+| Jogador real ataca o JNPC (usuário com o Watcher, espada de netherite) | lutar (chance ≥ 55%) ou fugir | 🟡 0% em todos os golpes, com e sem armadura (a espada de netherite na mão já vence o Bob de ferro, que espera 0,75 s a mais por golpe): fugiu, encurralado deu 2 golpes, e ficou parado na espera depois da fuga (que se renova com o jogador à vista). O usuário achou o JNPC "confuso"; **mais testes contra jogadores nos próximos releases** |
+| Piglin, JNPC sem ouro | lutar | ✅ abatido em ~3 s |
+| Piglin, JNPC com capacete de ouro | não provocar | ✅ calmo a 3 blocos por 12 s, o JNPC não o atacou (antes do ajuste, a patrulha ativa atacava piglins sempre) |
+| Piglin, ouro só no inventário | lutar (no jogo, só vestir acalma) | ✅ o piglin atacou e foi abatido |
+| Piglin bruto, JNPC com capacete de ouro | lutar (o bruto ignora o ouro) | ✅ abatido; o JNPC ficou com 10,4 de vida |
+
+**Ajuste dos piglins:** `CombatTargets.isInvader` deixa de fora o piglin quando o JNPC veste uma peça que acalma piglins (`PiglinAi.isWearingSafeArmor`, a mesma regra do jogo; no NeoForge aceita itens de mods), a não ser que o piglin já esteja atrás dele.
+
+**Para os próximos releases (jogadores):** rever a espera depois da fuga quando o perigo é um jogador (parado olhando para quem acabou de bater parece "confuso"); a conta supõe luta corpo a corpo e o JNPC esperando 0,75 s a mais por golpe, o que pesa muito contra ele; a ideia de caçar jogadores.
 
 **Atualizações futuras pedidas nesta rodada (levar ao `DESIGN.md` no fechamento):**
 - **Kiting:** sempre tentar manter uma distância segura do monstro, com uma chance sorteada de o JNPC não fazer isso, para a luta continuar justa (o monstro precisa poder acertá-lo).

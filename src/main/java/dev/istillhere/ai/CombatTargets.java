@@ -15,6 +15,8 @@ package dev.istillhere.ai;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.piglin.PiglinAi;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.animal.golem.AbstractGolem;
 import net.minecraft.world.entity.monster.Creeper;
@@ -104,12 +106,21 @@ public final class CombatTargets {
 	 * (homem do Fim, piglin zumbi...). Atacá-los por iniciativa criaria a briga em vez de evitá-la; o
 	 * piglin zumbi ainda chama o bando inteiro.
 	 *
+	 * <p>Piglin com o JNPC vestindo ouro (teste dos piglins, 2026-12-08): no jogo, uma peça de armadura
+	 * que "acalma" piglins (ouro; {@code PiglinAi.isWearingSafeArmor}, que no NeoForge também aceita
+	 * itens de mods) deixa o piglin neutro. Então o JNPC não o ataca por iniciativa, a não ser que o
+	 * piglin já esteja atrás dele. O piglin bruto não é um {@code Piglin} (ignora o ouro) e continua alvo.
+	 *
 	 * @param entity a entidade
+	 * @param jnpc   o JNPC
 	 * @return {@code true} se a patrulha ativa deve atacá-la
 	 */
-	public static boolean isInvader(LivingEntity entity) {
+	public static boolean isInvader(LivingEntity entity, LivingEntity jnpc) {
 		if (!isInitiativeTarget(entity)) {
 			return false;
+		}
+		if (entity instanceof Piglin piglin && PiglinAi.isWearingSafeArmor(jnpc) && piglin.getTarget() != jnpc) {
+			return false; // ouro vestido: piglin neutro, não provocar
 		}
 		return !(entity instanceof NeutralMob neutral) || neutral.isAngry();
 	}

@@ -577,7 +577,7 @@ public class JnpcCombat {
 		int radius = patrol.radius();
 		AABB area = new AABB(home.blockPos()).inflate(radius, IStillHereConfig.COMBAT_INVADER_VERTICAL_RANGE.get(), radius);
 		List<LivingEntity> candidates = jnpc.level().getEntitiesOfClass(LivingEntity.class, area, entity ->
-				CombatTargets.isInvader(entity)
+				CombatTargets.isInvader(entity, jnpc)
 						&& home.horizontalDistanceTo(entity) <= radius
 						&& !this.abandoned.contains(entity.getUUID())
 						&& jnpc.hasLineOfSight(entity));

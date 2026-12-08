@@ -435,6 +435,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** enquanto o perigo está vivo e à vista, a espera se renova, até um teto (`raids.after_flee_max_wait_seconds`).
 **Lição:** "esperar e observar" (nota do usuário) é olhar de verdade, não só contar o tempo.
 
+### Piglins provocados pelo JNPC de ouro
+**Problema:** a patrulha ativa atacava qualquer piglin, mesmo com o JNPC vestindo ouro, e provocava o bando.
+**Causa:** para o código, o piglin é um monstro hostil comum (`Enemy`, não `NeutralMob`); a regra do ouro fica no cérebro do piglin.
+**Solução:** com uma peça que acalma piglins vestida (`PiglinAi.isWearingSafeArmor`, a regra do próprio jogo), o piglin só é alvo se já estiver atrás do JNPC.
+**Lição:** "hostil" no código nem sempre é hostil no jogo; quando o jogo tem uma regra pronta, use a dele.
+
 ---
 
 ## Lições gerais
