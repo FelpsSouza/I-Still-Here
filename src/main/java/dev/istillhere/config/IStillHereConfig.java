@@ -452,6 +452,12 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue COMBAT_SHIELD_RAISE_DISTANCE;
 	/** combat.melee_extra_delay_seconds (Fase 5, pedido do usuário em 2026-12-08): Espera a mais (segundos) depois que a barra de ataque do JNPC enche, antes do golpe corpo a corpo. Vale ao vivo e na conta longe. */
 	public static final ModConfigSpec.DoubleValue COMBAT_MELEE_EXTRA_DELAY_SECONDS;
+	/** combat.ranged_shot_cooldown_seconds (Fase 5, pedido do usuário em 2026-12-08): Espera (segundos) depois de cada flecha antes de começar a puxar o arco ou carregar a besta de novo. Vale ao vivo e na conta longe. */
+	public static final ModConfigSpec.DoubleValue COMBAT_RANGED_SHOT_COOLDOWN_SECONDS;
+	/** combat.fireball_deflect_chance (Fase 5, pedido do usuário em 2026-12-08): Chance (0 a 1) de o JNPC rebater de volta, com um golpe, cada bola de fogo de ghast que chega perto. */
+	public static final ModConfigSpec.DoubleValue COMBAT_FIREBALL_DEFLECT_CHANCE;
+	/** combat.enderman_min_win_chance (Fase 5, pedido do usuário em 2026-12-08): Com chance de vencer um homem do Fim abaixo disto (0 a 1), o JNPC olha para os pés dele e não o provoca. */
+	public static final ModConfigSpec.DoubleValue COMBAT_ENDERMAN_MIN_WIN_CHANCE;
 	/** combat.invader_vertical_range (Fase 5, etapa 7): Patrulha ativa: até quantos blocos acima e abaixo da base o JNPC procura monstros invasores. */
 	public static final ModConfigSpec.IntValue COMBAT_INVADER_VERTICAL_RANGE;
 	/** hunt.max_escapes (Fase 5, etapa 7): Um animal que escapa tantas vezes é ignorado até a caça acabar. */
@@ -696,6 +702,15 @@ public final class IStillHereConfig {
 		COMBAT_MELEE_EXTRA_DELAY_SECONDS = register(builder
 				.comment("Espera a mais (segundos) depois que a barra de ataque do JNPC enche, antes do golpe corpo a corpo. Vale ao vivo e na conta longe. 0 = bate assim que a barra enche, como um jogador.")
 				.defineInRange("melee_extra_delay_seconds", 0.75, 0.0, 10.0));
+		COMBAT_RANGED_SHOT_COOLDOWN_SECONDS = register(builder
+				.comment("Espera (segundos) depois de cada flecha antes de começar a puxar o arco ou carregar a besta de novo. Vale ao vivo e na conta longe. 0 = atira assim que puder, como um jogador.")
+				.defineInRange("ranged_shot_cooldown_seconds", 2.0, 0.0, 10.0));
+		COMBAT_FIREBALL_DEFLECT_CHANCE = register(builder
+				.comment("Chance (0 a 1) de o JNPC rebater de volta, com um golpe, cada bola de fogo de ghast que chega perto. Sorteada uma vez por bola de fogo.")
+				.defineInRange("fireball_deflect_chance", 0.5, 0.0, 1.0));
+		COMBAT_ENDERMAN_MIN_WIN_CHANCE = register(builder
+				.comment("Com chance de vencer um homem do Fim abaixo disto (0 a 1), o JNPC olha para os pés dele e não o provoca. A chance vem da mesma conta das lutas longe (dano tomado na luta, com a variação risk.damage_variation, contra a vida atual). 0 = nunca desvia o olhar.")
+				.defineInRange("enderman_min_win_chance", 0.55, 0.0, 1.0));
 		COMBAT_INVADER_VERTICAL_RANGE = register(builder
 				.comment("Patrulha ativa: até quantos blocos acima e abaixo da base o JNPC procura monstros invasores.")
 				.defineInRange("invader_vertical_range", 8, 1, 64));

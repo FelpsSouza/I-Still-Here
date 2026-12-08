@@ -13,6 +13,7 @@
 package dev.istillhere.ai;
 
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.animal.golem.AbstractGolem;
@@ -54,6 +55,34 @@ public final class CombatTargets {
 			return false;
 		}
 		return entity instanceof Enemy;
+	}
+
+	/**
+	 * Diz se o JNPC pode revidar um mob que o está atacando (autodefesa; pedido do usuário em
+	 * 2026-12-08). Além dos alvos de {@link #isValidTarget}, aceita qualquer mob que tem o JNPC como
+	 * alvo: neutros bravos (lobo, urso polar, abelha, lhama, piglin zumbi, homem do Fim) e até o golem
+	 * de ferro. Antes, só monstros "hostis" ({@code Enemy}) eram revidados, e o JNPC apanhava desses mobs
+	 * sem reagir (um golem de ferro o matou no teste).
+	 *
+	 * <p>Continuam de fora: jogadores, aldeões e pets com jogador (eles só atacam se o JNPC mexeu com o
+	 * jogador deles; revidar seria matar o pet de alguém).
+	 *
+	 * @param entity o mob que atacou
+	 * @param jnpc   o JNPC atacado
+	 * @return {@code true} se o JNPC pode revidar
+	 */
+	public static boolean isSelfDefenseTarget(@Nullable LivingEntity entity, LivingEntity jnpc) {
+		if (isValidTarget(entity)) {
+			return true;
+		}
+		if (entity == null || !entity.isAlive() || entity.isRemoved() || entity instanceof Player || entity instanceof Npc) {
+			return false;
+		}
+		if (entity instanceof OwnableEntity ownable && ownable.getOwnerReference() != null) {
+			return false;
+		}
+		// getTarget: o alvo que a IA do mob escolheu. Bravo com o JNPC = está atrás dele.
+		return entity instanceof Mob mob && mob.getTarget() == jnpc;
 	}
 
 	/**

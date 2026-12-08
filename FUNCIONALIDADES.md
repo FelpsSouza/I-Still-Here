@@ -39,7 +39,13 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Cena 4. Seguir um jogador (Fase 2)
 - ✅ `seguir <jogador>`: acompanha o alvo e atravessa portais do Nether atrás dele. Não vai para o End: avisa e volta para casa.
 - ✅ Defende o alvo: ataca o monstro que machucou o alvo ou que o alvo está atacando.
-- ✅ Contra creeper, mantém distância e usa arco se tiver. ❌ **Sem arco:** um creeper que chega perto não é evitado e explode do lado do JNPC (teste de 2026-12-08). A corrigir: um golpe e recuar correndo, repetindo até abater (pedido do usuário).
+- ✅ Contra creeper, mantém distância e usa arco se tiver. **Sem arco** (2026-12-08): um golpe e recua correndo, repetindo até abater; testado, 4 golpes sem levar dano.
+- ✅ **Arco primeiro** contra blaze, esqueleto wither e ghast (tag `jnpc_ranged_priority`): perto demais, recua para atirar; sem arco, luta normal. Testado: os três abatidos com o arco, sem o efeito Wither no JNPC.
+- ✅ **Espera entre flechas:** 2 s depois de cada flecha (`combat.ranged_shot_cooldown_seconds`), ao vivo e longe. Testado: um tiro a cada 2,5 a 3 s.
+- ✅ **Bola de fogo de ghast:** 50% de chance de rebatê-la de volta com um golpe (`combat.fireball_deflect_chance`). Testado: uma bola rebatida.
+- ✅ **Neutros bravos e golem de ferro:** o JNPC revida quem está atrás dele (antes só revidava monstros hostis e um golem o matou). Testado: lobo, urso polar e piglin zumbi derrotados; contra o golem ele revida.
+- ✅ **Homem do Fim:** com chance de vencer abaixo de 55% (`combat.enderman_min_win_chance`), o JNPC não o provoca e olha para os pés dele. Testado: 0% sem armadura (ficou calmo); 72% com armadura de ferro (provocou).
+- 🟡 **Górgona e ciclope (Ice and Fire):** mataram o JNPC no teste; agora ele foge deles (tag `jnpc_flee_from`). Ainda não testado (3ª rodada). Comportamento próprio ("fator medo") nas atualizações futuras.
 - ✅ **Ritmo do golpe:** depois que a barra de ataque enche, o JNPC ainda espera 0,75 s (`combat.melee_extra_delay_seconds`) antes de bater, ao vivo e na conta longe. Antes ele batia no ritmo máximo da arma, rápido demais.
 - ✅ Joga poções de arremesso benéficas: cura com vida baixa, resistência ao fogo, respiração aquática e buffs no início da luta. Nunca joga se houver monstro no raio do respingo.
 - ✅ Com vida baixa, para de atacar e se afasta.

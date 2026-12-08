@@ -375,6 +375,18 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** `jnpc/FarEvents.java` dispara os mesmos eventos (velocidade de quebra, drops do bloco, drops do mob) com itens que nunca entram no mundo. A ferramenta ou a arma vai para a mão principal só durante o evento e volta no mesmo instante. A espada com Conhecimento das Eras, que troca os drops por XP no chão, passou a ser evitada fora do seguir. Testado: 193 pedras longe com Dádiva da Terra alta deram 699 itens; 2 zumbis com Saqueador deram 8 carnes podres (o máximo sem ele é 4); a espada evitada ficou sem desgaste.
 **Lição:** quando um efeito de mod não aparece na conta longe, procure o evento em que ele age e dispare o evento, em vez de copiar a regra de cada mod.
 
+### JNPC sem reação contra creeper, neutros e golem
+**Problema (teste dos monstros, 2026-12-08):** sem arco, o JNPC ficava parado e o creeper explodia ao lado dele; lobo, urso polar, abelha e golem de ferro bravos o atacavam sem resposta (o golem o matou).
+**Causa:** o creeper só virava alvo com arma de longe. A autodefesa aceitava só monstros "hostis" (`Enemy`), e esses mobs não são.
+**Solução:** creeper vindo para cima vira alvo em qualquer tarefa, com "bate e recua". A autodefesa aceita qualquer mob que tem o JNPC como alvo (`CombatTargets.isSelfDefenseTarget`), menos jogadores, aldeões e pets.
+**Lição:** "hostil" no código do jogo (`Enemy`) não é o mesmo que "está me atacando"; para revidar, pergunte ao mob quem é o alvo dele.
+
+### Testar o olhar de um jogador falso
+**Problema:** para testar o homem do Fim, teleportar o JNPC "olhando para ele" não provocava nada; com o Watcher, sim.
+**Causa:** a IA do JNPC escolhe para onde ele olha a cada tick, e desfaz o olhar do teleporte antes de o homem do Fim conferir.
+**Solução:** um cenário de verdade: um zumbi parado na frente e o homem do Fim num buraco logo atrás, na linha do olhar do JNPC enquanto ele luta. O evento do NeoForge (`EnderManAngerEvent`) disparou e a regra pôde ser testada.
+**Lição:** para testar o que o JNPC faz, monte a situação; comandos que mexem nele direto são desfeitos pela IA dele.
+
 ### JNPC batendo rápido demais
 **Problema (usuário, teste dos monstros em 2026-12-08):** o JNPC batia muito rápido.
 **Causa:** ele batia assim que a barra de ataque enchia, todo golpe no ritmo máximo da arma. Um jogador de verdade quase nunca faz isso.

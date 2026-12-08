@@ -37,13 +37,22 @@ import dev.istillhere.IStillHere;
 import dev.istillhere.config.IStillHereConfig;
 import dev.istillhere.jnpc.JnpcPlayer;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
@@ -104,6 +113,21 @@ public class JnpcCombat {
 	private static final double ARROW_GRAVITY = 0.05;
 
 	/** Tamanho (blocos) de cada passo de fuga, quando o JNPC se afasta de um inimigo. */
+	/**
+	 * Tag de mobs contra os quais o JNPC prefere arco ou besta (pedido do usuário em 2026-12-08): blaze
+	 * (voa e atira fogo), esqueleto wither (o golpe dele causa o efeito Wither) e ghast. Com arma de longe
+	 * e munição, ele se afasta até combat.ranged_min_distance e atira; sem, luta normalmente.
+	 * Arquivo: data/i_still_here/tags/entity_type/jnpc_ranged_priority.json.
+	 */
+	public static final TagKey<EntityType<?>> RANGED_PRIORITY = TagKey.create(Registries.ENTITY_TYPE,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_ranged_priority"));
+
+	/** A que distância (blocos) uma bola de fogo de ghast é sorteada para ser rebatida. */
+	private static final double FIREBALL_WATCH_DISTANCE = 8.0;
+
+	/** Quantas bolas de fogo sorteadas guardar antes de limpar a lista. */
+	private static final int MAX_FIREBALLS_REMEMBERED = 64;
+
 	private static final double FLEE_STEP = 8.0;
 
 	/** Na retirada com vida baixa, quantos blocos atrás do alvo seguido o JNPC fica. */
@@ -133,6 +157,24 @@ public class JnpcCombat {
 	 * esvazia).
 	 */
 	private int barFullTicks;
+	/**
+	 * Contra creeper no corpo a corpo (pedido do usuário em 2026-12-08): {@code true} depois de um golpe,
+	 * enquanto o JNPC recua correndo para fora do alcance da explosão. Volta a {@code false} quando ele
+	 * está longe o bastante, e o ciclo "chega, bate, recua" recomeça.
+	 */
+	private boolean creeperRetreat;
+	/**
+	 * Tick do jogo (getGameTime) a partir do qual o JNPC pode começar a puxar o arco ou carregar a besta
+	 * de novo (pedido do usuário em 2026-12-08: sem a espera, ele era uma "metralhadora de flechas").
+	 * Marcado a cada flecha que sai, com combat.ranged_shot_cooldown_seconds.
+	 */
+	private long nextShotTick;
+	/**
+	 * Bolas de fogo de ghast já sorteadas (pelo UUID): {@code true} = o JNPC vai rebatê-la. Cada bola é
+	 * sorteada uma vez só (combat.fireball_deflect_chance), para a chance valer por bola e não por tick.
+	 * Limpo quando passa de {@link #MAX_FIREBALLS_REMEMBERED}.
+	 */
+	private final Map<UUID, Boolean> fireballRolls = new HashMap<>();
 
 	/**
 	 * Conta os combates: aumenta 1 cada vez que o JNPC sai de "sem inimigo" para "lutando". As poções
@@ -216,7 +258,7 @@ public class JnpcCombat {
 	 * @param attacker quem causou o dano (o atirador, no caso de flechas)
 	 */
 	public void onHurtBy(LivingEntity attacker) {
-		if (!CombatTargets.isValidTarget(attacker) || attacker == this.target) {
+		if (!CombatTargets.isSelfDefenseTarget(attacker, this.brain.jnpc()) || attacker == this.target) {
 			return;
 		}
 		if (this.brain.raiders().shouldFlee(attacker) && !this.brain.raiders().isCornered()) {
@@ -260,6 +302,7 @@ public class JnpcCombat {
 	 * @return {@code true} se o combate controlou o JNPC neste tick (a tarefa não roda)
 	 */
 	public boolean tick() {
+		this.deflectFireballs();
 		this.acquireTarget();
 		if (this.target != null && !this.isStillValid(this.target)) {
 			IStillHere.LOGGER.debug("JNPC of {} stopped fighting {}", this.brain.jnpc().getPlainTextName(), this.target.getName().getString());
@@ -276,6 +319,8 @@ public class JnpcCombat {
 			this.fightCreeper((Creeper) this.target);
 		} else if (this.canShoot(this.target)) {
 			this.fightRanged(this.target);
+		} else if (this.shouldKeepRange(this.target)) {
+			this.moveAwayFrom(this.target); // mob de arco primeiro, perto demais: recua para atirar
 		} else {
 			this.fightMelee(this.target);
 		}
@@ -300,6 +345,7 @@ public class JnpcCombat {
 		this.reason = newReason;
 		this.ticks = 0;
 		this.ticksWithoutHit = 0;
+		this.creeperRetreat = false;
 		IStillHere.LOGGER.debug("JNPC of {} is fighting {} ({})", this.brain.jnpc().getPlainTextName(), newTarget.getName().getString(), newReason);
 	}
 
@@ -314,6 +360,9 @@ public class JnpcCombat {
 		if ((this.target != null && this.reason != Reason.HUNT) || this.isLowHealth()) {
 			return;
 		}
+		if (this.brain.jnpc().tickCount % INVADER_SCAN_INTERVAL_TICKS == 0 && this.acquireCreeperThreat()) {
+			return; // creeper vindo para cima: vem antes de tudo, em qualquer tarefa
+		}
 		JnpcBehavior behavior = this.brain.behavior();
 		if (behavior instanceof FollowBehavior follow) {
 			this.acquireFollowTarget(follow);
@@ -321,6 +370,29 @@ public class JnpcCombat {
 				&& this.brain.jnpc().tickCount % INVADER_SCAN_INTERVAL_TICKS == 0) {
 			this.acquireInvader(patrol);
 		}
+	}
+
+	/**
+	 * Creeper vindo para cima do JNPC (o alvo do creeper é ele), a menos de combat.creeper_safe_distance:
+	 * vira o inimigo atual, como autodefesa, em qualquer tarefa (pedido do usuário em 2026-12-08). Antes,
+	 * sem arco, um creeper nunca virava alvo: o JNPC continuava trabalhando e o creeper explodia ao lado
+	 * dele. Na patrulha pacífica (e nos mobs de quem ele foge) fica de fora: ali quem cuida é a fuga.
+	 *
+	 * @return {@code true} se achou um creeper e o pôs como inimigo
+	 */
+	private boolean acquireCreeperThreat() {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		double safe = IStillHereConfig.COMBAT_CREEPER_SAFE_DISTANCE.get();
+		List<Creeper> creepers = jnpc.level().getEntitiesOfClass(Creeper.class, jnpc.getBoundingBox().inflate(safe), creeper ->
+				creeper.getTarget() == jnpc && CombatTargets.isValidTarget(creeper) && jnpc.distanceTo(creeper) < safe
+						&& !this.brain.raiders().shouldFlee(creeper));
+		return creepers.stream()
+				.min(Comparator.comparingDouble(jnpc::distanceToSqr))
+				.map(creeper -> {
+					this.setTarget(creeper, Reason.SELF_DEFENSE);
+					return true;
+				})
+				.orElse(false);
 	}
 
 	/**
@@ -355,7 +427,8 @@ public class JnpcCombat {
 
 	/**
 	 * Patrulha ativa: procura o invasor mais perto dentro do raio, que o JNPC consiga ver.
-	 * Creepers só entram se houver arco ou besta com munição (sem arma de longe, não há o que fazer).
+	 * Creepers também entram, com ou sem arma de longe: sem arco, ele os enfrenta com "bate e recua"
+	 * (ver fightCreeper; antes de 2026-12-08 eram ignorados sem arco e explodiam do lado dele).
 	 *
 	 * @param patrol o comportamento de patrulha
 	 */
@@ -366,11 +439,9 @@ public class JnpcCombat {
 			return;
 		}
 		int radius = patrol.radius();
-		boolean hasRanged = CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND;
 		AABB area = new AABB(home.blockPos()).inflate(radius, IStillHereConfig.COMBAT_INVADER_VERTICAL_RANGE.get(), radius);
 		List<LivingEntity> candidates = jnpc.level().getEntitiesOfClass(LivingEntity.class, area, entity ->
 				CombatTargets.isInvader(entity)
-						&& (hasRanged || !CombatTargets.isCreeper(entity))
 						&& home.horizontalDistanceTo(entity) <= radius
 						&& jnpc.hasLineOfSight(entity));
 		candidates.stream()
@@ -392,7 +463,10 @@ public class JnpcCombat {
 			return enemy.isAlive() && !enemy.isRemoved() && enemy.level() == jnpc.level() && this.ticksWithoutHit <= IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)
 					&& !this.isLowHealth() && this.brain.home().horizontalDistanceTo(enemy) <= this.huntRadius + INVADER_RADIUS_TOLERANCE;
 		}
-		if (!CombatTargets.isValidTarget(enemy) || enemy.level() != jnpc.level() || this.ticksWithoutHit > IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)) {
+		// Autodefesa aceita também neutros e golems que estão atrás do JNPC (isSelfDefenseTarget); quando
+		// o mob se acalma (larga o JNPC como alvo), a luta acaba.
+		boolean allowed = this.reason == Reason.SELF_DEFENSE ? CombatTargets.isSelfDefenseTarget(enemy, jnpc) : CombatTargets.isValidTarget(enemy);
+		if (!allowed || enemy.level() != jnpc.level() || this.ticksWithoutHit > IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)) {
 			return false;
 		}
 		if (this.brain.raiders().shouldFlee(enemy) && !this.brain.raiders().isCornered()) {
@@ -467,24 +541,55 @@ public class JnpcCombat {
 		}
 		navigator.stop();
 		navigator.lookAt(enemy);
-		// getAttackStrengthScale: a "barra de ataque" (1 = cheia). Bater antes disso dá pouco dano.
-		// Depois de cheia, ainda espera combat.melee_extra_delay_seconds (ver barFullTicks).
-		this.barFullTicks = jnpc.getAttackStrengthScale(0.5F) >= 1.0F ? this.barFullTicks + 1 : 0;
-		if (this.barFullTicks > extraDelayTicks() && jnpc.hasLineOfSight(enemy)) {
+		if (this.updateAttackBar() && jnpc.hasLineOfSight(enemy)) {
 			this.setShield(false);
-			// attack: o mesmo método que o jogo chama quando um jogador real clica num mob. Passa pelos
-			// eventos do NeoForge (AttackEntityEvent), então mods de proteção podem impedir o golpe.
-			float before = enemy.getHealth() + enemy.getAbsorptionAmount();
-			jnpc.attack(enemy);
-			jnpc.swing(InteractionHand.MAIN_HAND); // animação do braço para quem estiver vendo
-			// Só conta como acerto o golpe que tirou vida. ARMADILHA: um golpe sem efeito (alvo
-			// invulnerável, golpe cancelado por um mod de proteção) zerava o relógio e o JNPC batia para
-			// sempre; agora ele desiste depois de combat.give_up_seconds, como com um inimigo inalcançável.
-			if (!enemy.isAlive() || enemy.getHealth() + enemy.getAbsorptionAmount() < before) {
-				this.ticksWithoutHit = 0;
-			}
+			this.hit(enemy);
 		} else {
 			this.setShield(shieldAllowed);
+		}
+	}
+
+	/**
+	 * A espera depois de cada flecha, em ticks ({@code combat.ranged_shot_cooldown_seconds} x 20).
+	 * Também usada pela conta longe ({@code FarCombat}).
+	 *
+	 * @return os ticks de espera (0 = sem espera)
+	 */
+	public static int shotCooldownTicks() {
+		return (int) Math.round(IStillHereConfig.COMBAT_RANGED_SHOT_COOLDOWN_SECONDS.get() * 20.0);
+	}
+
+	/**
+	 * Conta mais um tick da barra de ataque e diz se o golpe já pode sair. Chamar uma vez por tick de
+	 * luta corpo a corpo.
+	 *
+	 * <p>getAttackStrengthScale: a "barra de ataque" (1 = cheia). Bater antes disso dá pouco dano. Depois
+	 * de cheia, ainda espera combat.melee_extra_delay_seconds (ver barFullTicks).
+	 *
+	 * @return {@code true} se a barra está cheia há tempo suficiente
+	 */
+	private boolean updateAttackBar() {
+		this.barFullTicks = this.brain.jnpc().getAttackStrengthScale(0.5F) >= 1.0F ? this.barFullTicks + 1 : 0;
+		return this.barFullTicks > extraDelayTicks();
+	}
+
+	/**
+	 * Dá um golpe corpo a corpo no inimigo, com a animação do braço.
+	 *
+	 * @param enemy o inimigo (já ao alcance)
+	 */
+	private void hit(LivingEntity enemy) {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		// attack: o mesmo método que o jogo chama quando um jogador real clica num mob. Passa pelos
+		// eventos do NeoForge (AttackEntityEvent), então mods de proteção podem impedir o golpe.
+		float before = enemy.getHealth() + enemy.getAbsorptionAmount();
+		jnpc.attack(enemy);
+		jnpc.swing(InteractionHand.MAIN_HAND); // animação do braço para quem estiver vendo
+		// Só conta como acerto o golpe que tirou vida. ARMADILHA: um golpe sem efeito (alvo
+		// invulnerável, golpe cancelado por um mod de proteção) zerava o relógio e o JNPC batia para
+		// sempre; agora ele desiste depois de combat.give_up_seconds, como com um inimigo inalcançável.
+		if (!enemy.isAlive() || enemy.getHealth() + enemy.getAbsorptionAmount() < before) {
+			this.ticksWithoutHit = 0;
 		}
 	}
 
@@ -501,6 +606,60 @@ public class JnpcCombat {
 		return distance > IStillHereConfig.COMBAT_RANGED_MIN_DISTANCE.get() && distance <= IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get()
 				&& CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND
 				&& jnpc.hasLineOfSight(enemy) && this.isClearShot(enemy);
+	}
+
+	/**
+	 * Mob da tag {@link #RANGED_PRIORITY} perto demais para o tiro: com arma de longe e munição, o JNPC
+	 * recua em vez de partir para o corpo a corpo. Sem arma de longe, sem visão ou com alguém na linha de
+	 * tiro, devolve {@code false} e a luta segue normal (espada).
+	 *
+	 * @param enemy o inimigo
+	 * @return {@code true} para recuar
+	 */
+	private boolean shouldKeepRange(LivingEntity enemy) {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		return enemy.is(RANGED_PRIORITY)
+				&& jnpc.distanceTo(enemy) <= IStillHereConfig.COMBAT_RANGED_MIN_DISTANCE.get()
+				&& CombatEquipment.rangedSlot(jnpc) != CombatEquipment.NOT_FOUND
+				&& jnpc.hasLineOfSight(enemy) && this.isClearShot(enemy);
+	}
+
+	/**
+	 * Rebate bolas de fogo de ghast (pedido do usuário em 2026-12-08). Cada bola que chega a menos de
+	 * {@link #FIREBALL_WATCH_DISTANCE} blocos é sorteada uma vez (combat.fireball_deflect_chance). Se o
+	 * sorteio deu certo, quando ela entra no alcance do braço o JNPC olha para o ghast que a jogou e dá
+	 * um golpe nela.
+	 *
+	 * <p>COMO O JOGO FAZ: um golpe de jogador numa bola de fogo não causa dano; o jogo a "desvia" na
+	 * direção para onde o jogador está olhando (Player.deflectProjectile, desvio AIM_DEFLECT). Por isso o
+	 * JNPC olha para o ghast antes do golpe: a bola volta para ele. Roda em qualquer tarefa, mesmo sem
+	 * estar lutando.
+	 */
+	private void deflectFireballs() {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		double chance = IStillHereConfig.COMBAT_FIREBALL_DEFLECT_CHANCE.get();
+		if (chance <= 0.0) {
+			return;
+		}
+		if (this.fireballRolls.size() > MAX_FIREBALLS_REMEMBERED) {
+			this.fireballRolls.clear();
+		}
+		List<LargeFireball> fireballs = jnpc.level().getEntitiesOfClass(LargeFireball.class,
+				jnpc.getBoundingBox().inflate(FIREBALL_WATCH_DISTANCE), LargeFireball::isAlive);
+		for (LargeFireball fireball : fireballs) {
+			boolean deflect = this.fireballRolls.computeIfAbsent(fireball.getUUID(), id -> jnpc.getRandom().nextDouble() < chance);
+			if (!deflect || !jnpc.isWithinEntityInteractionRange(fireball, 0.0)) {
+				continue;
+			}
+			Entity owner = fireball.getOwner();
+			if (owner != null) {
+				jnpc.lookAt(EntityAnchorArgument.Anchor.EYES, owner.getEyePosition()); // a bola volta para onde ele olha
+			}
+			jnpc.attack(fireball);
+			jnpc.swing(InteractionHand.MAIN_HAND);
+			this.fireballRolls.put(fireball.getUUID(), false); // um golpe por bola
+			IStillHere.LOGGER.info("JNPC of {} hit back a ghast fireball", jnpc.getPlainTextName());
+		}
 	}
 
 	/**
@@ -543,8 +702,16 @@ public class JnpcCombat {
 	}
 
 	/**
-	 * Creeper: nunca corpo a corpo. Perto demais (ou inchando), se afasta. Com arco ou besta, atira de
-	 * uma distância segura; sem, só se afasta e larga o alvo quando estiver seguro.
+	 * Creeper. Com arco ou besta: mantém combat.creeper_safe_distance e atira de longe. Sem arma de longe,
+	 * ou com o creeper já em cima: "bate e recua" (pedido do usuário em 2026-12-08), como um jogador faz:
+	 * <ol>
+	 *   <li>chega perto correndo, só se o creeper não estiver chiando;</li>
+	 *   <li>com o creeper ao alcance e a barra de ataque pronta, dá um golpe (o empurrão do golpe também
+	 *       o afasta);</li>
+	 *   <li>recua correndo até combat.creeper_safe_distance (o creeper para de chiar quando o alvo passa
+	 *       de 7 blocos) e repete até abatê-lo.</li>
+	 * </ol>
+	 * Chiando e sem golpe pronto, ele só recua.
 	 *
 	 * @param creeper o creeper
 	 */
@@ -552,32 +719,80 @@ public class JnpcCombat {
 		JnpcPlayer jnpc = this.brain.jnpc();
 		JnpcNavigator navigator = this.brain.navigator();
 		double distance = jnpc.distanceTo(creeper);
+		double safe = IStillHereConfig.COMBAT_CREEPER_SAFE_DISTANCE.get();
 		// getSwellDir > 0: o creeper está "chiando" (vai explodir).
 		boolean swelling = creeper.getSwellDir() > 0;
-		if (distance < IStillHereConfig.COMBAT_CREEPER_SAFE_DISTANCE.get() || (swelling && distance < IStillHereConfig.COMBAT_CREEPER_SAFE_DISTANCE.get() + 2.0)) {
-			this.setShield(true);
+		int ranged = CombatEquipment.rangedSlot(jnpc);
+		boolean barReady = this.updateAttackBar();
+
+		if (this.creeperRetreat) {
+			if (distance < safe) {
+				this.moveAwayFrom(creeper);
+				return;
+			}
+			this.creeperRetreat = false; // longe o bastante: o ciclo pode recomeçar
+		}
+
+		// Ao alcance do braço: golpe, se a barra estiver pronta; senão, sai de perto se ele chia.
+		if (jnpc.isWithinEntityInteractionRange(creeper, 0.0)) {
+			if (barReady && jnpc.hasLineOfSight(creeper)) {
+				int weapon = CombatEquipment.bestMeleeSlot(jnpc);
+				if (weapon != CombatEquipment.NOT_FOUND) {
+					CombatEquipment.equip(jnpc, weapon);
+				} else {
+					CombatEquipment.putAwayAvoided(jnpc);
+				}
+				this.setShield(false);
+				navigator.lookAt(creeper);
+				this.hit(creeper);
+				this.creeperRetreat = true;
+				navigator.stop(); // o próximo tick já recua (moveAwayFrom recalcula o caminho)
+				return;
+			}
+			if (swelling) {
+				this.moveAwayFrom(creeper);
+				return;
+			}
+			navigator.stop();
+			navigator.lookAt(creeper);
+			return; // espera a barra encher, ao alcance
+		}
+
+		if (ranged != CombatEquipment.NOT_FOUND) {
+			// Com arma de longe: perto demais (ou chiando), se afasta; na distância segura, atira.
+			if (distance < safe || (swelling && distance < safe + 2.0)) {
+				this.setShield(true);
+				this.moveAwayFrom(creeper);
+				return;
+			}
+			if (jnpc.getUsedItemHand() == InteractionHand.OFF_HAND) {
+				this.setShield(false); // as duas mãos não podem "usar" ao mesmo tempo
+			}
+			CombatEquipment.equip(jnpc, ranged);
+			if (distance > IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get() || !jnpc.hasLineOfSight(creeper)) {
+				if (!navigator.isMoving() || this.ticks % REPATH_INTERVAL_TICKS == 0) {
+					// Precisão grande: basta chegar a uns 12 blocos (alcance de tiro), não encostar.
+					navigator.moveTo(creeper.blockPosition(), (int) (safe + 5.0), false);
+				}
+				return;
+			}
+			navigator.stop();
+			this.aimArrowAt(creeper);
+			this.shoot();
+			return;
+		}
+
+		// Sem arma de longe: chiando, recua; quieto, chega perto correndo para o golpe.
+		if (jnpc.isUsingItem() && jnpc.getUsedItemHand() == InteractionHand.MAIN_HAND) {
+			jnpc.stopUsingItem();
+		}
+		if (swelling) {
 			this.moveAwayFrom(creeper);
 			return;
 		}
-		int ranged = CombatEquipment.rangedSlot(jnpc);
-		if (ranged == CombatEquipment.NOT_FOUND) {
-			this.clear(); // longe o bastante e sem arma de longe: nada mais a fazer
-			return;
+		if (!navigator.isMoving() || this.ticks % REPATH_INTERVAL_TICKS == 0) {
+			navigator.moveTo(creeper.blockPosition(), 1, true);
 		}
-		if (jnpc.getUsedItemHand() == InteractionHand.OFF_HAND) {
-			this.setShield(false); // as duas mãos não podem "usar" ao mesmo tempo
-		}
-		CombatEquipment.equip(jnpc, ranged);
-		if (distance > IStillHereConfig.COMBAT_RANGED_MAX_DISTANCE.get() || !jnpc.hasLineOfSight(creeper)) {
-			if (!navigator.isMoving() || this.ticks % REPATH_INTERVAL_TICKS == 0) {
-				// Precisão grande: basta chegar a uns 12 blocos (alcance de tiro), não encostar.
-				navigator.moveTo(creeper.blockPosition(), (int) (IStillHereConfig.COMBAT_CREEPER_SAFE_DISTANCE.get() + 5.0), false);
-			}
-			return;
-		}
-		navigator.stop();
-		this.aimArrowAt(creeper);
-		this.shoot();
 	}
 
 	/**
@@ -608,17 +823,23 @@ public class JnpcCombat {
 	private void shoot() {
 		JnpcPlayer jnpc = this.brain.jnpc();
 		ItemStack weapon = jnpc.getMainHandItem();
+		long now = jnpc.level().getGameTime();
 		if (!jnpc.isUsingItem()) {
 			boolean wasCharged = CrossbowItem.isCharged(weapon);
+			if (!wasCharged && now < this.nextShotTick) {
+				return; // ainda na espera depois da última flecha (combat.ranged_shot_cooldown_seconds)
+			}
 			jnpc.gameMode.useItem(jnpc, jnpc.level(), weapon, InteractionHand.MAIN_HAND);
 			if (wasCharged) {
 				this.ticksWithoutHit = 0; // a besta carregada disparou agora
+				this.nextShotTick = now + shotCooldownTicks();
 			}
 			return;
 		}
 		if (weapon.getItem() instanceof BowItem && jnpc.getTicksUsingItem() >= BOW_FULL_DRAW_TICKS) {
 			jnpc.releaseUsingItem();
 			this.ticksWithoutHit = 0;
+			this.nextShotTick = now + shotCooldownTicks();
 		} else if (weapon.getItem() instanceof CrossbowItem && CrossbowItem.isCharged(weapon)) {
 			jnpc.releaseUsingItem();
 		}

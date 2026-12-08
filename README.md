@@ -103,6 +103,7 @@ Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há ma
 - **Perigo da área:** os monstros que podem aparecer ali pelas regras de spawn do jogo (bioma, estruturas, luz, dia e noite), contra a armadura e a melhor arma do JNPC. Chefes e o Warden ficam de fora (tag `jnpc_risk_ignored`).
 - **Terras desconhecidas:** uma área que nenhum jogador viu tem perigo sorteado pela dificuldade do mundo e recompensas em dobro.
 - **Dragões (Ice and Fire):** perto de um ninho ou caverna de dragão, longe dos jogadores, há lutas contra dragão com a mesma conta de dano dos outros monstros (a idade e a cor vêm do ninho). Vencer dá os despojos do corpo do dragão (escamas, carne e ossos) e o coração; perder é a morte do JNPC. Um dragão que o equipamento não consegue ferir é evitado.
+- **Combate do dia a dia:** espera 0,75 s depois da barra de ataque cheia e 2 s entre flechas. Contra creeper sem arco, dá um golpe e recua correndo. Revida também neutros bravos e o golem de ferro. Rebate metade das bolas de fogo de ghast. Com pouca chance contra um homem do Fim (abaixo de 55%), olha para os pés dele.
 - **Combate:** com arco ou besta e munição, ele atira com o alvo a mais de 5 blocos e ninguém na linha de tiro; perto, usa a espada.
 - **Morte do JNPC:** o golpe que o mataria vira a "morte do JNPC".
   - **Sem keepInventory e sem lápide:** perde de 60% a 80% da bolsa (itens e XP), e os itens equipados perdem de 75% a 90% da durabilidade que resta.
@@ -197,7 +198,7 @@ Os operadores também podem mudar os valores no jogo, sem reiniciar:
 | `potions` | `heal_below`, `cooldown`, `throw_max_distance`, `low_air_fraction` |
 | `patrol` | `pacific_flee_distance`, `default_mode`, `max_radius`, `default_radius`, `home_walk_distance`, `nearby_player_distance`, `vanish_timeout`, `travel_speed`, `full_bag_patrol_time`, `min_adults`, `pen_radius`, `hunt_interval`, `min_radius`, `pause_min_seconds`, `pause_max_seconds`, `harvest_scan_seconds`, `harvest_retry_minutes` |
 | `raids` | `flee_distance`, `avoid_time`, `flee_step`, `cornered_distance`, `cornered_after_seconds`, `cornered_seconds` |
-| `combat` | `self_defense_range`, `give_up_seconds`, `creeper_safe_distance`, `ranged_min_distance`, `ranged_max_distance`, `shield_raise_distance`, `melee_extra_delay_seconds`, `invader_vertical_range` |
+| `combat` | `self_defense_range`, `give_up_seconds`, `creeper_safe_distance`, `ranged_min_distance`, `ranged_max_distance`, `shield_raise_distance`, `melee_extra_delay_seconds`, `ranged_shot_cooldown_seconds`, `fireball_deflect_chance`, `enderman_min_win_chance`, `invader_vertical_range` |
 | `hunt` | `max_escapes`, `escape_retry_seconds`, `rejected_seconds`, `empty_scans_to_finish`, `vertical_range`, `far_min_interval_seconds` |
 | `hunger` | `work_cost`, `walk_cost`, `hunt_wait_cost`, `danger_eat_health`, `starving_level`, `starving_patrol_time`, `starving_idle_time` |
 | `gather` | `bag_slots`, `overflow_chest_radius`, `min_tool_durability`, `default_radius`, `max_radius`, `access_blocks`, `chest_max_distance`, `max_temporary_chests`, `max_pillar_height`, `max_tree_pillar_height`, `max_bridge_length`, `min_radius`, `max_pillars`, `max_spiral_attempts`, `spiral_min_height`, `spiral_branch_radius`, `leaf_max_height`, `leaf_spread`, `leaves_max_seconds`, `max_pending_replants`, `deposit_timeout_seconds`, `max_notices` |
@@ -228,7 +229,8 @@ Nenhum bloco, item ou mob está fixo no código: tudo vem de tags e arquivos em 
 ```
 
 `"replace": false` soma à lista do mod; `true` a substitui. Use só blocos que não caem (areia e cascalho cairiam) e que o JNPC consegue quebrar de volta. Depois, `/reload`.
-| `tags/entity_type/jnpc_flee_from`, `jnpc_huntable` | Mobs dos quais ele foge e animais que ele pode caçar. |
+| `tags/entity_type/jnpc_flee_from`, `jnpc_huntable` | Mobs dos quais ele foge (pillagers e, do Ice and Fire, a górgona e o ciclope) e animais que ele pode caçar. |
+| `tags/entity_type/jnpc_ranged_priority` | Mobs contra os quais ele prefere arco ou besta e recua para atirar (padrão: blaze, esqueleto wither, ghast). |
 | `tags/entity_type/jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` | Ajustes do cálculo de perigo. |
 | `tags/entity_type/jnpc_hunt_unavailable` | Mobs que o livro recusa com "não é possível caçar ... no momento" (padrão: Phantom). |
 | `jnpc_dragons/*.json` | Dragões de cada estrutura (ninho e caverna do Ice and Fire): o mob, a idade e a cor (NBT), a loot table do corpo e quantas vezes ela é sorteada, e itens extras (o coração). Entradas de mods ausentes são ignoradas. |

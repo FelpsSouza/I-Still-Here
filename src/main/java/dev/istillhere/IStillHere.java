@@ -104,6 +104,8 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onLivingDamagePost);
 		// Sem raid com o jogador offline: o JNPC recusa o Presságio de Raid.
 		NeoForge.EVENT_BUS.addListener(CombatEvents::onEffectApplicable);
+		// Homem do Fim: com pouca chance de vencer, o JNPC olha para os pés dele em vez de provocá-lo.
+		NeoForge.EVENT_BUS.addListener(CombatEvents::onEnderManAnger);
 		// Orbes de XP não voam até o JNPC (ele não as pega; ficariam girando em volta dele).
 		NeoForge.EVENT_BUS.addListener(JnpcXpOrbs::onXpOrbTargeting);
 		// ...e nenhuma coleta de orbe dá XP ao JNPC, nem a de ímãs de mods que pulam o PlayerTouchMixin.

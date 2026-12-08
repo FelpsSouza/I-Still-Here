@@ -127,7 +127,57 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
 | Enderman, piglin zumbi, lobo, lhama, golem de ferro, urso polar, abelha (calmos) | Não provocar | ✅ Nenhum foi atacado nem ficou bravo em 15 s |
 | Os mesmos, provocados | Defender-se | ⚠️ Não testado: `damage ... by Bob` não deixou nenhum bravo com o Bob. Pelo código, lobo, urso, abelha, lhama e golem nunca seriam atacados de volta (só mobs `Enemy` são alvos) |
 
-**Pedidos do usuário para a 2ª rodada (2026-12-08; esperar a confirmação dele para começar):** espera depois da barra cheia em 0,75 s (feito); dar uma arma de longe ao JNPC; creeper no corpo a corpo: um golpe e recuar correndo, repetindo até abater; enderman: se a chance de vitória for menor que 55%, olhar para os pés do enderman (não provocá-lo).
+**Teste dos monstros, 2ª rodada (2026-12-08).** Mudanças feitas antes e durante a rodada, todas configuráveis: espera de 0,75 s depois da barra cheia (`combat.melee_extra_delay_seconds`); 2 s entre flechas (`combat.ranged_shot_cooldown_seconds`); creeper "bate e recua" e creeper vindo para cima vira alvo em qualquer tarefa; autodefesa contra qualquer mob que tem o JNPC como alvo (`CombatTargets.isSelfDefenseTarget`: neutros bravos e golem; jogadores, aldeões e pets ficam de fora); homem do Fim: abaixo de 55% de chance (`combat.enderman_min_win_chance`, conta `FarCombat.winChance`) o evento `EnderManAngerEvent` é cancelado e o JNPC olha para os pés dele; arco primeiro contra blaze, esqueleto wither e ghast (tag `jnpc_ranged_priority`); bola de fogo de ghast rebatida com 50% de chance (`combat.fireball_deflect_chance`). Morte do JNPC no teste: "ressurreição" pelo cliente do Bob (entra, refaz o equipamento, sai), autorizada pelo usuário.
+
+| Mob | Esperado | Aconteceu |
+|---|---|---|
+| Creeper com arco | Atirar de longe | ✅ Abatido de 17–20 blocos, sem dano |
+| Creeper sem arco | Golpe e recuo, repetindo | ✅ 4 golpes, distância entre 4,7 e 7,4 blocos, sem dano |
+| Zumbi, esqueleto, aranha (arco) | Atirar e matar | ✅ Mortos em 4–8 s |
+| Bruxa (arco) | Matar | ✅ Morta em 22 s, o JNPC caiu a 13,6 de vida |
+| Flechas | 2 s entre tiros | ✅ Um tiro a cada 2,5–3 s (1 s puxando + 2 s) |
+| Homem do Fim, chance 72% (armadura de ferro) | Pode provocar | ✅ Ficou bravo |
+| Homem do Fim, chance 0% (sem armadura) | Olhar para os pés, sem provocar | ✅ Ficou calmo; o JNPC baixou o olhar |
+| Lobo, urso polar, piglin zumbi bravos | Revidar | ✅ Derrotados |
+| Abelha brava | Revidar | 🟡 Ela picou e voou para longe antes do golpe |
+| Lhama brava | Revidar | 🟡 Não chegou a atacar (cuspe não acertou) |
+| Golem de ferro bravo | Revidar | ✅ Revidou (100 → 58 em 14 s). Na 1ª tentativa, antes da correção, ele matou o JNPC sem reação |
+| Blaze sem arco | Lutar | 🟡 Dois golpes; ele subiu e atirou fogo de longe |
+| Blaze com arco | Arco primeiro | ✅ Abatido, ~6 s |
+| Esqueleto wither sem arco | Lutar | ✅ Morto; o JNPC ficou com o efeito Wither |
+| Esqueleto wither com arco | Arco primeiro, sem Wither | ✅ Morto, 0 de dano |
+| Cubo de magma, piglin, piglin bruto, hoglin | Matar | ✅ Mortos (bruto e hoglin tiraram 5–6 de vida) |
+| Ghast com arco | Arco e rebater bola | ✅ Abatido duas vezes; uma bola rebatida. Ghast mais de 4 blocos acima do JNPC não o vê e foge |
+
+**Monstros de mods (Ice and Fire e Artifacts), JNPC com arco.** Classes conferidas no jar (`javap`). Habilidades: conhecimento geral do mod, não conferido no código.
+
+| Mob | Tipo (classe) | Habilidade especial | Com o JNPC | Esperado do JNPC | Aconteceu |
+|---|---|---|---|---|---|
+| Dread Thrall | hostil (Monster) | soldado morto-vivo, invocado pelo Lich | ataca | matar | ✅ morto, 0 de dano |
+| Dread Ghoul | hostil | corpo a corpo rápido | ataca | matar | ✅ morto, JNPC a 7,8 de vida |
+| Dread Scuttler | hostil | aranha grande | ficou a 14–19 blocos | atirar | ✅ levou flechas (40 → 20 em 18 s) |
+| Dread Knight | hostil | armadura e escudo, monta o Dread Horse | ataca | lutar | ✅ lutando (40 → 21 em 18 s) |
+| Dread Lich | hostil, ataque de longe | magia de longe, invoca thralls | ataca | matar | ✅ morto em ~17 s |
+| Troll | hostil | grande, com arma; vira pedra no sol | ataca | lutar | ✅ lutando (50 → 24 em 18 s), JNPC a 19 |
+| Ciclope | hostil | gigante, agarra e come o jogador | matou o JNPC em ~3 s | — | ❌ morte. Agora: fugir (tag `jnpc_flee_from`) |
+| Górgona | hostil | olhar que vira pedra | matou o JNPC em ~3 s | — | ❌ morte. Agora: fugir (tag `jnpc_flee_from`) |
+| Pássaro estinfálio | hostil (Enemy) | voa e atira penas | ataca de longe | atirar | ✅ morto em ~15 s |
+| Fantasma | hostil | atravessa blocos | ataca | matar | ✅ morto em ~13 s |
+| Cocatriz | neutro (animal domesticável) | olhar que causa Wither | não lutou; o JNPC perdeu 1,5 de vida | não provocar; revidar se atacado | 🟡 a investigar na 3ª rodada |
+| Pixie | pacífico (animal domesticável) | rouba itens e foge | ignorou | ignorar | ✅ |
+| Hipogrifo | neutro (montaria voadora) | voa | voou para longe | ignorar | ✅ |
+| Anfíptero | neutro (montaria voadora) | voa | ignorou | ignorar | ✅ |
+| Mímico (Artifacts) | hostil | baú que morde | ataca | matar | ✅ morto, 0 de dano |
+| Dread Beast, Dread Horse, Dread Queen, verme da morte, sereia, hidra, serpente marinha, hipocampo | — | — | — | — | ⬜ não testados (água, deserto ou chefe) |
+
+**Pedidos do usuário para a 3ª rodada (2026-12-08; esperar o OK dele):** testes específicos da górgona e do ciclope (fuga).
+
+**Atualizações futuras pedidas nesta rodada (levar ao `DESIGN.md` no fechamento):**
+- **Kiting:** sempre tentar manter uma distância segura do monstro, com uma chance sorteada de o JNPC não fazer isso, para a luta continuar justa (o monstro precisa poder acertá-lo).
+- **"Fator medo"** contra monstros que não estavam previstos e precisam de comportamento próprio (górgona: não olhar; ciclope: não ser agarrado). Por enquanto o JNPC foge deles.
+- **Flechas mais longe com compensação de queda (pergunta do usuário):** sim, é possível. Hoje o JNPC já mira um pouco acima para compensar a queda, mas só atira até `combat.ranged_max_distance` (20 blocos). Um arco todo puxado alcança bem mais (cerca de 60 blocos em parábola); seria preciso calcular o ângulo de tiro em arco (conta de balística) e aceitar a pontaria pior de longe.
+
+**Pedidos do usuário para a 2ª rodada (2026-12-08; feitos):** espera depois da barra cheia em 0,75 s (feito); dar uma arma de longe ao JNPC; creeper no corpo a corpo: um golpe e recuar correndo, repetindo até abater; enderman: se a chance de vitória for menor que 55%, olhar para os pés do enderman (não provocá-lo).
 
 **Próxima etapa (pedido do usuário em 2026-12-07):** depois do teste do baú infinito, uma **fase de testes visuais** de todas as funcionalidades feitas até agora (o usuário olhando no jogo). Os testes abaixo que ainda faltam entram nela.
 

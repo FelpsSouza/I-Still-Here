@@ -1152,8 +1152,10 @@ public final class FarCombat {
 			return null;
 		}
 		// Um tiro por puxada completa (20 ticks) ou por carga da besta (Carga Rápida diminui), mais 1 tick
-		// para soltar.
-		int interval = 1 + (crossbow ? CrossbowItem.getChargeDuration(weapon, player) : BowItem.MAX_DRAW_DURATION);
+		// para soltar, mais a espera depois de cada flecha (combat.ranged_shot_cooldown_seconds), a
+		// mesma do JNPC ao vivo.
+		int interval = 1 + (crossbow ? CrossbowItem.getChargeDuration(weapon, player) : BowItem.MAX_DRAW_DURATION)
+				+ JnpcCombat.shotCooldownTicks();
 		if (crossbow) {
 			// Crescendo (Apothic Enchanting): cada carga dá tiros extras, que saem logo em seguida, sem
 			// carregar de novo. A carga se divide entre os tiros (arredondado para cima, mínimo 1 tick).
@@ -1600,8 +1602,50 @@ public final class FarCombat {
 	 *         derrotado com essa arma
 	 */
 	public static @Nullable Foe huntFoe(ServerPlayer player, Identifier animal) {
+		return meleeFoe(player, animal);
+	}
+
+	/**
+	 * A chance (0 a 1) de o JNPC vencer agora uma luta corpo a corpo contra um mob do tipo dado
+	 * (Fase 5, pedido do usuário em 2026-12-08; usado para não provocar o homem do Fim).
+	 *
+	 * <p>A CONTA: a mesma das lutas longe. O dano tomado numa luta é a média do plano ({@code D}) vezes
+	 * {@code 1 + u x variação}, com {@code u} sorteado por igual entre -1 e 1
+	 * ({@code risk.damage_variation}). O JNPC vence se esse dano ficar abaixo da vida atual {@code H}.
+	 * Então a chance é a parte do intervalo de {@code u} em que {@code D x (1 + u x v) < H}:
+	 * {@code ((H / D - 1) / v + 1) / 2}, presa entre 0 e 1. Sem dano ({@code D = 0}) a chance é 1; um mob
+	 * que a arma não fere dá 0. Bônus de elite do Apotheosis no mob vivo não entram (é a conta do tipo).
+	 *
+	 * @param player o JNPC
+	 * @param type   o ID do tipo do mob
+	 * @return a chance de vencer, de 0 a 1
+	 */
+	public static double winChance(ServerPlayer player, Identifier type) {
+		Foe foe = meleeFoe(player, type);
+		if (foe == null) {
+			return 0.0;
+		}
+		if (foe.damage() <= 0.0F) {
+			return 1.0;
+		}
+		double ratio = player.getHealth() / foe.damage();
+		double variation = IStillHereConfig.RISK_DAMAGE_VARIATION.get();
+		if (variation <= 0.0) {
+			return ratio > 1.0 ? 1.0 : 0.0;
+		}
+		return Mth.clamp(((ratio - 1.0) / variation + 1.0) / 2.0, 0.0, 1.0);
+	}
+
+	/**
+	 * A luta corpo a corpo contra um tipo de mob, com a melhor arma de perto do inventário.
+	 *
+	 * @param player o JNPC (ou o jogador)
+	 * @param type   o ID do tipo
+	 * @return os números da luta, ou {@code null} se o tipo não existe ou a arma não o fere
+	 */
+	private static @Nullable Foe meleeFoe(ServerPlayer player, Identifier type) {
 		int weaponSlot = CombatEquipment.bestMeleeSlot(player);
 		ItemStack weapon = weaponSlot == CombatEquipment.NOT_FOUND ? ItemStack.EMPTY : player.getInventory().getItem(weaponSlot);
-		return foe(player, player.level(), weapon, new DangerProfile.Entry(animal, 1.0F, 1.0F, 1.0F), List.of());
+		return foe(player, player.level(), weapon, new DangerProfile.Entry(type, 1.0F, 1.0F, 1.0F), List.of());
 	}
 }
