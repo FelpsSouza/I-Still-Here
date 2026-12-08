@@ -114,6 +114,8 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
 
 ### Testes para o fechamento da Fase 5 (pedidos do usuário)
 
+**Próxima etapa (pedido do usuário em 2026-12-07):** depois do teste do baú infinito, uma **fase de testes visuais** de todas as funcionalidades feitas até agora (o usuário olhando no jogo). Os testes abaixo que ainda faltam entram nela.
+
 - ~~**"Baú infinito" (pedido em 2026-12-07)**~~ **Testado em 2026-12-07** (Baú de Expedição em 739, 73, 1038; funil embaixo levando para um baú duplo):
   - **Reconhece o baú?** Sim, simples e duplo. O funil embaixo não muda nada para o JNPC.
   - **Acha que o baú encheu?** Sim, quando volta antes de o funil esvaziar. O funil tira 2,5 itens por segundo (uma bolsa cheia de 1728 itens leva cerca de 11,5 min). Baú simples: na segunda bolsa seguida, ele guardou o que cabia (751) e pôs o resto (977) num baú temporário ao lado, como num baú cheio comum. Baú duplo: duas bolsas cheias seguidas couberam (3456 itens), sem baú temporário.
