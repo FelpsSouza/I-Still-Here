@@ -97,6 +97,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
@@ -228,6 +232,15 @@ public final class FarCombat {
 	 */
 	record Special(double weight, Foe melee, @Nullable Foe ranged) {
 	}
+	/**
+	 * Um dragão possível na área (Fase 5, lutas de dragão pela conta de DPS; regras em DragonRules).
+	 *
+	 * @param structure a estrutura onde ele mora (chave das regras e dos despojos)
+	 * @param fight     os números da luta; o peso é a fração dos lugares olhados dentro da estrutura
+	 */
+	record DragonFoe(Identifier structure, Special fight) {
+	}
+
 
 	/**
 	 * O que as lutas deixaram, somado (fica dentro do FarClock.Result).
@@ -245,14 +258,15 @@ public final class FarCombat {
 	 * @param shots      tiros dados com ela (flechas gastas e desgaste)
 	 * @param bonusLoot  loot tables extras a sortear (invasores do Apotheosis derrotados) e quantas vezes
 	 * @param specials   elites e invasores enfrentados, pelo rótulo (para o log)
+	 * @param dragons    dragões derrotados, pela estrutura onde moravam (despojos em DragonRules)
 	 */
 	public record Summary(int fights, float damage, Map<Identifier, Integer> kills, int weaponSlot, int attacks, int armorWear, int xp,
 			boolean unknown, @Nullable Identifier killer, int rangedSlot, int shots, Map<BonusLoot, Integer> bonusLoot,
-			Map<String, Integer> specials) {
+			Map<String, Integer> specials, Map<Identifier, Integer> dragons) {
 
 		/** Nada aconteceu (sem lutas). */
 		public static final Summary NONE = new Summary(0, 0.0F, Map.of(), CombatEquipment.NOT_FOUND, 0, 0, 0, false, null,
-				CombatEquipment.NOT_FOUND, 0, Map.of(), Map.of());
+				CombatEquipment.NOT_FOUND, 0, Map.of(), Map.of(), Map.of());
 
 		/** @return resumo de uma linha para o log */
 		public String describe() {
@@ -260,6 +274,7 @@ public final class FarCombat {
 					+ String.format(java.util.Locale.ROOT, "%.1f", this.damage) + " damage taken, kills " + this.kills
 					+ ", " + this.attacks + " weapon hit(s), " + this.shots + " shot(s), armor wear " + this.armorWear + ", " + this.xp + " XP"
 					+ (this.specials.isEmpty() ? "" : ", Apotheosis " + this.specials)
+					+ (this.dragons.isEmpty() ? "" : ", dragons defeated " + this.dragons)
 					+ (this.killer != null ? ", would have been killed by " + this.killer : "");
 		}
 	}
@@ -288,6 +303,35 @@ public final class FarCombat {
 		final Map<BonusLoot, Integer> bonusLoot = new LinkedHashMap<>();
 		/** Elites e invasores enfrentados, pelo rótulo. */
 		final Map<String, Integer> specials = new LinkedHashMap<>();
+		/** Dragões derrotados, pela estrutura. */
+		final Map<Identifier, Integer> dragons = new LinkedHashMap<>();
+		/**
+		 * Desfaz a vitória da última luta (o monstro derrotado, os despojos e o XP), para quando o JNPC
+		 * morre nela. {@code null} = nada a desfazer.
+		 */
+		@Nullable Runnable undoLast;
+
+		/**
+		 * A última luta foi perdida (o JNPC morreu nela): o monstro não conta como derrotado, sem despojos
+		 * nem XP dele. Os golpes, os tiros e o desgaste ficam (a luta aconteceu). Chamado pelo FarClock.
+		 */
+		public void loseLastFight() {
+			if (this.undoLast != null) {
+				this.undoLast.run();
+				this.undoLast = null;
+			}
+		}
+
+		/**
+		 * Tira 1 de uma contagem, apagando a chave que chega a zero.
+		 *
+		 * @param map a contagem
+		 * @param key a chave
+		 * @param <K> o tipo da chave
+		 */
+		private static <K> void decrement(Map<K, Integer> map, K key) {
+			map.computeIfPresent(key, (k, count) -> count > 1 ? count - 1 : null);
+		}
 
 		/**
 		 * Fecha as somas.
@@ -300,7 +344,8 @@ public final class FarCombat {
 				return Summary.NONE;
 			}
 			return new Summary(this.fights, this.damage, Map.copyOf(this.kills), plan.weaponSlot, this.attacks, this.armorWear,
-					this.xp, plan.unknown, this.killer, plan.rangedSlot, this.shots, Map.copyOf(this.bonusLoot), Map.copyOf(this.specials));
+					this.xp, plan.unknown, this.killer, plan.rangedSlot, this.shots, Map.copyOf(this.bonusLoot), Map.copyOf(this.specials),
+					Map.copyOf(this.dragons));
 		}
 	}
 
@@ -336,10 +381,12 @@ public final class FarCombat {
 		/** Variação do dano (risk.damage_variation). */
 		final double variation;
 		/**
-		 * Lutas contra dragão por tick (área de dragão: DangerProfile.dragonShare x
-		 * risk.dragon_encounters_per_hour); já somadas em {@link #rateDay} e {@link #rateNight}.
+		 * Lutas contra dragão por tick (área de dragão: soma das frações das estruturas com dragão conhecido
+		 * x risk.dragon_encounters_per_hour); já somadas em {@link #rateDay} e {@link #rateNight}.
 		 */
 		final double dragonRate;
+		/** Os dragões possíveis (vazio = nenhum), com os números de uma luta. */
+		final List<DragonFoe> dragons;
 		/**
 		 * Elites do Apotheosis (Fase 5, A4): para cada monstro de {@link #foes} (mesma ordem), as versões
 		 * elite possíveis; vazio = nenhuma. Preenchido pelo {@link FarCombat#plan} só com o Apotheosis.
@@ -368,6 +415,26 @@ public final class FarCombat {
 		 * @param advanceTime  se o relógio anda
 		 * @param rateFactor   multiplicador das lutas (patrulha pacífica: risk.pacific_encounter_multiplier; senão 1)
 		 */
+		/**
+		 * Resumo dos dragões do plano (para o /istillhere debug combat): cada um com os números de UMA luta.
+		 *
+		 * @return o texto, ou vazio sem dragões
+		 */
+		public String describeDragons() {
+			StringBuilder text = new StringBuilder();
+			for (DragonFoe dragon : this.dragons) {
+				Foe melee = dragon.fight().melee();
+				Foe ranged = dragon.fight().ranged();
+				text.append(text.isEmpty() ? "Dragões:" : ";").append(String.format(java.util.Locale.ROOT,
+						" %s em %s (%.0f%% dos lugares): %d golpe(s), %.1f de dano", melee.id(), dragon.structure(),
+						dragon.fight().weight() * 100.0, melee.attacks(), melee.damage()));
+				if (ranged != null) {
+					text.append(String.format(java.util.Locale.ROOT, ", de longe %d tiro(s), %.1f de dano", ranged.attacks(), ranged.damage()));
+				}
+			}
+			return text.toString();
+		}
+
 		/**
 		 * Os monstros possíveis e os números de UMA luta corpo a corpo contra cada um (para o
 		 * /istillhere debug combat mostrar como o equipamento muda cada luta, sem depender do sorteio).
@@ -404,8 +471,9 @@ public final class FarCombat {
 		}
 
 		Plan(List<Foe> foes, List<@Nullable Foe> rangedFoes, int rangedSlot, long arrows, boolean unknown, int weaponSlot, long seed,
-				long clockAtStart, boolean advanceTime, double rateFactor, double dragonShare) {
+				long clockAtStart, boolean advanceTime, double rateFactor, List<DragonFoe> dragons) {
 			this.foes = foes;
+			this.dragons = dragons;
 			this.rangedFoes = rangedFoes;
 			this.rangedSlot = rangedSlot;
 			this.arrowsLeft = arrows;
@@ -420,6 +488,10 @@ public final class FarCombat {
 			for (Foe foe : foes) {
 				day += foe.day;
 				night += foe.night;
+			}
+			double dragonShare = 0.0;
+			for (DragonFoe dragon : dragons) {
+				dragonShare += dragon.fight().weight();
 			}
 			this.dragonRate = dragonShare * IStillHereConfig.RISK_DRAGON_ENCOUNTERS_PER_HOUR.get() * rateFactor / TICKS_PER_HOUR;
 			this.rateDay = day * perTick + this.dragonRate;
@@ -549,7 +621,19 @@ public final class FarCombat {
 					tally.bonusLoot.merge(new BonusLoot(chosen.id(), table), 1, Integer::sum);
 				}
 			}
-			tally.xp += chosen.xp * (this.unknown ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1);
+			int xp = chosen.xp * (this.unknown ? IStillHereConfig.RISK_UNKNOWN_REWARD_MULTIPLIER.get() : 1);
+			tally.xp += xp;
+			Foe won = chosen;
+			tally.undoLast = () -> {
+				Tally.decrement(tally.kills, won.id);
+				if (!won.label().isEmpty()) {
+					Tally.decrement(tally.specials, won.label());
+					for (Identifier table : won.bonusLoot()) {
+						Tally.decrement(tally.bonusLoot, new BonusLoot(won.id(), table));
+					}
+				}
+				tally.xp -= xp;
+			};
 			return new Fight(chosen, damage);
 		}
 
@@ -577,33 +661,69 @@ public final class FarCombat {
 		}
 
 		/**
-		 * Uma luta contra dragão (área de dragão). O JNPC só vence com a chance
-		 * risk.dragon_win_chance (baixa, pedido do usuário em 2026-12-07): vencendo, foge sem dano e sem
-		 * despojos (o dragão não é morto); perdendo, toma um dano que nenhuma vida aguenta e a sessão
-		 * acaba em morte (FarClock). O dragão não entra nas mortes ({@code kills}), que viram despojos.
+		 * Uma luta contra dragão (área de dragão; Fase 5, decisão do usuário de 2026-12-07: "use os
+		 * cálculos de DPS que usamos para todas as criaturas"). O dragão é sorteado pelo peso (a parte
+		 * dos lugares dentro de cada estrutura) e a luta segue a mesma conta dos outros monstros: a arma
+		 * que toma menos dano (espada, ou arco/besta enquanto houver flechas), dano com a variação da
+		 * config. Vencendo (o FarClock não vê a vida acabar), os despojos do dragão vão para a bolsa no
+		 * fim (apply, com as regras de DragonRules).
 		 *
 		 * @param tally as somas
 		 * @return a luta
 		 */
 		private Fight dragonFight(Tally tally) {
-			boolean won = this.random.nextDouble() < IStillHereConfig.RISK_DRAGON_WIN_CHANCE.get();
-			float damage = won ? 0.0F : DRAGON_LETHAL_DAMAGE;
+			double total = 0.0;
+			for (DragonFoe dragon : this.dragons) {
+				total += dragon.fight().weight();
+			}
+			double roll = this.random.nextDouble() * total;
+			DragonFoe picked = this.dragons.get(this.dragons.size() - 1);
+			for (DragonFoe dragon : this.dragons) {
+				roll -= dragon.fight().weight();
+				if (roll < 0.0) {
+					picked = dragon;
+					break;
+				}
+			}
+			Foe chosen = picked.fight().melee();
+			Foe ranged = picked.fight().ranged();
+			boolean shoot = ranged != null && ranged.damage < chosen.damage && this.arrowsLeft >= ranged.attacks;
+			if (shoot) {
+				chosen = ranged;
+				if (this.arrowsLeft != INFINITE_ARROWS) {
+					this.arrowsLeft -= ranged.attacks;
+				}
+			}
+			float damage = (float) (chosen.damage * (1.0 + (this.random.nextDouble() * 2.0 - 1.0) * this.variation));
 			tally.fights++;
-			return new Fight(new Foe(DRAGON_KILLER, 0.0, 0.0, damage, 0.0F, 0, 0, 0), damage);
+			tally.damage += damage;
+			if (shoot) {
+				tally.shots += chosen.attacks;
+			} else {
+				tally.attacks += chosen.attacks;
+			}
+			tally.armorWear += chosen.armorWear;
+			tally.xp += chosen.xp;
+			// O dragão NÃO entra em kills (a loot table "comum" do tipo não é a dos despojos): entra em
+			// dragons, pela estrutura, e o apply sorteia as tabelas e itens da regra.
+			tally.dragons.merge(picked.structure(), 1, Integer::sum);
+			Identifier structure = picked.structure();
+			int xp = chosen.xp;
+			tally.undoLast = () -> {
+				Tally.decrement(tally.dragons, structure);
+				tally.xp -= xp;
+			};
+			return new Fight(chosen, damage);
 		}
 	}
 
 	/**
-	 * ID usado como "quem matou" quando um dragão vence (não é um tipo de entidade: o aviso usa
-	 * JnpcDeath.killerName, que o traduz para "um dragão").
+	 * ID usado como "quem matou" quando um dragão vencia na conta antiga (chance fixa, antes de
+	 * 2026-12-07). Fica só para fichas gravadas naquela época: o aviso usa JnpcDeath.killerName, que o
+	 * traduz para "um dragão". Hoje quem mata é o próprio tipo do dragão.
 	 */
 	public static final Identifier DRAGON_KILLER = Identifier.fromNamespaceAndPath(dev.istillhere.IStillHere.MOD_ID, "dragon");
 
-	/**
-	 * Dano de uma luta perdida para um dragão: mais que qualquer vida de jogador, para a luta ser a morte
-	 * do JNPC (o FarClock vê a vida chegar a zero).
-	 */
-	private static final float DRAGON_LETHAL_DAMAGE = 10_000.0F;
 
 	/**
 	 * O resultado de uma luta.
@@ -628,6 +748,7 @@ public final class FarCombat {
 	 */
 	public static @Nullable Plan plan(ServerPlayer player, JnpcRecord record, long clockAtStart) {
 		ServerLevel level = player.level();
+		syncEquipmentAttributes(player);
 		if (level.getDifficulty() == Difficulty.PEACEFUL || IStillHereConfig.RISK_ENCOUNTERS_PER_HOUR.get() <= 0.0) {
 			return null;
 		}
@@ -652,8 +773,27 @@ public final class FarCombat {
 				rangedFoes.add(bow.isEmpty() ? null : rangedFoe(player, level, bow, entry, List.of()));
 			}
 		}
+		// Dragões (Fase 5): um por estrutura de dragão vista, com a regra de DragonRules (idade, despojos).
+		// Estrutura sem regra (mod sem arquivo) não gera luta. A luta é a mesma conta dos outros monstros.
+		List<DragonFoe> dragons = new ArrayList<>();
+		for (Map.Entry<Identifier, Float> area : profile.dragonAreas().entrySet()) {
+			DragonRules.Rule rule = DragonRules.forStructure(area.getKey());
+			if (rule == null || area.getValue() <= 0.0F) {
+				continue;
+			}
+			DangerProfile.Entry entry = new DangerProfile.Entry(rule.entity(), 1.0F, 1.0F, 1.0F);
+			Foe melee = foe(player, level, weapon, entry, List.of(), rule.nbt());
+			if (melee == null) {
+				// A arma não fere o dragão: o JNPC o evita, como faz com os outros monstros.
+				IStillHere.LOGGER.info("Far fights of {}: the dragon {} cannot be hurt with this weapon; avoided",
+						player.getPlainTextName(), rule.entity());
+				continue;
+			}
+			Foe ranged = bow.isEmpty() ? null : rangedFoe(player, level, bow, entry, List.of(), rule.nbt());
+			dragons.add(new DragonFoe(area.getKey(), new Special(area.getValue(), melee, ranged)));
+		}
 		// Sem monstros comuns, só há luta se a área tiver dragão (todas as lutas serão contra ele).
-		if (foes.isEmpty() && profile.dragonShare() <= 0.0F) {
+		if (foes.isEmpty() && dragons.isEmpty()) {
 			return null;
 		}
 		boolean advanceTime = level.getGameRules().get(GameRules.ADVANCE_TIME);
@@ -664,7 +804,7 @@ public final class FarCombat {
 		// Expedição (Fase 5): a dificuldade própria do lugar multiplica as lutas (nas outras tarefas, 1).
 		rateFactor *= Math.max(0.0F, record.work().difficulty());
 		Plan plan = new Plan(List.copyOf(foes), java.util.Collections.unmodifiableList(rangedFoes), rangedSlot, arrows, unknown, weaponSlot, seed,
-				clockAtStart, advanceTime, rateFactor, profile.dragonShare());
+				clockAtStart, advanceTime, rateFactor, List.copyOf(dragons));
 		if (ApothMobs.active()) {
 			addApotheosis(plan, player, level, weapon, bow);
 		}
@@ -823,6 +963,38 @@ public final class FarCombat {
 	}
 
 	/**
+	 * Põe nos atributos do jogador os bônus das peças que ele está usando (armadura, escudo, mão), como
+	 * o jogo faz a cada tick (LivingEntity.collectEquipmentChanges): para cada peça, tira o bônus com o
+	 * mesmo nome e põe de novo. Repetir não muda nada.
+	 *
+	 * <p>POR QUE: a conta longe roda também no LOGIN do dono (FarClock), antes do primeiro tick dele. Os
+	 * bônus das peças não são salvos com o jogador (são "transitórios"); o jogo só os põe de volta no
+	 * primeiro tick. Sem isto, no login a armadura e a resistência da armadura valiam zero e o JNPC
+	 * tomava o dano de quem luta sem armadura (achado no teste dos dragões, 2026-12-07). A Proteção já
+	 * contava, porque é lida direto dos itens.
+	 *
+	 * <p>Limite conhecido: bônus que outros mods aplicam no próprio tick (ex.: acessórios do Curios)
+	 * podem continuar de fora no login.
+	 *
+	 * @param player o jogador (ou o JNPC, em que isto não muda nada)
+	 */
+	static void syncEquipmentAttributes(ServerPlayer player) {
+		for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+			ItemStack stack = player.getItemBySlot(slot);
+			if (stack.isEmpty() || stack.isBroken()) {
+				continue; // item quebrado não dá bônus (como no jogo)
+			}
+			stack.forEachModifier(slot, (attribute, modifier) -> {
+				AttributeInstance instance = player.getAttributes().getInstance(attribute);
+				if (instance != null) {
+					instance.removeModifier(modifier.id());
+					instance.addTransientModifier(modifier);
+				}
+			});
+		}
+	}
+
+	/**
 	 * Valor de um atributo do JNPC (dano ou velocidade de ataque) como se ele segurasse esta arma.
 	 *
 	 * <p>POR QUE NÃO SÓ O VALOR BASE: o valor do atributo junta vários bônus (o "modificador" de cada
@@ -874,11 +1046,28 @@ public final class FarCombat {
 	 */
 	private static @Nullable Foe foe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry,
 			List<ApothMobs.Modifier> boost) {
+		return foe(player, level, weapon, entry, boost, null);
+	}
+
+	/**
+	 * Igual a {@link #foe(ServerPlayer, ServerLevel, ItemStack, DangerProfile.Entry, List)}, com dados
+	 * postos na cópia do monstro antes da conta (a idade de um dragão; ver DragonRules).
+	 *
+	 * @param player o JNPC (ou o jogador)
+	 * @param level  a dimensão
+	 * @param weapon a arma (ou vazio = mão)
+	 * @param entry  o monstro
+	 * @param boost  bônus do Apotheosis; vazio = nenhum
+	 * @param nbt    dados para a cópia; {@code null} = nenhum
+	 * @return o plano da luta, ou {@code null} (ver o outro método)
+	 */
+	private static @Nullable Foe foe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry,
+			List<ApothMobs.Modifier> boost, @Nullable CompoundTag nbt) {
 		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(entry.mob());
 		if (type.isEmpty() || (entry.day() <= 0.0F && entry.night() <= 0.0F)) {
 			return null;
 		}
-		LivingEntity mob = createMob(level, type.get(), player);
+		LivingEntity mob = createMob(level, type.get(), player, nbt);
 		if (mob == null) {
 			return null;
 		}
@@ -919,11 +1108,28 @@ public final class FarCombat {
 	 */
 	private static @Nullable Foe rangedFoe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry,
 			List<ApothMobs.Modifier> boost) {
+		return rangedFoe(player, level, weapon, entry, boost, null);
+	}
+
+	/**
+	 * Igual a {@link #rangedFoe(ServerPlayer, ServerLevel, ItemStack, DangerProfile.Entry, List)}, com
+	 * dados postos na cópia do monstro (a idade de um dragão).
+	 *
+	 * @param player o JNPC (ou o jogador)
+	 * @param level  a dimensão
+	 * @param weapon o arco ou a besta
+	 * @param entry  o monstro
+	 * @param boost  bônus do Apotheosis
+	 * @param nbt    dados para a cópia; {@code null} = nenhum
+	 * @return o plano da luta, ou {@code null}
+	 */
+	private static @Nullable Foe rangedFoe(ServerPlayer player, ServerLevel level, ItemStack weapon, DangerProfile.Entry entry,
+			List<ApothMobs.Modifier> boost, @Nullable CompoundTag nbt) {
 		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(entry.mob());
 		if (type.isEmpty() || (entry.day() <= 0.0F && entry.night() <= 0.0F)) {
 			return null;
 		}
-		LivingEntity mob = createMob(level, type.get(), player);
+		LivingEntity mob = createMob(level, type.get(), player, nbt);
 		if (mob == null) {
 			return null;
 		}
@@ -1004,9 +1210,35 @@ public final class FarCombat {
 	 * @return a cópia, ou {@code null} se não é um ser vivo ou deu erro
 	 */
 	private static @Nullable LivingEntity createMob(ServerLevel level, EntityType<?> type, ServerPlayer player) {
+		return createMob(level, type, player, null);
+	}
+
+	/**
+	 * Igual a {@link #createMob(ServerLevel, EntityType, ServerPlayer)}, pondo dados na cópia (como o
+	 * /data merge): a cópia é gravada, os dados novos são somados por cima e ela é lida de volta. Assim
+	 * o próprio mod do monstro recalcula o que depende deles (ex.: a vida e o dano de um dragão do Ice
+	 * and Fire crescem com a idade "AgeTicks"). A vida fica cheia no fim.
+	 *
+	 * <p>NBT (lembrete): o formato de dados salvos do jogo, em "etiquetas" com nome e valor; o texto
+	 * {@code {AgeTicks:1320000}} é o mesmo formato do /summon.
+	 *
+	 * @param level  a dimensão
+	 * @param type   o tipo
+	 * @param player o JNPC (a cópia é posta no lugar dele)
+	 * @param nbt    os dados; {@code null} ou vazio = nenhum
+	 * @return a cópia, ou {@code null} se não é um ser vivo ou deu erro
+	 */
+	private static @Nullable LivingEntity createMob(ServerLevel level, EntityType<?> type, ServerPlayer player, @Nullable CompoundTag nbt) {
 		try {
 			Entity entity = type.create(level, EntitySpawnReason.NATURAL);
 			if (entity instanceof LivingEntity living) {
+				if (nbt != null && !nbt.isEmpty()) {
+					TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+					living.saveWithoutId(saved);
+					CompoundTag merged = saved.buildResult().merge(nbt);
+					living.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), merged));
+					living.setHealth(living.getMaxHealth());
+				}
 				living.setPos(player.position());
 				return living;
 			}
@@ -1094,6 +1326,16 @@ public final class FarCombat {
 		for (Map.Entry<BonusLoot, Integer> bonus : summary.bonusLoot().entrySet()) {
 			for (int i = 0; i < bonus.getValue(); i++) {
 				rollsInOrder.add(() -> rollBonusLoot(player, bonus.getKey(), rolls, overflow));
+			}
+		}
+		// Fase 5: os despojos dos dragões derrotados (regras de DragonRules: loot tables e itens).
+		for (Map.Entry<Identifier, Integer> dragon : summary.dragons().entrySet()) {
+			DragonRules.Rule rule = DragonRules.forStructure(dragon.getKey());
+			if (rule == null) {
+				continue; // a regra sumiu num /reload: sem despojos
+			}
+			for (int i = 0; i < dragon.getValue(); i++) {
+				rollsInOrder.add(() -> rollDragonLoot(player, rule, overflow));
 			}
 		}
 		// Um sorteio por vez: a ida ao baú acontece logo depois do monstro que encheu a bolsa.
@@ -1233,6 +1475,33 @@ public final class FarCombat {
 	}
 
 	/**
+	 * Os despojos de um dragão derrotado longe (Fase 5): as loot tables da regra (com a idade do dragão
+	 * na cópia, para as quantidades certas) e os itens extras (ex.: o coração), na bolsa.
+	 *
+	 * @param player   quem derrotou
+	 * @param rule     a regra do dragão
+	 * @param overflow onde pôr o que não coube
+	 */
+	private static void rollDragonLoot(ServerPlayer player, DragonRules.Rule rule, List<ItemStack> overflow) {
+		Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(rule.entity());
+		if (type.isEmpty()) {
+			return;
+		}
+		for (DragonRules.LootRolls loot : rule.loot()) {
+			rollTable(player, type.get(), ResourceKey.create(Registries.LOOT_TABLE, loot.table()), loot.rolls(), overflow, rule.nbt());
+		}
+		for (Identifier id : rule.items()) {
+			BuiltInRegistries.ITEM.getOptional(id).ifPresent(item -> {
+				ItemStack stack = new ItemStack(item);
+				ExpeditionBag.insert(player, stack); // deixa na pilha só o que não coube
+				if (!stack.isEmpty()) {
+					overflow.add(stack);
+				}
+			});
+		}
+	}
+
+	/**
 	 * O sorteio de uma loot table de um monstro derrotado pelo jogador (a parte comum de
 	 * {@link #rollLoot(ServerPlayer, Identifier, int, List)} e {@link #rollBonusLoot}).
 	 *
@@ -1245,9 +1514,26 @@ public final class FarCombat {
 	 */
 	private static int[] rollTable(ServerPlayer player, EntityType<?> type, ResourceKey<LootTable> key, int rolls,
 			@Nullable List<ItemStack> overflow) {
+		return rollTable(player, type, key, rolls, overflow, null);
+	}
+
+	/**
+	 * Igual a {@link #rollTable(ServerPlayer, EntityType, ResourceKey, int, List)}, com dados na cópia do
+	 * monstro (a idade do dragão: a loot table do Ice and Fire aumenta as escamas com a idade).
+	 *
+	 * @param player   quem derrotou
+	 * @param type     o tipo do monstro
+	 * @param key      a loot table
+	 * @param rolls    quantas vezes sortear
+	 * @param overflow onde pôr o que não coube; {@code null} = perder
+	 * @param nbt      dados para a cópia; {@code null} = nenhum
+	 * @return {itens que entraram na bolsa, itens que não couberam}
+	 */
+	private static int[] rollTable(ServerPlayer player, EntityType<?> type, ResourceKey<LootTable> key, int rolls,
+			@Nullable List<ItemStack> overflow, @Nullable CompoundTag nbt) {
 		int[] result = {0, 0};
 		ServerLevel level = player.level();
-		LivingEntity mob = createMob(level, type, player);
+		LivingEntity mob = createMob(level, type, player, nbt);
 		if (mob == null) {
 			return result;
 		}

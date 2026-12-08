@@ -302,12 +302,6 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue RISK_DRAGON_ENCOUNTERS_PER_HOUR;
 
 	/**
-	 * risk.dragon_win_chance: chance de o JNPC sobreviver a uma luta contra dragão longe (taxa de sucesso
-	 * baixa, pedido do usuário). Perdeu = morte do JNPC.
-	 */
-	public static final ModConfigSpec.DoubleValue RISK_DRAGON_WIN_CHANCE;
-
-	/**
 	 * risk.apotheosis_mobs (Fase 5, item A4): se o Apotheosis estiver instalado, as lutas longe também
 	 * têm elites e invasores (chefes), com as chances e os bônus lidos dos dados dele e o nível de mundo
 	 * do dono. false = só os monstros comuns. Sem o Apotheosis, não faz nada. Ver jnpc/ApothMobs.
@@ -861,11 +855,9 @@ public final class IStillHereConfig {
 				.defineInRange("pacific_encounter_multiplier", 0.25, 0.0, 1.0));
 		RISK_DRAGON_ENCOUNTERS_PER_HOUR = register(builder
 				.comment("Lutas contra dragão por hora longe numa área toda de dragão (estruturas da tag i_still_here:jnpc_dragon_areas,",
-						"ex.: ninhos e cavernas do Ice and Fire). A área real usa a fração dela. 0 = nenhuma.")
+						"ex.: ninhos e cavernas do Ice and Fire). A área real usa a fração dela. 0 = nenhuma. A luta usa a mesma conta",
+						"dos outros monstros (dragão, idade e despojos em data/<namespace>/jnpc_dragons/).")
 				.defineInRange("dragon_encounters_per_hour", 2.0, 0.0, 100.0));
-		RISK_DRAGON_WIN_CHANCE = register(builder
-				.comment("Chance de o JNPC sobreviver a uma luta contra dragão longe (0.1 = 10%). Perdeu = morte do JNPC.")
-				.defineInRange("dragon_win_chance", 0.1, 0.0, 1.0));
 		RISK_APOTHEOSIS_MOBS = register(builder
 				.comment("Com o Apotheosis instalado: as lutas longe também têm elites e invasores (chefes), pelas chances e bônus dos",
 						"dados dele e pelo nível de mundo do dono (Haven = sem invasores). false = só monstros comuns.")

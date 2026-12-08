@@ -1005,7 +1005,7 @@ public final class IStillHereCommand {
 		}
 		if (profile.dragonShare() > 0.0F) {
 			source.sendSuccess(() -> Component.literal("  área de dragão: " + DangerProfile.percent(profile.dragonShare())
-					+ " dos lugares (lutas contra dragão longe, risk.dragon_*)"), false);
+					+ " dos lugares " + profile.dragonAreas().keySet() + " (lutas contra dragão longe, risk.dragon_encounters_per_hour)"), false);
 		}
 		for (DangerProfile.Entry entry : profile.entries()) {
 			source.sendSuccess(() -> Component.literal("  " + entry.mob() + ": dia " + DangerProfile.percent(entry.day())
@@ -1048,6 +1048,7 @@ public final class IStillHereCommand {
 				"  %d luta(s), %.1f de dano tomado, %d golpe(s) da arma, %d tiro(s) de arco ou besta, desgaste de %d em cada peça de armadura, %d de XP",
 				fights.fights(), fights.damage(), fights.attacks(), fights.shots(), fights.armorWear(), fights.xp())), false);
 		source.sendSuccess(() -> Component.literal("  derrotados: " + fights.kills()
+				+ (fights.dragons().isEmpty() ? "" : "; dragões derrotados (por estrutura): " + fights.dragons())
 				+ (fights.killer() != null ? "; teria morrido para " + fights.killer() : "")), false);
 		if (!fights.specials().isEmpty()) {
 			source.sendSuccess(() -> Component.literal("  Apotheosis (elites e invasores): " + fights.specials()), false);
@@ -1064,6 +1065,10 @@ public final class IStillHereCommand {
 			String apotheosis = plan.describeApotheosis();
 			if (!apotheosis.isEmpty()) {
 				source.sendSuccess(() -> Component.literal("  " + apotheosis), false);
+			}
+			String dragons = plan.describeDragons();
+			if (!dragons.isEmpty()) {
+				source.sendSuccess(() -> Component.literal("  " + dragons), false);
 			}
 		}
 		return 1;

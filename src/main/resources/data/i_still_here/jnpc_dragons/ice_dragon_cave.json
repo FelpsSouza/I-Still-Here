@@ -1,0 +1,7 @@
+{
+  "structure": "iceandfire:ice_dragon_cave",
+  "entity": "iceandfire:ice_dragon",
+  "nbt": "{AgeTicks:2400000,Variant:\"blue\"}",
+  "loot": [{ "table": "iceandfire:entities/dragon/ice_dragon_male", "rolls": 18 }],
+  "items": ["iceandfire:ice_dragon_heart"]
+}

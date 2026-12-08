@@ -45,6 +45,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
@@ -243,6 +244,7 @@ public final class DangerScanner {
 		Map<EntityType<?>, Sum> sums = new LinkedHashMap<>();
 		int spots = 0;
 		int dragonSpots = 0;
+		Map<Identifier, Integer> dragonStructures = new LinkedHashMap<>(); // estrutura → lugares dentro dela
 		for (int i = 0; i < SPOTS; i++) {
 			int x = area.center().getX() + spotRandom.nextIntBetweenInclusive(-area.radius(), area.radius());
 			int z = area.center().getZ() + spotRandom.nextIntBetweenInclusive(-area.radius(), area.radius());
@@ -259,8 +261,10 @@ public final class DangerScanner {
 			}
 			BlockPos pos = findFloor(area, x, z, startY);
 			// Área de dragão: olhada no chão achado ou, sem chão, na altura do centro da área.
-			if (isDragonArea(level, pos != null ? pos : new BlockPos(x, area.center().getY(), z))) {
+			Identifier dragonArea = dragonArea(level, pos != null ? pos : new BlockPos(x, area.center().getY(), z));
+			if (dragonArea != null) {
 				dragonSpots++;
+				dragonStructures.merge(dragonArea, 1, Integer::sum);
 			}
 			if (pos != null) {
 				addSpot(level, pos, random, sums);
@@ -269,7 +273,14 @@ public final class DangerScanner {
 			// também "gasta" tentativas assim.
 		}
 		DangerProfile profile = toProfile(spots, sums);
-		return spots == 0 ? profile : new DangerProfile(profile.spots(), profile.entries(), (float) dragonSpots / spots);
+		if (spots == 0) {
+			return profile;
+		}
+		Map<Identifier, Float> shares = new LinkedHashMap<>();
+		for (Map.Entry<Identifier, Integer> entry : dragonStructures.entrySet()) {
+			shares.put(entry.getKey(), (float) entry.getValue() / spots);
+		}
+		return new DangerProfile(profile.spots(), profile.entries(), (float) dragonSpots / spots, Map.copyOf(shares));
 	}
 
 	/**
@@ -501,9 +512,9 @@ public final class DangerScanner {
 	 *
 	 * @param level a dimensão
 	 * @param pos   o lugar
-	 * @return {@code true} se é área de dragão
+	 * @return o ID da estrutura de dragão, ou {@code null} se não é área de dragão
 	 */
-	static boolean isDragonArea(ServerLevel level, BlockPos pos) {
+	static @Nullable Identifier dragonArea(ServerLevel level, BlockPos pos) {
 		net.minecraft.core.Registry<net.minecraft.world.level.levelgen.structure.Structure> registry =
 				level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
 		for (net.minecraft.world.level.levelgen.structure.StructureStart start : level.structureManager().startsForStructure(
@@ -512,10 +523,10 @@ public final class DangerScanner {
 			// caixa da estrutura (que só vai até o telhado mais alto) ficaria fora da área.
 			net.minecraft.world.level.levelgen.structure.BoundingBox box = start.getBoundingBox();
 			if (pos.getX() >= box.minX() && pos.getX() <= box.maxX() && pos.getZ() >= box.minZ() && pos.getZ() <= box.maxZ()) {
-				return true;
+				return registry.getKey(start.getStructure());
 			}
 		}
-		return false;
+		return null;
 	}
 
 	/** Somas de um monstro durante a conta (só usado aqui dentro). */

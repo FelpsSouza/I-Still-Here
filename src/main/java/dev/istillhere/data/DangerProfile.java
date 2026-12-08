@@ -14,6 +14,7 @@ package dev.istillhere.data;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -34,8 +35,11 @@ import net.minecraft.resources.Identifier;
  *                tag i_still_here:jnpc_dragon_areas, ex.: ninhos e cavernas de dragão do Ice and Fire);
  *                0 = nenhuma. Longe, aumenta as lutas contra dragão (ver FarCombat). Pedido do usuário
  *                em 2026-12-07.
+ * @param dragonAreas a mesma fração separada por estrutura (ex.: iceandfire:fire_dragon_roost → 0,25):
+ *                diz QUAL dragão mora ali (regras em DragonRules). Fase 5, lutas de dragão pela conta
+ *                de DPS (2026-12-07). Fichas antigas: vazio (sem lutas de dragão até a próxima saída).
  */
-public record DangerProfile(int spots, List<Entry> entries, float dragonShare) {
+public record DangerProfile(int spots, List<Entry> entries, float dragonShare, Map<Identifier, Float> dragonAreas) {
 
 	/** Perfil vazio: nada olhado ainda (fichas antigas e JNPCs no mundo). */
 	public static final DangerProfile UNKNOWN = new DangerProfile(0, List.of());
@@ -47,7 +51,7 @@ public record DangerProfile(int spots, List<Entry> entries, float dragonShare) {
 	 * @param entries os monstros
 	 */
 	public DangerProfile(int spots, List<Entry> entries) {
-		this(spots, entries, 0.0F);
+		this(spots, entries, 0.0F, Map.of());
 	}
 
 	/**
@@ -78,7 +82,10 @@ public record DangerProfile(int spots, List<Entry> entries, float dragonShare) {
 			Codec.INT.optionalFieldOf("spots", 0).forGetter(DangerProfile::spots),
 			Entry.CODEC.listOf().lenientOptionalFieldOf("mobs", List.of()).forGetter(DangerProfile::entries),
 			// optionalFieldOf com padrão 0: fichas gravadas antes deste campo continuam lendo.
-			Codec.FLOAT.optionalFieldOf("dragon_share", 0.0F).forGetter(DangerProfile::dragonShare)
+			Codec.FLOAT.optionalFieldOf("dragon_share", 0.0F).forGetter(DangerProfile::dragonShare),
+			// Também opcional (fichas antigas). "lenient": um nome ruim zera o mapa em vez de a ficha falhar.
+			Codec.unboundedMap(Identifier.CODEC, Codec.FLOAT).lenientOptionalFieldOf("dragon_areas", Map.of())
+					.forGetter(DangerProfile::dragonAreas)
 	).apply(instance, DangerProfile::new));
 
 	/**
@@ -131,7 +138,7 @@ public record DangerProfile(int spots, List<Entry> entries, float dragonShare) {
 			text.append(')');
 		}
 		if (this.dragonShare > 0.0F) {
-			text.append(", dragon area ").append(percent(this.dragonShare));
+			text.append(", dragon area ").append(percent(this.dragonShare)).append(' ').append(this.dragonAreas.keySet());
 		}
 		return text.toString();
 	}

@@ -143,6 +143,8 @@ public final class IStillHere {
 		NeoForge.EVENT_BUS.addListener(JnpcMessages::onAddReloadListeners);
 		// Elites e invasores do Apotheosis nas lutas longe (Fase 5, A4): lê os dados dele, se existirem.
 		NeoForge.EVENT_BUS.addListener(dev.istillhere.jnpc.ApothMobs::onAddReloadListeners);
+		// Dragões por estrutura (Fase 5): idade, despojos; data/<namespace>/jnpc_dragons/.
+		NeoForge.EVENT_BUS.addListener(dev.istillhere.jnpc.DragonRules::onAddReloadListeners);
 
 		// Fim de cada tick do servidor (20 por segundo): onde os JNPCs são criados com segurança.
 		NeoForge.EVENT_BUS.addListener(JnpcManager::onServerTick);

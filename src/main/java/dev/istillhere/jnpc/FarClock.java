@@ -301,6 +301,8 @@ public final class FarClock {
 					// A morte de verdade (punição) é aplicada por quem chamou; aqui o cálculo só para.
 					health = 1.0F;
 					tally.killer = fight.foe().id();
+					// Morreu nesta luta: o monstro não foi derrotado (sem despojos nem XP dele).
+					tally.loseLastFight();
 					end = End.DEATH;
 					break;
 				}

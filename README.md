@@ -102,6 +102,7 @@ Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há ma
 
 - **Perigo da área:** os monstros que podem aparecer ali pelas regras de spawn do jogo (bioma, estruturas, luz, dia e noite), contra a armadura e a melhor arma do JNPC. Chefes e o Warden ficam de fora (tag `jnpc_risk_ignored`).
 - **Terras desconhecidas:** uma área que nenhum jogador viu tem perigo sorteado pela dificuldade do mundo e recompensas em dobro.
+- **Dragões (Ice and Fire):** perto de um ninho ou caverna de dragão, longe dos jogadores, há lutas contra dragão com a mesma conta de dano dos outros monstros (a idade e a cor vêm do ninho). Vencer dá os despojos do corpo do dragão (escamas, carne e ossos) e o coração; perder é a morte do JNPC. Um dragão que o equipamento não consegue ferir é evitado.
 - **Combate:** com arco ou besta e munição, ele atira com o alvo a mais de 5 blocos e ninguém na linha de tiro; perto, usa a espada.
 - **Morte do JNPC:** o golpe que o mataria vira a "morte do JNPC".
   - **Sem keepInventory e sem lápide:** perde de 60% a 80% da bolsa (itens e XP), e os itens equipados perdem de 75% a 90% da durabilidade que resta.
@@ -201,7 +202,7 @@ Os operadores também podem mudar os valores no jogo, sem reiniciar:
 | `hunger` | `work_cost`, `walk_cost`, `hunt_wait_cost`, `danger_eat_health`, `starving_level`, `starving_patrol_time`, `starving_idle_time` |
 | `gather` | `bag_slots`, `overflow_chest_radius`, `min_tool_durability`, `default_radius`, `max_radius`, `access_blocks`, `chest_max_distance`, `max_temporary_chests`, `max_pillar_height`, `max_tree_pillar_height`, `max_bridge_length`, `min_radius`, `max_pillars`, `max_spiral_attempts`, `spiral_min_height`, `spiral_branch_radius`, `leaf_max_height`, `leaf_spread`, `leaves_max_seconds`, `max_pending_replants`, `deposit_timeout_seconds`, `max_notices` |
 | `far` | `vanish_delay`, `work_time_multiplier`, `walk_seconds_per_block`, `hunt_interval_multiplier`, `blocks_per_tick`, `trees_per_tick`, `big_tree_blocks`, `big_tree_blocks_per_tick`, `travel_safe_minutes` |
-| `risk` | `encounters_per_hour`, `pacific_encounter_multiplier`, `dragon_encounters_per_hour`, `dragon_win_chance`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods`, `danger_radius`, `unknown_day_factor`, `unknown_easy_factor`, `unknown_hard_factor` |
+| `risk` | `encounters_per_hour`, `pacific_encounter_multiplier`, `dragon_encounters_per_hour`, `damage_variation`, `unknown_danger_min`, `unknown_danger_max`, `unknown_reward_multiplier`, `death_bag_loss_min`, `death_bag_loss_max`, `death_wear_min`, `death_wear_max`, `death_keep_xp_factor`, `grave_mods`, `danger_radius`, `unknown_day_factor`, `unknown_easy_factor`, `unknown_hard_factor` |
 | `balance` | `extra_wear`, `efficiency`, `fatigue_step_hours`, `fatigue_per_step`, `min_performance`, `inactivity_hours`, `max_jnpcs` |
 | `expedition` | `work_minutes`, `scan_radius`, `unknown_distance`, `places_per_region`, `min_place_distance`, `max_places`, `place_difficulty`, `danger_reward_bonus`, `loot_cooldown_hours`, `check_seconds`, `catalog_max_places`, `unknown_difficulty_multiplier`, `unknown_reward_multiplier` |
 | `radar` | `enabled`, `interval_seconds`, `hide_coordinates`, `show_names`, `include_players`, `history` |
@@ -230,6 +231,7 @@ Nenhum bloco, item ou mob está fixo no código: tudo vem de tags e arquivos em 
 | `tags/entity_type/jnpc_flee_from`, `jnpc_huntable` | Mobs dos quais ele foge e animais que ele pode caçar. |
 | `tags/entity_type/jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` | Ajustes do cálculo de perigo. |
 | `tags/entity_type/jnpc_hunt_unavailable` | Mobs que o livro recusa com "não é possível caçar ... no momento" (padrão: Phantom). |
+| `jnpc_dragons/*.json` | Dragões de cada estrutura (ninho e caverna do Ice and Fire): o mob, a idade e a cor (NBT), a loot table do corpo e quantas vezes ela é sorteada, e itens extras (o coração). Entradas de mods ausentes são ignoradas. |
 | `tags/potion/jnpc_blocked` | Poções que ele nunca joga. |
 | `tags/enchantment/jnpc_avoided_weapon_enchantments` | Encantamentos que fazem o JNPC evitar a arma fora do "seguir" (padrão: Conhecimento das Eras do Apothic Enchanting, que troca os drops por XP). |
 

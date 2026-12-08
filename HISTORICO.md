@@ -375,6 +375,24 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** `jnpc/FarEvents.java` dispara os mesmos eventos (velocidade de quebra, drops do bloco, drops do mob) com itens que nunca entram no mundo. A ferramenta ou a arma vai para a mão principal só durante o evento e volta no mesmo instante. A espada com Conhecimento das Eras, que troca os drops por XP no chão, passou a ser evitada fora do seguir. Testado: 193 pedras longe com Dádiva da Terra alta deram 699 itens; 2 zumbis com Saqueador deram 8 carnes podres (o máximo sem ele é 4); a espada evitada ficou sem desgaste.
 **Lição:** quando um efeito de mod não aparece na conta longe, procure o evento em que ele age e dispare o evento, em vez de copiar a regra de cada mod.
 
+### Armadura ignorada na conta feita no login
+**Problema:** no teste do dragão, o JNPC que saía para longe logo no login levava cerca de 36 de dano por luta; o mesmo equipamento, no `debug combat`, levava 13.
+**Causa:** os bônus de atributo da armadura e da arma (armadura, vida, dano) não ficam gravados no jogador: o jogo os aplica de novo no primeiro tick, quando compara o equipamento com o do tick anterior. A conta longe do login rodava antes desse tick, com armadura zero.
+**Solução:** `FarCombat.syncEquipmentAttributes` aplica os bônus do equipamento vestido antes da conta, do mesmo jeito que o jogo faria. Testado: 11 lutas com 152,9 de dano no total (cerca de 14 por luta).
+**Lição:** atributo vindo de equipamento é passageiro; antes de ler um atributo de um jogador recém-carregado, confira se o jogo já aplicou o equipamento.
+
+### Despojos da luta fatal
+**Problema:** a luta em que o JNPC morria contava como vitória: o monstro entrava na lista de derrotados e dava despojos e XP.
+**Causa:** a luta era somada antes de a conta descobrir que a vida tinha acabado.
+**Solução:** cada luta guarda como se desfazer (`Tally.loseLastFight`); a morte desfaz a última. Testado: a luta fatal ficou sem XP e sem despojos.
+**Lição:** quando um resultado só se sabe no fim, deixe o passo anterior reversível.
+
+### Dragão com chance fixa
+**Problema (pedido do usuário):** a luta contra dragão era um sorteio fixo de 10%, e o equipamento não mudava nada.
+**Causa:** ler os números do próprio dragão não funcionava: um dragão criado só para leitura nasce filhote (20 de vida, 1 de dano). A idade vem do ninho, na geração do mundo.
+**Solução:** a pasta `jnpc_dragons` diz, para cada estrutura, o dragão com a idade e a cor (NBT gravado na cópia antes da conta) e a loot table do corpo. A luta usa a mesma conta de dano dos outros monstros. A cor precisou ir no NBT: sem ela, um dragão elétrico deixava escamas vermelhas.
+**Lição:** quando um mob depende de dados da geração do mundo, crie a cópia com esses dados (NBT) antes de ler os atributos.
+
 ---
 
 ## Lições gerais
