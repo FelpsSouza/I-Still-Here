@@ -117,8 +117,9 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 
 ### Compatibilidade com o All The Mods 11 (Fase 5, etapa 8; testado com os mods do pack)
 - ✅ **Lápide (Epitaphs):** com o mod instalado, o JNPC morre de verdade e a lápide aparece onde ele morreu, com os itens (sem keepInventory: tudo; com keepInventory: só a bolsa). O jogador entra na base, com vida cheia, e lê onde está a lápide. A próxima morte do jogador real também gera lápide normalmente.
-- 🟡 **Lápide no login:** se o JNPC morreu longe e o jogador entra antes de o JNPC voltar ao mundo (caso raro), não há lápide: vale a regra "guarda os itens" (desgaste e metade do XP da bolsa).
+- ✅ **Lápide no login (confirmado pelo usuário):** se o JNPC morreu longe e o jogador entra antes de o JNPC voltar ao mundo (caso raro), não há lápide: vale a regra "guarda os itens" (desgaste e metade do XP da bolsa).
 - ❌ **Waypoint de morte:** a morte do JNPC não marca waypoint (nenhum mod de mapa instalado no teste; os de mapa marcam a morte no cliente, que estava fora). O aviso do login diz as coordenadas da lápide.
+- ✅ **XP, Curios e mensagem na morte com lápide (confirmados pelo usuário):** sem keepInventory, o XP cai em orbes onde o JNPC morreu; os itens do Curios vão para a lápide mesmo com keepInventory (o mod de lápide os lê direto); a mensagem de morte aparece no chat para todos.
 - ✅ **Claims (FTB Chunks):** dentro do claim de outro time, o JNPC não quebra blocos, não abre o Baú de Expedição e não põe baú temporário. Ele desiste do bloco uma vez, sem ficar tentando.
 - ✅ **Armazenamentos de mods como Baú de Expedição:** baú e barril do Sophisticated Storage e gaveta do Functional Storage recebem a bolsa inteira. A "interface" do Refined Storage e do AE2 recebe 9 pilhas por vez (passa para a rede aos poucos), e o resto vai para um baú temporário, como num baú cheio.
 - ✅ **Comida dentro de mochilas (opção B):** sem comida solta no inventário, o JNPC come a de dentro de itens com inventário (mochilas de mods, caixa de shulker), ao vivo e na conta longe. Primeiro a comida solta. Testado com a mochila do Sophisticated Backpacks (depois de aberta uma vez).
