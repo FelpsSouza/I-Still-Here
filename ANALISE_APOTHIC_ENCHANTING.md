@@ -25,26 +25,26 @@ O Apothic Enchanting não muda o que estes encantamentos fazem, só deixa chegar
 | Remendo | 1 | **não repara** | não repara |
 | Infinidade | 1 | vale | vale (`processAmmoUse`) |
 
-- **Remendo:** repara com orbes de XP, e o JNPC não pega XP (o XP vai para um jogador real perto, decisão da Fase 5). Por isso o Remendo não age no JNPC. Se quiser, dá para mudar isso, mas o XP é do jogador.
+- **Remendo:** repara só quando uma orbe de XP é recolhida. O XP que o JNPC ganha (blocos, monstros) vai para a bolsa, sem orbes, e entra no jogador de uma vez no login (`BagDelivery`, como o `/xp`). Por isso o Remendo não repara com o XP do JNPC. Decisão do usuário (2026-12-07): deixar assim. Atualização futura: entregar o XP da bolsa como orbes (ver `PROXIMOS_PASSOS.md`).
 - **Toque Suave, Afinidade Aquática, Encantamentos de botas** e os demais do jogo: sem mudança de comportamento.
 
 ## 2. Encantamentos novos do Apothic Enchanting
 
 | Encantamento (nome no jogo) | Em quê | O que faz | JNPC ao vivo | JNPC longe | Observação |
 |---|---|---|---|---|---|
-| **Fervor do Minerador** (Miner's Fervor) I–V | picareta e ferramentas de minerar | mineração muito rápida, nunca instantânea | **vale** (evento de velocidade de quebra) | **não conta** (a conta longe usa a velocidade da ferramenta e a Eficiência) | longe ele mineraria mais devagar do que ao vivo |
-| **Dádiva da Terra** (Boon of the Earth) I–V | picareta | ao quebrar pedra, chance de dar minério (1,5% por nível) | **vale** (evento dos drops do bloco) | **não conta** | longe sem os minérios extras |
-| **Motosserra** (Chainsaw) | machado | quebrar um tronco derruba a árvore inteira, aos poucos; não age agachado | **age** (o JNPC nunca se agacha) | não conta | ⚠️ pode atrapalhar o corte de árvore da patrulha (a lógica do JNPC conta tronco a tronco e replanta). **Não testado.** Dá para o JNPC evitar machado com Motosserra ou ficar "agachado" ao cortar |
+| **Fervor do Minerador** (Miner's Fervor) I–V | picareta e ferramentas de minerar | mineração muito rápida, nunca instantânea | **vale** (evento de velocidade de quebra) | **vale** (o evento é disparado na conta longe) | |
+| **Dádiva da Terra** (Boon of the Earth) I–V | picareta | ao quebrar pedra, chance de dar minério (1,5% por nível) | **vale** (evento dos drops do bloco) | **vale** (o evento é disparado na conta longe) | testado: 193 pedras longe com nível alto → 699 itens |
+| **Motosserra** (Chainsaw) | machado | quebrar um tronco derruba a árvore inteira, aos poucos; não age agachado | não age no JNPC (visto pelo usuário no teste da patrulha, 2026-12-07) | não conta | sem mudança |
 | **Pés Firmes** (Stable Footing) | botas | tira a lentidão de minerar no ar | vale (no topo da torre de blocos) | não conta (longe o JNPC está "de pé no chão") | sem efeito prático |
-| **Saqueador** (Scavenger) I–III | espada | monstro morto pode sortear os drops duas vezes (2,5% por nível) | **vale** | **não conta** | longe, um pouco menos despojos |
-| **Conhecimento das Eras** (Knowledge of the Ages) I–III | espada | os drops do inimigo viram XP | **age**: os drops viram orbes de XP, e o JNPC não pega XP | **não conta** (os drops vão para a bolsa) | ⚠️ ao vivo a bolsa não recebe os drops e o XP fica no chão para um jogador perto |
+| **Saqueador** (Scavenger) I–III | espada | monstro morto pode sortear os drops duas vezes (2,5% por nível) | **vale** | **vale** (o evento dos drops do mob é disparado, com a arma de perto na mão) | |
+| **Conhecimento das Eras** (Knowledge of the Ages) I–III | espada | os drops do inimigo viram XP | **evitada** fora do seguir (tag `jnpc_avoided_weapon_enchantments`) | **evitada** | no seguir o jogador está junto e pega o XP |
 | **Remendo Vital** (Life-Mending) I–III | qualquer item com durabilidade | a cura recebida vira reparo dos itens | **age**: a cura do JNPC (comer, regenerar) repara e **ele cura menos** | não conta (a vida longe é calculada) | ⚠️ ao vivo ele pode precisar comer mais |
 | **Fúria do Berserker** (Berserker's Fury) I–III | peitoral | ao tomar dano, gasta vida e ganha força e velocidade (espera de 45 s) | **age** (evento de dano) | não conta | ao vivo o gasto de vida pode pesar com pouca vida |
 | **Espinhos Gelados** (Icy Thorns) I–V | peitoral | deixa lento quem o ataca | vale | não conta | |
 | **Rebote** (Rebounding) I–V | peitoral e calças | empurra para longe quem ataca de perto | vale | não conta | |
 | **Defesas Refletoras** (Reflective Defenses) I–VII | escudo | ataque bloqueado pode ferir o atacante | vale (o JNPC usa escudo) | não conta (longe não há escudo) | |
 | **Pancada de Escudo** (Shield Bash) I–VII | escudo | mais dano ao bater com o escudo | não usa (o JNPC não ataca com escudo) | não usa | |
-| **Crescendo de Virotes** (Crescendo of Bolts) I–V | besta | mais tiros por carga | vale | **não conta** (conta conservadora, como Rajada) | |
+| **Crescendo de Virotes** (Crescendo of Bolts) I–V | besta | mais tiros por carga | vale | **vale** (a carga se divide entre os tiros) | as flechas extras do Crescendo não se gastam no jogo; longe, cada tiro gasta uma (conta conservadora) |
 | **Aljava Infinita** (Endless Quiver) | arco | flechas infinitas (como Infinidade, para todas) | vale | **vale** (`processAmmoUse`) | |
 | **Bênção da Natureza** (Nature's Blessing) | enxada | enxada como farinha de osso | não usa (o JNPC não usa a enxada assim) | não usa | |
 | **Tentação** (Tempting) | enxada | atrai animais de fazenda | só se o JNPC estiver com a enxada na mão | não usa | pode puxar animais na caça; sem efeito conhecido |
@@ -53,10 +53,10 @@ O Apothic Enchanting não muda o que estes encantamentos fazem, só deixa chegar
 
 Golpe Montado, Perdição dos Illagers, Aversão Oculta e Pesca com Lança aparecem só no arquivo de tradução do mod: não existem como encantamento nesta versão (o servidor não os lista).
 
-## 3. Resumo para decidir
+## 3. Decisões do usuário (2026-12-07)
 
-1. **Contar longe os efeitos por evento** (Fervor do Minerador, Dádiva da Terra, Saqueador, Crescendo de Virotes)? Hoje longe rende um pouco menos que ao vivo com esses encantamentos. Contar exige ler os números do encantamento e repetir o efeito na conta, um por um (o mod não oferece uma forma geral).
-2. **Motosserra:** deixar como está e testar, fazer o JNPC "se agachar" ao cortar árvores (a Motosserra não age) ou fazer o JNPC evitar machados com ela?
-3. **Conhecimento das Eras:** ao vivo os drops viram XP que o JNPC não pega. Deixar (o XP vai para um jogador perto) ou fazer o JNPC evitar essa espada?
-4. **Remendo Vital:** ao vivo a cura vira reparo e o JNPC fica com menos vida. Deixar?
-5. **Remendo:** continua sem efeito no JNPC (ele não pega XP). Deixar?
+1. **Efeitos por evento longe: aplicar em todos os casos.** Na conta longe, o mod dispara os mesmos eventos do NeoForge que o jogo dispararia (`jnpc/FarEvents.java`): velocidade de quebra, drops do bloco e drops do mob, com a ferramenta ou a arma na mão só durante o evento. Vale para qualquer mod que use esses eventos. Aviso no README. **Revisão a cada atualização do Apothic Enchanting:** conferir se os efeitos continuam nos mesmos eventos.
+2. **Motosserra:** testada na patrulha; o usuário viu que ela não age no JNPC. Nada a mudar.
+3. **Conhecimento das Eras:** o JNPC evita a arma fora do seguir (tag de encantamento `i_still_here:jnpc_avoided_weapon_enchantments`). Sem outra arma, luta de mão vazia (tira a espada da mão).
+4. **Remendo Vital:** deixar por enquanto; rever no futuro.
+5. **Remendo:** o XP da bolsa entra no jogador na hora do login; o Remendo fica como está.

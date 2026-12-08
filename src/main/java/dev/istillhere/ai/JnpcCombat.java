@@ -433,6 +433,8 @@ public class JnpcCombat {
 		int weapon = CombatEquipment.bestMeleeSlot(jnpc);
 		if (weapon != CombatEquipment.NOT_FOUND) {
 			CombatEquipment.equip(jnpc, weapon);
+		} else {
+			CombatEquipment.putAwayAvoided(jnpc); // sem arma: não bater com a espada evitada (Fase 5)
 		}
 		double distance = jnpc.distanceTo(enemy);
 

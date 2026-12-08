@@ -946,6 +946,14 @@ public final class FarCombat {
 		// Um tiro por puxada completa (20 ticks) ou por carga da besta (Carga Rápida diminui), mais 1 tick
 		// para soltar.
 		int interval = 1 + (crossbow ? CrossbowItem.getChargeDuration(weapon, player) : BowItem.MAX_DRAW_DURATION);
+		if (crossbow) {
+			// Crescendo (Apothic Enchanting): cada carga dá tiros extras, que saem logo em seguida, sem
+			// carregar de novo. A carga se divide entre os tiros (arredondado para cima, mínimo 1 tick).
+			int extra = FarEvents.crescendoShots(level, weapon);
+			if (extra > 0) {
+				interval = Math.max(1, Mth.ceil(interval / (float) (1 + extra)));
+			}
+		}
 		// Atirar não cansa (só o golpe corpo a corpo gasta 0,1).
 		return fight(player, level, mob, entry, perHit, interval, RANGED_APPROACH_TICKS, 0.0F);
 	}
@@ -1245,6 +1253,30 @@ public final class FarCombat {
 		}
 		LootTable table = level.getServer().reloadableRegistries().getLootTable(key);
 		DamageSource source = level.damageSources().playerAttack(player);
+		// A arma de perto vai para a mão principal durante o sorteio (FarEvents.withMainHand): a Pilhagem
+		// da loot table e os mods que agem no LivingDropsEvent (Catador do Apothic Enchanting, gemas do
+		// Apotheosis) leem a arma da mão. Simplificação: a arma de perto mesmo quando a luta foi com o arco.
+		int weaponSlot = CombatEquipment.bestMeleeSlot(player);
+		ItemStack weapon = weaponSlot == CombatEquipment.NOT_FOUND ? ItemStack.EMPTY : player.getInventory().getItem(weaponSlot);
+		return FarEvents.withMainHand(player, weapon, () -> rollTableInHand(player, level, mob, table, source, rolls, overflow));
+	}
+
+	/**
+	 * Os sorteios de {@link #rollTable}, já com a arma na mão principal. Cada sorteio passa pelo
+	 * LivingDropsEvent (FarEvents.livingDrops), como a morte de verdade, e o que sobra vai para a bolsa.
+	 *
+	 * @param player   quem derrotou
+	 * @param level    a dimensão
+	 * @param mob      a cópia do monstro (nunca entra no mundo)
+	 * @param table    a loot table
+	 * @param source   a causa da morte (ataque do jogador)
+	 * @param rolls    quantas vezes sortear
+	 * @param overflow onde pôr o que não coube; {@code null} = perder
+	 * @return {itens que entraram na bolsa, itens que não couberam}
+	 */
+	private static int[] rollTableInHand(ServerPlayer player, ServerLevel level, LivingEntity mob, LootTable table, DamageSource source,
+			int rolls, @Nullable List<ItemStack> overflow) {
+		int[] result = {0, 0};
 		for (int i = 0; i < rolls; i++) {
 			// Os mesmos parâmetros de LivingEntity.dropFromLootTable, com o jogador como quem derrotou
 			// (LAST_DAMAGE_PLAYER: drops "só se morto por jogador" valem, e a Pilhagem da arma conta).
@@ -1257,7 +1289,7 @@ public final class FarCombat {
 					.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player)
 					.withLuck(player.getLuck())
 					.create(LootContextParamSets.ENTITY);
-			for (ItemStack drop : table.getRandomItems(params)) {
+			for (ItemStack drop : FarEvents.livingDrops(player, mob, source, table.getRandomItems(params))) {
 				int count = drop.getCount();
 				ExpeditionBag.insert(player, drop); // insert deixa na pilha só o que não coube
 				result[0] += count - drop.getCount();

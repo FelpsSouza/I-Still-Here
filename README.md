@@ -96,6 +96,7 @@ Se uma tarefa não pode começar (o amigo do "seguir" está offline, não há ma
 - **Minerar, coletar e caçar longe são por valor esperado:** nada é quebrado nem morto no mundo, e os itens são sorteados pelas loot tables reais do jogo.
 - **A patrulha longe** é feita de verdade e acelerada quando ele volta ao mundo: colheita, árvores e replantio.
 - Com a bolsa cheia longe, ele faz a ida e volta ao Baú de Expedição.
+- **Encantamentos e efeitos de outros mods longe:** a conta longe dispara os mesmos eventos do NeoForge que o jogo dispararia ao quebrar um bloco ou derrotar um monstro (velocidade de quebra, drops do bloco, drops do mob). Assim valem longe efeitos como os do Apothic Enchanting (Fervor do Minerador, Dádiva da Terra, Saqueador) e as gemas do Apotheosis. ⚠️ Aviso: longe, quem "quebra" e "derrota" na conta é o próprio jogador, no login. Um mod que mande os drops direto para o inventário (coleta automática) vai pôr esses itens no inventário, e não na bolsa. Um mod que crie coisas no mundo nesses eventos vai criá-las onde o jogador está.
 
 ### Perigo, combate e morte
 
@@ -230,6 +231,7 @@ Nenhum bloco, item ou mob está fixo no código: tudo vem de tags e arquivos em 
 | `tags/entity_type/jnpc_risk_ignored`, `jnpc_risk_own_rules`, `jnpc_unknown_lands_mobs` | Ajustes do cálculo de perigo. |
 | `tags/entity_type/jnpc_hunt_unavailable` | Mobs que o livro recusa com "não é possível caçar ... no momento" (padrão: Phantom). |
 | `tags/potion/jnpc_blocked` | Poções que ele nunca joga. |
+| `tags/enchantment/jnpc_avoided_weapon_enchantments` | Encantamentos que fazem o JNPC evitar a arma fora do "seguir" (padrão: Conhecimento das Eras do Apothic Enchanting, que troca os drops por XP). |
 
 ---
 

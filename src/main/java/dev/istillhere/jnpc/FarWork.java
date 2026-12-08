@@ -359,7 +359,11 @@ public final class FarWork {
 			// Drops pela loot table do bloco, como Block.getDrops ao quebrar (com quem quebrou e a ferramenta).
 			List<ItemStack> overflow = new ArrayList<>();
 			if (blockDrops) {
-				for (ItemStack drop : Block.getDrops(state, level, pos, null, player, tool)) {
+				// O BlockDropsEvent é disparado como ao quebrar de verdade (FarEvents): encantamentos de
+				// mods que agem nele (ex.: Dádiva da Terra do Apothic Enchanting) valem longe também.
+				FarEvents.BlockResult result = FarEvents.blockDrops(player, level, pos, state,
+						Block.getDrops(state, level, pos, null, player, tool), tool);
+				for (ItemStack drop : result.items()) {
 					int count = drop.getCount();
 					ExpeditionBag.insert(player, drop); // diminui "drop" no que coube
 					items += count - drop.getCount();
@@ -367,10 +371,9 @@ public final class FarWork {
 						overflow.add(drop); // não coube: espera o depósito
 					}
 				}
-				// XP: o mesmo cálculo do BlockDropsEvent do NeoForge (XP do bloco + efeitos de encantamento).
-				int blockXp = EnchantmentHelper.processBlockExperience(level, tool, state.getExpDrop(level, pos, null, player, tool));
-				ExpeditionBag.addXp(player, blockXp);
-				xp += Math.max(0, blockXp);
+				// XP: o do evento (XP do bloco + efeitos de encantamento, calculado pelo NeoForge).
+				ExpeditionBag.addXp(player, result.xp());
+				xp += result.xp();
 			}
 			// Desgaste: 1 ponto por bloco com dureza maior que zero (como Item.mineBlock das ferramentas).
 			// Aos poucos, para a ferramenta parar no limite da config; o extra do JNPC entra no fim, sobre
@@ -556,9 +559,11 @@ public final class FarWork {
 	 * certa) ou 100.
 	 *
 	 * <p>Fica de fora o que depende do momento (efeitos de Pressa e Fadiga, estar na água ou no ar):
-	 * longe o JNPC é tratado como de pé no chão, sem efeitos.
+	 * longe o JNPC é tratado como de pé no chão, sem efeitos. Entra, sim, o evento de velocidade de
+	 * mineração do NeoForge (FarEvents.breakSpeed), onde mods como o Apothic Enchanting (Fervor do
+	 * Minerador) mudam a velocidade: a ferramenta vai para a mão principal só durante o evento.
 	 *
-	 * @param player o jogador (só para o "ferramenta certa" do NeoForge)
+	 * @param player o jogador (o "ferramenta certa" do NeoForge e o evento de velocidade)
 	 * @param level  o mundo
 	 * @param pos    uma posição qualquer (a dureza de alguns blocos de mods depende dela)
 	 * @param state  o bloco
@@ -584,6 +589,12 @@ public final class FarWork {
 				}
 			});
 			speed += bonus[0];
+		}
+		// O evento de velocidade de mineração (PlayerEvent.BreakSpeed), como Player.getDestroySpeed faz:
+		// o Fervor do Minerador do Apothic Enchanting e outros mods mudam a velocidade aqui.
+		speed = FarEvents.breakSpeed(player, state, pos, tool, speed);
+		if (speed <= 0.0F) {
+			return -1.0; // um mod proibiu quebrar (ou zerou a velocidade): conta como inquebrável
 		}
 		boolean correct = !state.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(state));
 		float progress = speed / hardness / (correct ? CORRECT_TOOL_DIVISOR : WRONG_TOOL_DIVISOR);

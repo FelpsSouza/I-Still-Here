@@ -15,7 +15,11 @@
 package dev.istillhere.ai;
 
 import dev.istillhere.jnpc.JnpcPlayer;
+import dev.istillhere.IStillHere;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -24,6 +28,8 @@ import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 /**
  * Ajudantes de equipamento de combate. Só métodos estáticos.
@@ -35,6 +41,17 @@ public final class CombatEquipment {
 
 	/** Valor de "não achou" nas buscas por posição do inventário. */
 	public static final int NOT_FOUND = -1;
+
+	/**
+	 * Tag de encantamentos (data/i_still_here/tags/enchantment/jnpc_avoided_weapon_enchantments.json):
+	 * uma arma com um deles só é usada pelo JNPC quando ele está SEGUINDO um jogador (Fase 5, decisão do
+	 * usuário de 2026-12-07). Começa com o Conhecimento das Eras do Apothic Enchanting, que troca os
+	 * drops do mob por bolinhas de XP: na patrulha, na caça e longe, isso tiraria os itens da bolsa (e,
+	 * longe, criaria as bolinhas onde o dono está). No seguir, o jogador está junto e pega o XP.
+	 * O host pode acrescentar outros encantamentos por datapack.
+	 */
+	public static final TagKey<Enchantment> AVOIDED_WEAPON_ENCHANTMENTS = TagKey.create(Registries.ENCHANTMENT,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_avoided_weapon_enchantments"));
 
 	/** Classe só de métodos estáticos: ninguém cria um objeto dela. */
 	private CombatEquipment() {
@@ -77,6 +94,9 @@ public final class CombatEquipment {
 	 * <p>Recebe um ServerPlayer (e não só o JnpcPlayer) porque o combate esperado da Fase 4 (FarCombat)
 	 * também roda sobre o jogador real, no login, com o mesmo inventário.
 	 *
+	 * <p>Armas com encantamento da tag {@link #AVOIDED_WEAPON_ENCHANTMENTS} ficam de fora, a não ser
+	 * que o JNPC esteja seguindo um jogador (longe, nunca está: o cálculo roda sobre o jogador real).
+	 *
 	 * @param jnpc o JNPC (ou o jogador, no cálculo do tempo longe)
 	 * @return a posição no inventário, ou {@link #NOT_FOUND} se nada é melhor que a mão vazia
 	 */
@@ -84,9 +104,10 @@ public final class CombatEquipment {
 		Inventory inventory = jnpc.getInventory();
 		double best = meleeScore(jnpc, ItemStack.EMPTY); // a mão vazia é a referência
 		int bestSlot = NOT_FOUND;
+		boolean following = isFollowing(jnpc);
 		for (int slot = 0; slot < MAIN_INVENTORY_SIZE; slot++) {
 			ItemStack stack = inventory.getItem(slot);
-			if (stack.isEmpty() || !hasDurabilityLeft(stack)) {
+			if (stack.isEmpty() || !hasDurabilityLeft(stack) || (!following && isAvoided(stack))) {
 				continue;
 			}
 			double score = meleeScore(jnpc, stack);
@@ -98,10 +119,32 @@ public final class CombatEquipment {
 		// Empate com o item que já está na mão: fica com ele (evita trocar de item à toa).
 		int selected = inventory.getSelectedSlot();
 		if (bestSlot != NOT_FOUND && bestSlot != selected && hasDurabilityLeft(inventory.getItem(selected))
+				&& (following || !isAvoided(inventory.getItem(selected)))
 				&& meleeScore(jnpc, inventory.getItem(selected)) >= best) {
 			return selected;
 		}
 		return bestSlot;
+	}
+
+	/**
+	 * Diz se o JNPC está seguindo um jogador agora (o único caso em que as armas da tag
+	 * {@link #AVOIDED_WEAPON_ENCHANTMENTS} valem). O jogador real (cálculo longe, no login) nunca está.
+	 *
+	 * @param jnpc o JNPC (ou o jogador)
+	 * @return {@code true} se o comportamento atual é o seguir
+	 */
+	private static boolean isFollowing(ServerPlayer jnpc) {
+		return jnpc instanceof JnpcPlayer fake && fake.brain() != null && fake.brain().behavior() instanceof FollowBehavior;
+	}
+
+	/**
+	 * Diz se a arma tem um encantamento da tag {@link #AVOIDED_WEAPON_ENCHANTMENTS}.
+	 *
+	 * @param stack a arma
+	 * @return {@code true} se o JNPC deve evitá-la fora do seguir
+	 */
+	public static boolean isAvoided(ItemStack stack) {
+		return EnchantmentHelper.hasTag(stack, AVOIDED_WEAPON_ENCHANTMENTS);
 	}
 
 	/**
@@ -148,6 +191,35 @@ public final class CombatEquipment {
 	public static boolean hasShield(JnpcPlayer jnpc) {
 		ItemStack offhand = jnpc.getOffhandItem();
 		return offhand.has(DataComponents.BLOCKS_ATTACKS) && hasDurabilityLeft(offhand);
+	}
+
+	/**
+	 * Tira da mão uma arma que o JNPC deve evitar ({@link #AVOIDED_WEAPON_ENCHANTMENTS}) quando não há
+	 * arma melhor para pôr no lugar (sem isso, o JNPC "de mão vazia" bateria com a arma que estava na
+	 * mão). Escolhe outra posição da barra de atalho: de preferência vazia, senão a primeira com um item
+	 * que não seja evitado. Nada muda se ele está seguindo um jogador.
+	 *
+	 * @param jnpc o JNPC
+	 */
+	public static void putAwayAvoided(JnpcPlayer jnpc) {
+		Inventory inventory = jnpc.getInventory();
+		if (isFollowing(jnpc) || !isAvoided(inventory.getSelectedItem())) {
+			return;
+		}
+		int fallback = NOT_FOUND;
+		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
+			ItemStack stack = inventory.getItem(slot);
+			if (stack.isEmpty()) {
+				inventory.setSelectedSlot(slot);
+				return;
+			}
+			if (fallback == NOT_FOUND && !isAvoided(stack)) {
+				fallback = slot;
+			}
+		}
+		if (fallback != NOT_FOUND) {
+			inventory.setSelectedSlot(fallback);
+		}
 	}
 
 	/**

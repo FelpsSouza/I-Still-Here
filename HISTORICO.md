@@ -369,6 +369,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** um mundo novo (`level-name=ish_only` no `server.properties`) e as pastas `mods` do servidor e do Bob trocadas por pastas vazias só durante o teste; depois tudo voltou e o mundo novo foi apagado.
 **Lição:** antes de tirar mods de um servidor, troque de mundo; um mundo aberto sem um mod perde o conteúdo daquele mod.
 
+### Efeitos de encantamento que só existiam ao vivo
+**Problema:** com o JNPC longe, a Dádiva da Terra, o Fervor do Minerador, o Saqueador e o Crescendo não contavam, e o rendimento longe ficava menor que ao vivo.
+**Causa:** esses efeitos não estão nas loot tables. O mod os aplica nos eventos que o jogo dispara ao quebrar um bloco ou matar um mob, e a conta longe sorteava as loot tables direto, sem eventos. Pior: a Pilhagem longe lia a arma da mão do jogador no login, que podia ser qualquer coisa.
+**Solução:** `jnpc/FarEvents.java` dispara os mesmos eventos (velocidade de quebra, drops do bloco, drops do mob) com itens que nunca entram no mundo. A ferramenta ou a arma vai para a mão principal só durante o evento e volta no mesmo instante. A espada com Conhecimento das Eras, que troca os drops por XP no chão, passou a ser evitada fora do seguir. Testado: 193 pedras longe com Dádiva da Terra alta deram 699 itens; 2 zumbis com Saqueador deram 8 carnes podres (o máximo sem ele é 4); a espada evitada ficou sem desgaste.
+**Lição:** quando um efeito de mod não aparece na conta longe, procure o evento em que ele age e dispare o evento, em vez de copiar a regra de cada mod.
+
 ---
 
 ## Lições gerais
