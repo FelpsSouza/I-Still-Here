@@ -51,6 +51,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball;
@@ -77,7 +78,9 @@ public class JnpcCombat {
 		/** Invasor dentro do raio da patrulha ativa. */
 		INVADER,
 		/** Animal escolhido pelo HuntWork (caça). */
-		HUNT
+		HUNT,
+		/** Um jogador o atacou e a chance de vencê-lo é boa (PlayerThreat, 2026-12-08). */
+		PLAYER
 	}
 
 	/**
@@ -132,6 +135,16 @@ public class JnpcCombat {
 	 */
 	public static final TagKey<EntityType<?>> LONG_SIGHT_TARGETS = TagKey.create(Registries.ENTITY_TYPE,
 			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_long_sight_targets"));
+
+	/**
+	 * Tag dos mobs que o JNPC ataca correndo até eles, sempre de perto (pedido do usuário em 2026-12-08,
+	 * opção 1 para a cocatriz do Ice and Fire): o olhar da cocatriz fere de longe, sem um "atacante" que
+	 * a autodefesa reconheça, e só funciona a mais de 5 blocos. Quando um mob da tag tem o JNPC como alvo
+	 * (combat.rush_distance), vira autodefesa: correr até ele e espada, nunca arco.
+	 * Arquivo: data/i_still_here/tags/entity_type/jnpc_rush_targets.json.
+	 */
+	public static final TagKey<EntityType<?>> RUSH_TARGETS = TagKey.create(Registries.ENTITY_TYPE,
+			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "jnpc_rush_targets"));
 
 	/**
 	 * Quanto tempo (ticks) o JNPC desiste de correr atrás de um inimigo que ele percebeu que não vai
@@ -382,6 +395,8 @@ public class JnpcCombat {
 			this.retreat(this.target);
 		} else if (CombatTargets.isCreeper(this.target)) {
 			this.fightCreeper((Creeper) this.target);
+		} else if (this.target.is(RUSH_TARGETS)) {
+			this.fightMelee(this.target); // cocatriz: sempre de perto (de longe o olhar dela fere)
 		} else if (this.canShoot(this.target) || this.shouldLongShot(this.target)) {
 			this.fightRanged(this.target);
 		} else if (this.shouldKeepRange(this.target)) {
@@ -431,6 +446,9 @@ public class JnpcCombat {
 		if (this.brain.jnpc().tickCount % INVADER_SCAN_INTERVAL_TICKS == 0 && this.acquireCreeperThreat()) {
 			return; // creeper vindo para cima: vem antes de tudo, em qualquer tarefa
 		}
+		if (this.brain.jnpc().tickCount % INVADER_SCAN_INTERVAL_TICKS == 0 && this.acquireRushThreat()) {
+			return; // cocatriz (e outros da tag) mirando o JNPC: correr até ela
+		}
 		JnpcBehavior behavior = this.brain.behavior();
 		if (behavior instanceof FollowBehavior follow) {
 			this.acquireFollowTarget(follow);
@@ -461,6 +479,56 @@ public class JnpcCombat {
 					return true;
 				})
 				.orElse(false);
+	}
+
+	/**
+	 * Mob da tag {@link #RUSH_TARGETS} que tem o JNPC como alvo, a até combat.rush_distance e à vista:
+	 * vira o inimigo atual, como autodefesa, em qualquer tarefa. Na patrulha pacífica (e nos mobs de quem
+	 * ele foge) fica de fora: ali quem cuida é a fuga.
+	 *
+	 * @return {@code true} se achou um e o pôs como inimigo
+	 */
+	private boolean acquireRushThreat() {
+		JnpcPlayer jnpc = this.brain.jnpc();
+		double range = IStillHereConfig.COMBAT_RUSH_DISTANCE.get();
+		return jnpc.level().getEntitiesOfClass(Mob.class, jnpc.getBoundingBox().inflate(range), mob ->
+						mob.is(RUSH_TARGETS) && mob.isAlive() && mob.getTarget() == jnpc
+								&& jnpc.distanceToSqr(mob) <= range * range && jnpc.hasLineOfSight(mob)
+								&& !this.brain.raiders().shouldFlee(mob))
+				.stream()
+				.min(Comparator.comparingDouble(jnpc::distanceToSqr))
+				.map(mob -> {
+					this.setTarget(mob, Reason.SELF_DEFENSE);
+					return true;
+				})
+				.orElse(false);
+	}
+
+	/**
+	 * Um jogador o atacou e a chance de vencê-lo é boa ({@link PlayerThreat}): ele vira o inimigo atual.
+	 * Passa na frente de qualquer luta, menos de outra autodefesa ou de outro jogador.
+	 *
+	 * @param player o jogador
+	 */
+	public void defendAgainstPlayer(net.minecraft.world.entity.player.Player player) {
+		if (this.target == player) {
+			return;
+		}
+		if (this.target == null || (this.reason != Reason.SELF_DEFENSE && this.reason != Reason.PLAYER)
+				|| this.brain.raiders().isCornered()) {
+			this.setTarget(player, Reason.PLAYER);
+		}
+	}
+
+	/**
+	 * Larga a luta contra este jogador, se for ele o inimigo atual (a chance caiu e o JNPC vai fugir).
+	 *
+	 * @param player o jogador
+	 */
+	public void dropPlayer(net.minecraft.world.entity.player.Player player) {
+		if (this.target == player) {
+			this.clear();
+		}
 	}
 
 	/**
@@ -556,9 +624,24 @@ public class JnpcCombat {
 			return enemy.isAlive() && !enemy.isRemoved() && enemy.level() == jnpc.level() && this.ticksWithoutHit <= IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)
 					&& !this.isLowHealth() && this.brain.home().horizontalDistanceTo(enemy) <= this.huntRadius + INVADER_RADIUS_TOLERANCE;
 		}
+		if (this.reason == Reason.PLAYER) {
+			// Jogador: as regras de CombatTargets (que nunca aceitam jogadores) não valem aqui. A luta acaba
+			// se ele sair do jogo, virar espectador ou criativo, for para longe ou não levar dano por um tempo.
+			boolean playing = !(enemy instanceof net.minecraft.world.entity.player.Player player)
+					|| (!player.isSpectator() && !player.getAbilities().invulnerable);
+			return enemy.isAlive() && !enemy.isRemoved() && enemy.level() == jnpc.level() && playing
+					&& this.ticksWithoutHit <= IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)
+					&& this.isWithinPursuit(enemy);
+		}
 		// Autodefesa aceita também neutros e golems que estão atrás do JNPC (isSelfDefenseTarget); quando
 		// o mob se acalma (larga o JNPC como alvo), a luta acaba.
 		boolean allowed = this.reason == Reason.SELF_DEFENSE ? CombatTargets.isSelfDefenseTarget(enemy, jnpc) : CombatTargets.isValidTarget(enemy);
+		// Cocatriz (tag RUSH_TARGETS): ela troca de alvo a toda hora (o alvo fica vazio e volta, visto no
+		// teste). Depois de começar a correr até ela, a luta continua mesmo sem ela mirá-lo agora, desde que
+		// não seja de ninguém (domesticada).
+		if (!allowed && this.reason == Reason.SELF_DEFENSE && enemy.is(RUSH_TARGETS) && enemy.isAlive()) {
+			allowed = !(enemy instanceof net.minecraft.world.entity.OwnableEntity ownable && ownable.getOwnerReference() != null);
+		}
 		if (!allowed || enemy.level() != jnpc.level() || this.ticksWithoutHit > IStillHereConfig.ticks(IStillHereConfig.COMBAT_GIVE_UP_SECONDS)) {
 			return false;
 		}
@@ -575,7 +658,7 @@ public class JnpcCombat {
 				yield player != null && player.level() == jnpc.level() && jnpc.distanceToSqr(player) <= limit * limit;
 			}
 			case INVADER -> this.brain.currentPatrol() instanceof PatrolBehavior && this.isWithinPursuit(enemy);
-			case HUNT -> true; // já tratado acima
+			case HUNT, PLAYER -> true; // já tratados acima
 		};
 	}
 
@@ -628,6 +711,8 @@ public class JnpcCombat {
 		if (!jnpc.isWithinEntityInteractionRange(enemy, 0.0)) {
 			boolean pathFound = true;
 			if (!navigator.isMoving() || this.ticks % REPATH_INTERVAL_TICKS == 0) {
+				// Correr + pular é só da fuga do ciclope por enquanto (decisão do usuário em 2026-12-08); a
+				// cocatriz é alcançada só correndo.
 				pathFound = navigator.moveTo(enemy.blockPosition(), 1, distance > SPRINT_DISTANCE);
 			}
 			if (this.reason != Reason.HUNT) {
@@ -725,7 +810,8 @@ public class JnpcCombat {
 		return switch (this.reason) {
 			case INVADER -> !(this.brain.currentPatrol() instanceof PatrolBehavior patrol)
 					|| this.brain.home().horizontalDistanceTo(enemy) > patrol.radius() + INVADER_RADIUS_TOLERANCE;
-			case SELF_DEFENSE -> this.brain.jnpc().distanceTo(enemy) > IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get();
+			case SELF_DEFENSE, PLAYER -> this.brain.jnpc().distanceTo(enemy) > (enemy.is(RUSH_TARGETS)
+					? IStillHereConfig.COMBAT_RUSH_DISTANCE.get() : IStillHereConfig.COMBAT_SELF_DEFENSE_RANGE.get());
 			default -> false;
 		};
 	}

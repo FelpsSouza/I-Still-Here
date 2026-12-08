@@ -440,6 +440,12 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue RAIDS_CORNERED_AFTER_SECONDS;
 	/** raids.cornered_seconds (Fase 5, etapa 7): Por quantos segundos o JNPC encurralado luta antes de tentar fugir de novo. */
 	public static final ModConfigSpec.DoubleValue RAIDS_CORNERED_SECONDS;
+	/** raids.after_flee_wait_seconds (Fase 5, PRIORIDADES item 6, 2026-12-08): Depois de uma fuga, o JNPC espera parado, observando, este tempo antes de voltar à tarefa. */
+	public static final ModConfigSpec.DoubleValue RAIDS_AFTER_FLEE_WAIT_SECONDS;
+	/** raids.after_flee_max_wait_seconds (Fase 5, PRIORIDADES item 6, 2026-12-08): Teto da espera depois de uma fuga, mesmo com o perigo ainda à vista. */
+	public static final ModConfigSpec.DoubleValue RAIDS_AFTER_FLEE_MAX_WAIT_SECONDS;
+	/** raids.edge_drop_blocks (Fase 5, PRIORIDADES item 7, 2026-12-08): Beira alta = queda de pelo menos tantos blocos ao lado do JNPC; fugindo numa beira assim, ele se considera encurralado. */
+	public static final ModConfigSpec.IntValue RAIDS_EDGE_DROP_BLOCKS;
 	/** combat.self_defense_range (Fase 5, etapa 7): Autodefesa: o JNPC revida um mob que o atacou só até esta distância (blocos). */
 	public static final ModConfigSpec.DoubleValue COMBAT_SELF_DEFENSE_RANGE;
 	/** combat.give_up_seconds (Fase 5, etapa 7): O JNPC desiste de um inimigo depois de tantos segundos sem conseguir acertá-lo (inalcançável, fugindo). */
@@ -462,6 +468,12 @@ public final class IStillHereConfig {
 	public static final ModConfigSpec.DoubleValue COMBAT_ENDERMAN_LEG_AIM_CHANCE;
 	/** combat.long_shot_max_distance (Fase 5, pedido do usuário em 2026-12-08): Já lutando e sem conseguir alcançar o inimigo (passou do limite da perseguição), o JNPC para e atira em parábola até esta distância (blocos); mais longe, desiste de vez. */
 	public static final ModConfigSpec.DoubleValue COMBAT_LONG_SHOT_MAX_DISTANCE;
+	/** combat.player_min_win_chance (Fase 5, pedido do usuário em 2026-12-08): Atacado por um jogador, o JNPC luta se a chance de vencer for ao menos esta (0 a 1); abaixo, foge. */
+	public static final ModConfigSpec.DoubleValue COMBAT_PLAYER_MIN_WIN_CHANCE;
+	/** combat.player_flee_seconds (Fase 5, pedido do usuário em 2026-12-08): Depois do último golpe de um jogador do qual fugiu, o JNPC continua fugindo dele por este tempo (segundos). */
+	public static final ModConfigSpec.DoubleValue COMBAT_PLAYER_FLEE_SECONDS;
+	/** combat.rush_distance (Fase 5, pedido do usuário em 2026-12-08): Mobs da tag jnpc_rush_targets que miram o JNPC até esta distância (blocos) são atacados de perto, correndo. */
+	public static final ModConfigSpec.DoubleValue COMBAT_RUSH_DISTANCE;
 	/** combat.long_sight_distance (Fase 5, pedido do usuário em 2026-12-08): Mobs da tag jnpc_long_sight_targets (ghast, blaze) são notados e atacados até esta distância (blocos). */
 	public static final ModConfigSpec.DoubleValue COMBAT_LONG_SIGHT_DISTANCE;
 	/** combat.enderman_min_win_chance (Fase 5, pedido do usuário em 2026-12-08): Com chance de vencer um homem do Fim abaixo disto (0 a 1), o JNPC evita provocá-lo: desvia o olhar para os pés dele. O mob ainda pode ficar bravo por outros motivos. */
@@ -691,6 +703,15 @@ public final class IStillHereConfig {
 		RAIDS_CORNERED_SECONDS = register(builder
 				.comment("Por quantos segundos o JNPC encurralado luta antes de tentar fugir de novo.")
 				.defineInRange("cornered_seconds", 10.0, 1.0, 120.0));
+		RAIDS_AFTER_FLEE_WAIT_SECONDS = register(builder
+				.comment("Depois de uma fuga, o JNPC espera parado, olhando para onde estava o perigo, este tempo (segundos) antes de voltar à tarefa. Se o perigo aparecer de novo, volta a fugir. Evita voltar ao trabalho e fugir de novo logo em seguida. 0 = volta na hora.")
+				.defineInRange("after_flee_wait_seconds", 5.0, 0.0, 120.0));
+		RAIDS_AFTER_FLEE_MAX_WAIT_SECONDS = register(builder
+				.comment("Enquanto o perigo do qual o JNPC fugiu continua vivo e à vista (a até raids.chased_flee_distance), a espera depois da fuga se renova; este é o teto dela (segundos). Passado o teto, ele volta à tarefa (a fuga recomeça se o perigo vier atrás dele).")
+				.defineInRange("after_flee_max_wait_seconds", 60.0, 0.0, 600.0));
+		RAIDS_EDGE_DROP_BLOCKS = register(builder
+				.comment("Fugindo, se ao lado do JNPC há uma queda de pelo menos tantos blocos (uma beira alta), ele se considera encurralado e se defende ali, em vez de arriscar cair (um golpe ou uma flecha o empurraria). 0 = desligado.")
+				.defineInRange("edge_drop_blocks", 4, 0, 64));
 		builder.pop();
 
 		builder.comment("Combate do JNPC (autodefesa, patrulha ativa e defesa no seguir): distâncias de luta, creeper, arco e escudo.").push("combat");
@@ -730,6 +751,15 @@ public final class IStillHereConfig {
 		COMBAT_LONG_SHOT_MAX_DISTANCE = register(builder
 				.comment("Já lutando, quando percebe que não vai alcançar o inimigo (passou do limite da perseguição, não há caminho, ou o inimigo se afasta mais rápido), o JNPC para, mira e atira em parábola com arco ou besta (compensando a queda da flecha) até esta distância (blocos). Mais longe que isso e fora do limite da perseguição, desiste do inimigo de vez. Acerta menos que o tiro normal.")
 				.defineInRange("long_shot_max_distance", 59.0, 5.0, 100.0));
+		COMBAT_PLAYER_MIN_WIN_CHANCE = register(builder
+				.comment("Atacado por um jogador (com a gamerule pvp ligada), o JNPC faz a conta da chance de vencer (a arma e a armadura reais dos dois, a mesma conta das lutas longe) e luta se ela for ao menos esta (0 a 1). Abaixo, foge do jogador. 0 = sempre luta; 1 = quase sempre foge.")
+				.defineInRange("player_min_win_chance", 0.55, 0.0, 1.0));
+		COMBAT_PLAYER_FLEE_SECONDS = register(builder
+				.comment("Depois do último golpe de um jogador do qual fugiu, o JNPC continua fugindo dele (enquanto o jogador estiver a até raids.flee_distance) por este tempo (segundos).")
+				.defineInRange("player_flee_seconds", 30.0, 1.0, 600.0));
+		COMBAT_RUSH_DISTANCE = register(builder
+				.comment("Mobs da tag jnpc_rush_targets (padrão: a cocatriz do Ice and Fire, cujo olhar fere de longe e para de perto) que têm o JNPC como alvo, a até esta distância (blocos) e à vista, viram alvo da autodefesa: o JNPC corre até eles e luta de espada, nunca de arco.")
+				.defineInRange("rush_distance", 48.0, 4.0, 128.0));
 		COMBAT_LONG_SIGHT_DISTANCE = register(builder
 				.comment("Mobs da tag jnpc_long_sight_targets (ghast e blaze, que veem e atacam o jogador de muito longe): o JNPC os nota até esta distância (blocos) e ataca primeiro, mesmo sem ser provocado. Ele tenta chegar perto para atirar com mais precisão; se não consegue, atira em parábola.")
 				.defineInRange("long_sight_distance", 59.0, 4.0, 128.0));

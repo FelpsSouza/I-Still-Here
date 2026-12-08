@@ -1625,15 +1625,85 @@ public final class FarCombat {
 		if (foe == null) {
 			return 0.0;
 		}
-		if (foe.damage() <= 0.0F) {
+		return chanceFromDamage(player.getHealth(), foe.damage());
+	}
+
+	/**
+	 * A chance (0 a 1) de vencer uma luta em que se espera tomar {@code damage} de dano tendo
+	 * {@code health} de vida, com a variação {@code risk.damage_variation} (a conta está em
+	 * {@link #winChance}).
+	 *
+	 * @param health a vida atual
+	 * @param damage o dano esperado na luta
+	 * @return a chance, de 0 a 1
+	 */
+	private static double chanceFromDamage(float health, float damage) {
+		if (damage <= 0.0F) {
 			return 1.0;
 		}
-		double ratio = player.getHealth() / foe.damage();
+		double ratio = health / damage;
 		double variation = IStillHereConfig.RISK_DAMAGE_VARIATION.get();
 		if (variation <= 0.0) {
 			return ratio > 1.0 ? 1.0 : 0.0;
 		}
 		return Mth.clamp(((ratio - 1.0) / variation + 1.0) / 2.0, 0.0, 1.0);
+	}
+
+	/**
+	 * A chance (0 a 1) de o JNPC vencer agora uma luta corpo a corpo contra um JOGADOR que o atacou
+	 * (pedido do usuário em 2026-12-08: fugir ou lutar "com base nas chances de DPS"). Usada por
+	 * {@code PlayerThreat}.
+	 *
+	 * <p>A CONTA, com os dois de verdade (não uma cópia, como nos mobs):
+	 * <ol>
+	 *   <li>golpes do JNPC: a melhor arma de perto, com os encantamentos de dano contra o jogador e a
+	 *       armadura e a proteção do jogador; quantos golpes para tirar a vida ATUAL do jogador, um a cada
+	 *       carga da arma + a espera a mais do JNPC (combat.melee_extra_delay_seconds);</li>
+	 *   <li>golpes do jogador: a arma que ele tem na mão agora (atributos dele), contra a armadura e a
+	 *       proteção do JNPC, um a cada carga da arma (um jogador real não espera a mais), durante o tempo
+	 *       que o JNPC leva para vencê-lo;</li>
+	 *   <li>a mesma chance das lutas longe ({@link #chanceFromDamage}).</li>
+	 * </ol>
+	 * Simplificações: supõe luta corpo a corpo (um jogador de arco não entra na conta) e golpes sempre
+	 * acertando. Jogador que o JNPC não fere (criativo, invulnerável, armadura que absorve tudo) dá 0.
+	 *
+	 * @param jnpc     o JNPC
+	 * @param attacker o jogador que o atacou
+	 * @return a chance de vencer, de 0 a 1
+	 */
+	public static double winChanceAgainstPlayer(ServerPlayer jnpc, net.minecraft.world.entity.player.Player attacker) {
+		if (attacker.getAbilities().invulnerable || attacker.isInvulnerable() || attacker.isSpectator()) {
+			return 0.0;
+		}
+		ServerLevel level = jnpc.level();
+		// --- Golpes do JNPC no jogador.
+		int weaponSlot = CombatEquipment.bestMeleeSlot(jnpc);
+		ItemStack weapon = weaponSlot == CombatEquipment.NOT_FOUND ? ItemStack.EMPTY : jnpc.getInventory().getItem(weaponSlot);
+		float baseDamage = (float) withWeapon(jnpc, weapon, Attributes.ATTACK_DAMAGE);
+		double speed = withWeapon(jnpc, weapon, Attributes.ATTACK_SPEED);
+		DamageSource jnpcHit = level.damageSources().playerAttack(jnpc);
+		float withEnchants = weapon.isEmpty() ? baseDamage : EnchantmentHelper.modifyDamage(level, weapon, attacker, jnpcHit, baseDamage);
+		float afterArmor = CombatRules.getDamageAfterAbsorb(attacker, withEnchants, jnpcHit, attacker.getArmorValue(),
+				(float) attacker.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+		float perHit = CombatRules.getDamageAfterMagicAbsorb(afterArmor, EnchantmentHelper.getDamageProtection(level, attacker, jnpcHit));
+		if (perHit <= 0.0F) {
+			return 0.0;
+		}
+		int attacks = Mth.ceil(attacker.getHealth() / perHit);
+		int jnpcInterval = Math.max(1, Mth.ceil(20.0 / Math.max(0.1, speed))) + JnpcCombat.extraDelayTicks();
+		int fightTicks = attacks * jnpcInterval;
+		// --- Golpes do jogador no JNPC (atributos dele com a arma que está na mão).
+		DamageSource playerHit = level.damageSources().playerAttack(attacker);
+		float attackerBase = (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
+		ItemStack attackerWeapon = attacker.getMainHandItem();
+		float attackerWithEnchants = attackerWeapon.isEmpty() ? attackerBase
+				: EnchantmentHelper.modifyDamage(level, attackerWeapon, jnpc, playerHit, attackerBase);
+		float attackerAfterArmor = CombatRules.getDamageAfterAbsorb(jnpc, attackerWithEnchants, playerHit, jnpc.getArmorValue(),
+				(float) jnpc.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+		float attackerPerHit = CombatRules.getDamageAfterMagicAbsorb(attackerAfterArmor, EnchantmentHelper.getDamageProtection(level, jnpc, playerHit));
+		int attackerInterval = Math.max(1, Mth.ceil(20.0 / Math.max(0.1, attacker.getAttributeValue(Attributes.ATTACK_SPEED))));
+		int attackerHits = 1 + (fightTicks - 1) / attackerInterval; // o primeiro golpe dele chega junto
+		return chanceFromDamage(jnpc.getHealth(), Math.max(0.0F, attackerPerHit) * attackerHits);
 	}
 
 	/**

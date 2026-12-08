@@ -206,6 +206,18 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
 - **Reação a jogador que ataca o JNPC:** hoje ele não reage (jogadores estão fora da autodefesa).
 - **Telemetria antes do release** (pergunta do usuário): coleta de eventos do jogo enviada a uma plataforma online, para análises. Ver a resposta dada ao usuário; decidir antes do release.
 - Observação do usuário: o JNPC não precisa estar sendo perseguido por um inimigo para acertá-lo em parábola de longe, basta já estar lutando com ele.
+- **Limitação do homem do Fim aceita (2026-12-08), a rever:** olhando para os pés de um homem do Fim, o JNPC não mira outro alvo na mesma direção.
+- **Telemetria (respostas do usuário em 2026-12-08), resolver antes do release final:** só eventos e comportamento dos JNPCs; os dados ficam num **repositório público** para análise; nomes de jogadores e dados protegidos não são compartilhados e são **descartados antes de serem exibidos**. A conferir antes: as regras atuais da Mojang, do CurseForge e da Modrinth; a LGPD e o GDPR (UUID e IP também contam como dados pessoais); a escolha de ligar ou desligar (de preferência desligado por padrão, ou decidido pelo host).
+
+**Teste dos monstros, 4ª rodada (2026-12-08).** Pedidos do usuário: cocatriz, opção 1 (correr até ela e lutar de espada; correr + pular fica só no ciclope); jogador atacando: o JNPC usa as regras de preservar a vida (fugir ou lutar pela chance); notas do `PRIORIDADES.md` nos itens 6 (esperar e observar depois de fugir) e 7 (beira alta = encurralado). **Testes com jogadores: esperar um jogador real agir** (não simular com `/damage`).
+
+| Teste | Esperado | Aconteceu |
+|---|---|---|
+| Cocatriz mirando o JNPC | correr até ela, espada | ✅ depois da correção do alvo que pisca: abatida até 1,7 de vida; o JNPC caiu para 5,3 |
+| Ciclope com a espera depois da fuga (1ª versão, 5 s fixos) | não voltar ao perigo | ❌ voltou à base, foi pego |
+| Ciclope com a espera renovada enquanto o vê | ficar longe observando | ✅ 45–50 blocos, vida cheia por 45 s |
+| Pillager, JNPC numa plataforma 3x3 a 5 blocos do chão | beira = encurralado, defender | ✅ abatido com o arco, sem dano, sem queda |
+| Jogador real ataca o JNPC | lutar (chance ≥ 55%) ou fugir | ⏳ esperando o teste do usuário |
 
 **Atualizações futuras pedidas nesta rodada (levar ao `DESIGN.md` no fechamento):**
 - **Kiting:** sempre tentar manter uma distância segura do monstro, com uma chance sorteada de o JNPC não fazer isso, para a luta continuar justa (o monstro precisa poder acertá-lo).

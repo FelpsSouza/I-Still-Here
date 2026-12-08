@@ -423,6 +423,18 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** no modo correr + pular, o ponto conta como alcançado a 1,5 bloco e 2 de altura. Velocidade medida: ~7 blocos por segundo, contra 5,4 do ciclope.
 **Lição:** ao mudar a velocidade de quem segue um caminho, revise também a tolerância de chegada em cada ponto.
 
+### Cocatriz que troca de alvo
+**Problema:** o JNPC corria até a cocatriz e, no meio do caminho, voltava para a patrulha.
+**Causa:** a cocatriz troca de alvo a toda hora (o alvo dela fica vazio e volta, visto com um log de teste). A autodefesa só vale enquanto o mob mira o JNPC, então a luta acabava sozinha.
+**Solução:** para os mobs da tag `jnpc_rush_targets`, depois de começada, a luta continua mesmo sem o mob mirar o JNPC naquele instante (desde que não seja domesticado).
+**Lição:** o "alvo" de um mob de outro mod pode piscar; quando a regra depende dele, olhe por um tempo, não só no tick atual.
+
+### Voltar ao trabalho com o perigo à vista
+**Problema:** com a espera depois da fuga, o JNPC esperava 5 s e voltava para a base, onde o ciclope ainda estava, e era pego.
+**Causa:** a espera tinha tempo fixo e não olhava se o perigo ainda estava lá.
+**Solução:** enquanto o perigo está vivo e à vista, a espera se renova, até um teto (`raids.after_flee_max_wait_seconds`).
+**Lição:** "esperar e observar" (nota do usuário) é olhar de verdade, não só contar o tempo.
+
 ---
 
 ## Lições gerais

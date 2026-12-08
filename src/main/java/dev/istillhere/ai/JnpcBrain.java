@@ -255,6 +255,10 @@ public class JnpcBrain {
 	 * @param attacker quem causou o dano
 	 */
 	public void onHurtBy(LivingEntity attacker) {
+		if (attacker instanceof net.minecraft.world.entity.player.Player player) {
+			PlayerThreat.onHurtByPlayer(this, player); // jogador: lutar ou fugir pela chance (2026-12-08)
+			return;
+		}
 		this.raiders.onHurtBy(attacker);
 		this.combat.onHurtBy(attacker);
 	}
