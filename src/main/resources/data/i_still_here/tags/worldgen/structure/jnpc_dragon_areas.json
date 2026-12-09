@@ -1,0 +1,6 @@
+{
+  "values": [
+    { "id": "#iceandfire:dragon_roost", "required": false },
+    { "id": "#iceandfire:dragon_cave", "required": false }
+  ]
+}

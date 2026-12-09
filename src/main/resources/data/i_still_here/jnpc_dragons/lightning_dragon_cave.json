@@ -1,0 +1,7 @@
+{
+  "structure": "iceandfire:lightning_dragon_cave",
+  "entity": "iceandfire:lightning_dragon",
+  "nbt": "{AgeTicks:2400000,Variant:\"electric\"}",
+  "loot": [{ "table": "iceandfire:entities/dragon/lightning_dragon_male", "rolls": 18 }],
+  "items": ["iceandfire:lightning_dragon_heart"]
+}

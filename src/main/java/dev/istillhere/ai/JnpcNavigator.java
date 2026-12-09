@@ -1,16 +1,15 @@
 /*
- * ARQUIVO: JnpcNavigator.java
- * PAPEL NO MOD: as "pernas" do JNPC. Recebe um destino, calcula o caminho e, a cada tick, aperta
- * as "teclas" certas (andar para frente, virar, pular) para seguir esse caminho.
+ * JnpcNavigator.java: as "pernas" do JNPC. Recebe um destino, calcula o caminho e, a cada tick,
+ * aperta as "teclas" certas (andar para frente, virar, pular) para seguir esse caminho.
  *
- * O PROBLEMA: o Minecraft só sabe calcular caminhos (pathfinding) para mobs. As classes que fazem
- * isso (PathFinder, WalkNodeEvaluator, GroundPathNavigation) exigem um objeto Mob. O JNPC é um
- * jogador, não um mob.
+ * O PROBLEMA: o Minecraft só sabe calcular caminhos (PATHFINDING) para mobs. As classes que fazem
+ * isso (PathFinder, WalkNodeEvaluator, GroundPathNavigation) exigem um objeto Mob
+ * (NodeEvaluator.prepare(região, Mob) na 26.1.2). O JNPC é um jogador, não um mob.
  *
  * A SOLUÇÃO: um mob "fantasma". Criamos um zumbi (mesmo tamanho de um jogador: 0,6 x 1,95 bloco)
  * que NUNCA é adicionado ao mundo: ninguém o vê, ele não anda e não ataca. Antes de cada cálculo,
- * colocamos o fantasma na posição do JNPC e pedimos o caminho ao "navegador" dele. O resultado é
- * uma lista de blocos (nós) por onde passar. Quem anda é o JNPC, seguindo esses nós.
+ * o fantasma é posto onde o JNPC está e o "navegador" dele calcula o caminho. O resultado é uma
+ * lista de blocos (NÓS) por onde passar. Quem anda é o JNPC, seguindo esses nós.
  *
  * COMO O JNPC "ANDA": como um jogador de verdade. Num jogador, o cliente manda as teclas apertadas
  * e o jogo as guarda em zza (frente/trás), xxa (lados) e "jumping" (pulo). Depois, a física
@@ -20,8 +19,9 @@
  *
  * LIMITES DA FASE 2: não abre portas, não quebra nem coloca blocos.
  *
- * CONEXÕES: criado pelo JnpcBrain; usado pelos comportamentos (PatrolBehavior, FollowBehavior,
- * ReturnHomeBehavior).
+ * CONEXÕES: cada JnpcPlayer tem um navegador (JnpcPlayer.navigator()); os comportamentos
+ * (patrulhar, seguir, voltar para casa) pedem destinos a ele; o JnpcPlayer chama tick() a cada tick,
+ * antes da física.
  */
 package dev.istillhere.ai;
 
@@ -42,7 +42,7 @@ import org.jetbrains.annotations.Nullable;
 public class JnpcNavigator {
 
 	/**
-	 * Maior distância (em blocos) que um caminho pode ter. Precisa cobrir o maior raio de patrulha
+	 * Maior distância (em blocos) que um caminho pode ter. Cobre o raio máximo padrão da patrulha
 	 * (64, ver IStillHereConfig) com folga para desvios. Caminhos maiores custam mais CPU.
 	 */
 	private static final float MAX_PATH_LENGTH = 96.0F;
@@ -55,6 +55,14 @@ public class JnpcNavigator {
 
 	/** Diferença de altura até a qual um nó conta como "no mesmo nível" do JNPC (em blocos). */
 	private static final double NODE_REACHED_HEIGHT = 1.0;
+
+	/**
+	 * Distância (ao quadrado) e altura para considerar um nó alcançado no modo "correr + pular". Nesse
+	 * modo o JNPC anda ~0,35 bloco por tick e passa metade do tempo no ar: com as tolerâncias normais
+	 * ele pulava por cima do nó, voltava para pegá-lo e perdia a corrida (teste do ciclope, rodada 3).
+	 */
+	private static final double HOP_NODE_REACHED_DISTANCE_SQR = 1.5 * 1.5;
+	private static final double HOP_NODE_REACHED_HEIGHT = 2.0;
 
 	/**
 	 * Se o próximo nó estiver mais alto que isso (em blocos), o JNPC pula. O jogador sobe sozinho
@@ -74,7 +82,7 @@ public class JnpcNavigator {
 	/** O JNPC conduzido por este navegador. */
 	private final JnpcPlayer jnpc;
 
-	/** O mob fantasma. Recriado quando o JNPC muda de dimensão (o mob pertence a um mundo só). */
+	/** O mob fantasma. Recriado quando o JNPC muda de dimensão (um mob pertence a um mundo só). */
 	private @Nullable Zombie ghost;
 
 	/** O caminho sendo seguido, ou {@code null} se o JNPC está parado. */
@@ -82,6 +90,13 @@ public class JnpcNavigator {
 
 	/** Se deve correr (sprint) enquanto segue o caminho. */
 	private boolean sprinting;
+
+	/**
+	 * Se deve pular sem parar enquanto corre (o "correr + pular" dos jogadores, que ganha velocidade:
+	 * o pulo com sprint dá um impulso para a frente). Ligado só pela fuga de mobs da tag
+	 * {@code jnpc_sprint_jump_from} (RaiderAvoidance); cada {@link #moveTo} novo desliga.
+	 */
+	private boolean sprintJump;
 
 	/** Ticks desde a última checagem de "preso". */
 	private int ticksSinceProgressCheck;
@@ -93,6 +108,8 @@ public class JnpcNavigator {
 	private boolean stuck;
 
 	/**
+	 * Cria o navegador de um JNPC. Chamado no construtor do JnpcPlayer.
+	 *
 	 * @param jnpc o JNPC que este navegador vai conduzir
 	 */
 	public JnpcNavigator(JnpcPlayer jnpc) {
@@ -125,19 +142,48 @@ public class JnpcNavigator {
 		}
 		this.path = newPath;
 		this.sprinting = sprint;
+		this.sprintJump = false; // quem quiser o pulo contínuo liga de novo depois (enableSprintJump)
 		this.ticksSinceProgressCheck = 0;
 		this.lastProgressPosition = this.jnpc.position();
 		return true;
 	}
 
-	/** @return {@code true} se o JNPC está seguindo um caminho */
+	/**
+	 * Diz se o JNPC está andando por um caminho.
+	 *
+	 * @return {@code true} se há um caminho sendo seguido
+	 */
 	public boolean isMoving() {
 		return this.path != null;
 	}
 
-	/** @return {@code true} se o último caminho foi abandonado porque o JNPC não saía do lugar */
+	/**
+	 * Diz se o último caminho foi abandonado porque o JNPC não saía do lugar (parede, buraco,
+	 * mob no caminho). Os comportamentos usam isso para escolher outro destino.
+	 *
+	 * @return {@code true} se o JNPC ficou preso no último caminho
+	 */
 	public boolean wasStuck() {
 		return this.stuck;
+	}
+
+	/**
+	 * O próximo bloco do caminho (para onde o JNPC está andando agora). Usado para não deixar o JNPC
+	 * entrar numa vila com Mau Presságio (RaiderAvoidance).
+	 *
+	 * @return o bloco, ou {@code null} se não está andando
+	 */
+	public @Nullable BlockPos nextNodePos() {
+		return this.path != null && !this.path.isDone() ? this.path.getNextNodePos() : null;
+	}
+
+	/**
+	 * Liga o "correr + pular" no caminho atual: enquanto corre no chão, o JNPC pula sem parar, como
+	 * um jogador fugindo. Chamar logo depois de {@link #moveTo} com {@code sprint = true}; sem
+	 * corrida, não tem efeito (pular andando devagar não ganha velocidade).
+	 */
+	public void enableSprintJump() {
+		this.sprintJump = true;
 	}
 
 	/** Para de andar: solta todas as "teclas" e esquece o caminho. */
@@ -160,7 +206,7 @@ public class JnpcNavigator {
 
 	/**
 	 * Roda a cada tick, ANTES da física do JNPC: escolhe as "teclas" deste tick.
-	 * Chamado pelo JnpcBrain.
+	 * Chamado pelo JnpcPlayer.tick().
 	 */
 	public void tick() {
 		if (this.path == null) {
@@ -193,21 +239,30 @@ public class JnpcNavigator {
 		this.jnpc.xxa = 0.0F;
 		this.jnpc.setSprinting(this.sprinting);
 
-		// Pulo: nó mais alto e perto, bateu de lado numa parede, ou está na água (jogador sobe nadando
-		// segurando o pulo).
+		// Pulo: nó mais alto e perto, bateu de lado numa parede, ou está na água (o jogador sobe
+		// nadando segurando o pulo).
 		double heightDifference = node.y - this.jnpc.getY();
 		boolean climb = heightDifference > JUMP_HEIGHT_THRESHOLD && (dx * dx + dz * dz) < JUMP_HORIZONTAL_DISTANCE_SQR;
 		boolean blocked = this.jnpc.horizontalCollision && this.jnpc.onGround();
-		this.jnpc.setJumping(climb || blocked || this.jnpc.isInLiquid());
+		// Correr + pular: no chão e correndo, pula de novo. Não pula no último nó (chegando ao destino),
+		// para não passar do ponto.
+		boolean hop = this.sprintJump && this.sprinting && this.jnpc.onGround()
+				&& this.path.getNextNodeIndex() < this.path.getNodeCount() - 1;
+		this.jnpc.setJumping(climb || blocked || hop || this.jnpc.isInLiquid());
 	}
 
 	/**
+	 * Diz se o JNPC já está em cima de um nó.
+	 *
 	 * @param node o centro do nó
 	 * @return {@code true} se o JNPC já está em cima do nó
 	 */
 	private boolean isReached(Vec3 node) {
 		double dx = node.x - this.jnpc.getX();
 		double dz = node.z - this.jnpc.getZ();
+		if (this.sprintJump) {
+			return dx * dx + dz * dz < HOP_NODE_REACHED_DISTANCE_SQR && Math.abs(node.y - this.jnpc.getY()) < HOP_NODE_REACHED_HEIGHT;
+		}
 		return dx * dx + dz * dz < NODE_REACHED_DISTANCE_SQR && Math.abs(node.y - this.jnpc.getY()) < NODE_REACHED_HEIGHT;
 	}
 
@@ -242,7 +297,7 @@ public class JnpcNavigator {
 	 * @param dx diferença em X até o alvo
 	 * @param dz diferença em Z até o alvo
 	 */
-	private void face(double dx, double dz) {
+	public void face(double dx, double dz) {
 		float yaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90.0F;
 		this.jnpc.setYRot(yaw);
 		this.jnpc.setYHeadRot(yaw);

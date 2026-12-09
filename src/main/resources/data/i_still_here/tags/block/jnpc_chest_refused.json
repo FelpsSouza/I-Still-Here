@@ -1,0 +1,20 @@
+{
+  "values": [
+    "minecraft:furnace",
+    "minecraft:smoker",
+    "minecraft:blast_furnace",
+    { "id": "#c:player_workstations/furnaces", "required": false },
+    "minecraft:brewing_stand",
+    "minecraft:hopper",
+    "minecraft:dropper",
+    "minecraft:dispenser",
+    "minecraft:crafter",
+    "minecraft:composter",
+    "minecraft:chiseled_bookshelf",
+    "minecraft:jukebox",
+    "minecraft:decorated_pot",
+    "#minecraft:wooden_shelves",
+    { "id": "#lootr:containers", "required": false },
+    { "id": "lootr:inventory", "required": false }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "values": [
+    "#minecraft:illager",
+    "minecraft:ravager",
+    { "id": "iceandfire:gorgon", "required": false },
+    { "id": "iceandfire:cyclops", "required": false }
+  ]
+}

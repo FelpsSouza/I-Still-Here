@@ -1,0 +1,7 @@
+{
+  "structure": "iceandfire:fire_dragon_roost",
+  "entity": "iceandfire:fire_dragon",
+  "nbt": "{AgeTicks:1320000,Variant:\"red\"}",
+  "loot": [{ "table": "iceandfire:entities/dragon/fire_dragon_male", "rolls": 9 }],
+  "items": ["iceandfire:fire_dragon_heart"]
+}

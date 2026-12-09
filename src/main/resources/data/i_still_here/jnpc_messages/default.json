@@ -1,0 +1,33 @@
+{
+  "replace": false,
+  "messages": {
+    "starvation": [
+      "Minha barriga ronca mais alto que um Ghast. Vou embora procurar comida de verdade...",
+      "Não aguento mais. Sem comida, sem forças. Adeus, mundo cruel.",
+      "Patrulhei a base inteira e não achei nem uma migalha de pão. Estou indo.",
+      "Se alguém me encontrar desmaiado, digam que a culpa foi da falta de bife.",
+      "A fome venceu esta batalha. Volto quando o Jogador lembrar de mim.",
+      "Meu estômago desistiu antes de mim. Fui.",
+      "Trabalhei até a última caloria. Agora preciso descansar... bem longe daqui."
+    ],
+    "full_bag_leave": [
+      "Vou sair em busca de materiais em terras distantes para criar um lugar onde possa guardar meus pertences.",
+      "Minha bolsa está abarrotada. Juro que volto com um baú do tamanho de uma montanha!",
+      "Não tenho mais onde guardar nada. Vou atrás de madeira para construir meu próprio baú.",
+      "Com a bolsa quase estourando, sigo para terras distantes em busca de um lugar seguro para meus tesouros.",
+      "Cansei de carregar tudo nas costas. Vou procurar um canto para guardar minhas coisas."
+    ],
+    "inactivity": [
+      "Um dia inteiro sem notícias do Jogador. Vou descansar um pouco longe daqui.",
+      "Já fiz o que podia por hoje. Até a próxima aventura!",
+      "Faz tempo que ninguém aparece. Vou guardar minhas ferramentas e tirar uma folga.",
+      "Trabalhei o dia todo. Quando o Jogador voltar, conto tudo o que aconteceu."
+    ],
+    "follow_going_home": [
+      "Estou voltando para casa."
+    ],
+    "follow_cannot_go": [
+      "Não posso ir para lá."
+    ]
+  }
+}

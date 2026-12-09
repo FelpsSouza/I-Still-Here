@@ -1,0 +1,11 @@
+{
+  "values": [
+    "#minecraft:base_stone_overworld",
+    "#minecraft:base_stone_nether",
+    "#minecraft:dirt",
+    "#minecraft:grass_blocks",
+    { "id": "#c:stones", "required": false },
+    { "id": "#c:netherracks", "required": false },
+    { "id": "#c:end_stones", "required": false }
+  ]
+}

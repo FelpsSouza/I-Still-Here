@@ -1,16 +1,18 @@
 {
 	"required": true,
 	"package": "dev.istillhere.mixin",
-	"compatibilityLevel": "JAVA_21",
+	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"ClientboundPlayerInfoUpdatePacketMixin",
-		"PlayerListMixin",
-		"ServerGamePacketListenerImplMixin",
-		"PlayerMixin",
 		"BookEditMixin",
+		"ItemStackWearMixin",
+		"ListPlayersCommandMixin",
+		"MinecraftServerMixin",
+		"ClientboundPlayerInfoUpdatePacketMixin",
 		"PlayerAdvancementsMixin",
-		"ServerLoginPacketListenerImplAccessor",
-		"BlockMixin"
+		"PlayerListMixin",
+		"PlayerTouchMixin",
+		"SleepStatusMixin",
+		"ServerGamePacketListenerImplMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

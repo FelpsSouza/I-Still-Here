@@ -1,77 +1,68 @@
 /*
- * ARQUIVO: OwnerNotices.java
- * PAPEL NO MOD: guarda avisos que o JNPC deixa para o dono ler no próximo login (ex.: "não consegui
- * guardar no Baú de Expedição: o baú está trancado").
+ * OwnerNotices.java: avisos que o JNPC deixa para o jogador ler no chat no próximo login (ex.: "não
+ * consegui guardar a bolsa no Baú de Expedição: o baú está cheio").
  *
- * POR QUE UM ATTACHMENT: o dono está offline quando o problema acontece. O aviso fica num
- * attachment persistente do jogador, gravado no mesmo .dat do JNPC; quando o dono entra, ele lê
- * esse .dat, e BagDelivery mostra os avisos no chat e os apaga. Igual à bolsa de expedição.
+ * POR QUE UM ATTACHMENT: o jogador está offline quando o problema acontece. O aviso fica num attachment
+ * do jogador (ModAttachments.OWNER_NOTICES), gravado no mesmo playerdata/<uuid>.dat que o JNPC usa.
+ * Quando o jogador entra, ele lê esse .dat, e o BagDelivery mostra os avisos no chat e os apaga. É o
+ * mesmo caminho da bolsa de expedição.
  *
- * CONEXÕES: escrito por DepositBehavior; lido e apagado por BagDelivery; registrado em IStillHere.
+ * LIMITE (DESIGN.md): no máximo 10 avisos guardados. Se o JNPC repetir problemas, os mais antigos
+ * saem, para o chat do jogador não ser inundado. Um aviso igual ao último não é repetido.
+ *
+ * CONEXÕES: escrito pelo DepositBehavior e pelo JnpcBrain (bolsa cheia sem baú); lido e apagado pelo
+ * BagDelivery; o attachment é registrado em ModAttachments.
  */
 package dev.istillhere.bag;
 
-import com.mojang.serialization.Codec;
-import dev.istillhere.IStillHere;
+import dev.istillhere.config.IStillHereConfig;
+import dev.istillhere.data.ModAttachments;
 import java.util.ArrayList;
 import java.util.List;
-import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
-import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Avisos pendentes para o dono.
+ * Avisos pendentes para o jogador.
  */
 public final class OwnerNotices {
-
-	/**
-	 * Quantos avisos guardar no máximo. Se o JNPC repetir o mesmo problema muitas vezes, os mais
-	 * antigos saem: o chat do dono não fica inundado no login.
-	 */
-	private static final int MAX_NOTICES = 10;
-
-	/** O attachment: uma lista de textos, gravada no .dat do jogador. */
-	public static final AttachmentType<List<String>> ATTACHMENT = AttachmentRegistry.create(
-			Identifier.fromNamespaceAndPath(IStillHere.MOD_ID, "owner_notices"),
-			builder -> builder.persistent(Codec.STRING.listOf()).copyOnDeath());
 
 	/** Construtor privado: a classe só tem métodos estáticos. */
 	private OwnerNotices() {
 	}
 
-	/** Força o carregamento da classe para registrar o attachment (chamado em IStillHere.onInitialize). */
-	public static void init() {
-		// O trabalho está na inicialização do campo estático ATTACHMENT.
-	}
-
 	/**
-	 * Acrescenta um aviso. Um aviso igual ao último não é repetido.
+	 * Acrescenta um aviso. Um aviso igual ao último não é repetido; acima de gather.max_notices, o mais
+	 * antigo sai.
 	 *
-	 * @param player o JNPC (ou o jogador) que guarda o aviso
-	 * @param text   o texto, já em português, como o dono vai ler
+	 * @param player o JNPC (os avisos viajam no .dat dele até o jogador)
+	 * @param text   o texto, já em português, como o jogador vai ler
 	 */
 	public static void add(ServerPlayer player, String text) {
-		List<String> notices = new ArrayList<>(player.getAttachedOrElse(ATTACHMENT, List.of()));
+		List<String> notices = new ArrayList<>(player.getData(ModAttachments.OWNER_NOTICES.get()));
 		if (!notices.isEmpty() && notices.getLast().equals(text)) {
 			return;
 		}
 		notices.add(text);
-		while (notices.size() > MAX_NOTICES) {
+		while (notices.size() > IStillHereConfig.GATHER_MAX_NOTICES.get()) {
 			notices.removeFirst();
 		}
-		player.setAttached(ATTACHMENT, List.copyOf(notices));
+		player.setData(ModAttachments.OWNER_NOTICES.get(), List.copyOf(notices));
 	}
 
 	/**
-	 * Tira e devolve todos os avisos (usado no login do dono).
+	 * Tira e devolve todos os avisos (usado no login do jogador).
+	 *
+	 * <p>{@code removeData} apaga o attachment: o .dat seguinte já sai sem os avisos.
 	 *
 	 * @param player o jogador
-	 * @return os avisos, do mais antigo ao mais novo (vazio se não há)
+	 * @return os avisos, do mais antigo ao mais novo (vazia se não há)
 	 */
 	public static List<String> takeAll(ServerPlayer player) {
-		List<String> notices = player.getAttachedOrElse(ATTACHMENT, List.of());
-		player.removeAttached(ATTACHMENT);
+		List<String> notices = player.getExistingDataOrNull(ModAttachments.OWNER_NOTICES.get());
+		if (notices == null) {
+			return List.of();
+		}
+		player.removeData(ModAttachments.OWNER_NOTICES.get());
 		return notices;
 	}
 }

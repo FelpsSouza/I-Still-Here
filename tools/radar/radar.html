@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<!--
+  radar.html: página do radar dos JNPCs (I Still Here), ferramenta de debug (fora do release), FORA do jogo.
+
+  Como usar:
+    1. No servidor: /istillhere radar enabled true (e, para gravar um replay, /istillhere radar history true).
+    2. Abra este arquivo no navegador (dois cliques). Funciona sem internet e sem servidor web.
+    3. "Abrir radar.json": escolha <pasta do mundo>/i_still_here/radar/radar.json. No Chrome e no Edge a
+       página relê o arquivo sozinha a cada segundo (ao vivo). No Firefox, use "Recarregar" para atualizar.
+    4. "Abrir histórico": escolha history.jsonl na mesma pasta e use os controles de replay.
+    5. "Demonstração": dados inventados, para mostrar a página sem servidor.
+
+  Onde fica a pasta do mundo em cada caso (servidor, um jogador, desenvolvimento): MANUAL.md, nesta pasta.
+  O arquivo é gravado pelo RadarExport.java do mod (formato 1). Mouse: roda = zoom, arrastar = mover,
+  duplo clique = centralizar de novo. Clique num cartão para seguir aquele JNPC.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I Still Here: radar dos JNPCs</title>
+<style>
+  :root {
+    --bg: #070d12;
+    --panel: #0d161d;
+    --panel-2: #111e27;
+    --line: #1d3340;
+    --text: #d6e6ee;
+    --muted: #7d97a6;
+    --live: #3ddc84;
+    --far: #f5b942;
+    --travel: #5aa9ff;
+    --player: #f2f5f7;
+    --danger: #ff6b6b;
+    --grid: rgba(61, 220, 132, 0.07);
+    --ring: rgba(61, 220, 132, 0.16);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  body { display: grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr auto; height: 100vh; }
+  header { grid-column: 1 / 3; display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .5px; font-weight: 600; }
+  header h1 span { color: var(--live); }
+  .spacer { flex: 1; }
+  button, select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover, select:hover { border-color: var(--live); }
+  button.primary { border-color: var(--live); color: var(--live); }
+  #status { color: var(--muted); font-size: 12px; min-width: 180px; text-align: right; }
+  #status.stale { color: var(--danger); }
+  main { position: relative; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+  #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 10px; color: var(--muted); text-align: center; pointer-events: none; }
+  #empty b { color: var(--text); font-size: 18px; }
+  #legend { position: absolute; left: 12px; bottom: 12px; background: rgba(13, 22, 29, .85);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; display: grid; gap: 4px; }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  #scale { position: absolute; right: 12px; bottom: 12px; color: var(--muted); font-size: 12px; text-align: right; }
+  #scale div { height: 2px; background: var(--muted); margin-top: 4px; margin-left: auto; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; }
+  .stat b { display: block; font-size: 20px; }
+  .stat small { color: var(--muted); }
+  .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+    margin-bottom: 8px; cursor: pointer; }
+  .card:hover, .card.followed { border-color: var(--live); }
+  .card .top { display: flex; align-items: center; gap: 8px; }
+  .card .name { font-weight: 600; flex: 1; }
+  .chip { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid currentColor; }
+  .activity { color: var(--muted); font-size: 12px; margin: 4px 0 6px; }
+  .bars { display: grid; grid-template-columns: 52px 1fr 44px; gap: 3px 8px; font-size: 12px; align-items: center; }
+  .bar { height: 6px; background: #0a1218; border-radius: 3px; overflow: hidden; }
+  .bar span { display: block; height: 100%; }
+  .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  /* Log de ações do JNPC (ActivityLog no servidor): a linha mais nova em cima, mais forte. */
+  .log { margin: 8px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 12px; }
+  .log li { display: flex; gap: 8px; color: var(--muted); line-height: 1.5; }
+  .log li:first-child { color: var(--text, #e6eef2); }
+  .log .ago { flex: 0 0 52px; text-align: right; opacity: 0.7; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 14px 0 6px; }
+  footer { grid-column: 1 / 3; display: none; align-items: center; gap: 12px; padding: 8px 16px;
+    border-top: 1px solid var(--line); background: var(--panel); }
+  footer.on { display: flex; }
+  footer input[type=range] { flex: 1; accent-color: var(--live); }
+  #replayTime { color: var(--muted); font-size: 12px; min-width: 150px; text-align: right; }
+  input[type=file] { display: none; }
+  @media (max-width: 800px) { body { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto auto; }
+    aside { border-left: 0; border-top: 1px solid var(--line); } header, footer { grid-column: 1; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>I Still Here <span>· radar dos JNPCs</span></h1>
+  <button class="primary" id="openLive" title="Abre o radar.json da pasta do mundo e acompanha ao vivo">Abrir radar.json</button>
+  <button id="reload" hidden>Recarregar</button>
+  <button id="openHistory" title="Abre o history.jsonl para o replay">Abrir histórico</button>
+  <button id="demo">Demonstração</button>
+  <select id="dimension" title="Dimensão mostrada"></select>
+  <div class="spacer"></div>
+  <div id="status">nenhum arquivo aberto</div>
+  <input type="file" id="liveFile" accept=".json,application/json">
+  <input type="file" id="historyFile" accept=".jsonl,.json,.txt">
+</header>
+
+<main>
+  <canvas id="radar"></canvas>
+  <div id="empty">
+    <b>Nenhum dado ainda</b>
+    <div>Ligue no servidor: <code>/istillhere radar enabled true</code><br>
+      e abra <code>&lt;mundo&gt;/i_still_here/radar/radar.json</code>, ou clique em "Demonstração".<br><br>
+      Não sabe onde fica o arquivo? Veja o <b>MANUAL.md</b>, nesta mesma pasta.</div>
+  </div>
+  <div id="legend">
+    <div><i style="background:var(--live)"></i>JNPC trabalhando</div>
+    <div><i style="background:var(--far)"></i>JNPC longe (só dados)</div>
+    <div><i style="background:var(--travel)"></i>JNPC viajando</div>
+    <div><i style="background:var(--player)"></i>Jogador</div>
+  </div>
+  <div id="scale"><span id="scaleText"></span><div id="scaleBar"></div></div>
+</main>
+
+<aside>
+  <div class="stats">
+    <div class="stat"><b id="statJnpcs">0</b><small>JNPCs</small></div>
+    <div class="stat"><b id="statPlayers">0</b><small>jogadores</small></div>
+    <div class="stat"><b id="statQueue">0</b><small>na fila</small></div>
+  </div>
+  <div id="cards"></div>
+  <div id="queueBox"></div>
+</aside>
+
+<footer id="replayBar">
+  <button id="play">▶</button>
+  <select id="speed" title="Velocidade do replay">
+    <option value="1">1x</option><option value="5">5x</option><option value="20" selected>20x</option><option value="60">60x</option>
+  </select>
+  <input type="range" id="timeline" min="0" max="0" value="0">
+  <div id="replayTime"></div>
+</footer>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------------------------
+// Estado da página
+// ---------------------------------------------------------------------------------------------
+
+/** Versão do formato que esta página entende (RadarExport.FORMAT_VERSION). */
+const FORMAT = 1;
+/** Quantos pontos de rastro cada JNPC guarda (uma posição por retrato). */
+const TRAIL_LENGTH = 90;
+/** Cores por estado do JNPC. */
+const STATE = {
+  live: { color: "#3ddc84", label: "trabalhando" },
+  far: { color: "#f5b942", label: "longe" },
+  traveling: { color: "#5aa9ff", label: "viajando" },
+  unknown: { color: "#7d97a6", label: "?" },
+};
+/** Nomes amigáveis das tarefas. */
+const TASKS = { patrol: "patrulha", follow: "seguir", gather: "coleta", hunt: "caça" };
+
+const canvas = document.getElementById("radar");
+const ctx = canvas.getContext("2d");
+let snapshot = null;          // o último retrato mostrado
+let trails = new Map();       // nome -> [{x, z, dimension}]
+let lastTime = 0;             // "time" do último retrato aplicado (evita repetir o mesmo)
+let fileHandle = null;        // arquivo ao vivo (Chrome/Edge)
+let liveTimer = null;
+let frames = [];              // replay: retratos do histórico
+let frameIndex = 0;
+let playing = false;
+let camera = { x: 0, z: 0, scale: 2, auto: true }; // scale = pixels por bloco
+let followed = null;          // nome do JNPC seguido pela câmera
+let sweep = 0;                // ângulo do "feixe" decorativo do radar
+let demoTimer = null;
+
+// ---------------------------------------------------------------------------------------------
+// Leitura dos arquivos
+// ---------------------------------------------------------------------------------------------
+
+/** Aplica um retrato novo: guarda, atualiza os rastros e a lista lateral. */
+function apply(data, keepTrails) {
+  if (!data || typeof data !== "object") return;
+  if (data.format !== FORMAT) {
+    setStatus("formato " + data.format + " desconhecido (esta página lê o " + FORMAT + ")", true);
+    return;
+  }
+  if (data.time === lastTime && keepTrails) return; // o servidor ainda não regravou
+  lastTime = data.time;
+  for (const j of data.jnpcs) {
+    // Viagem sem ponto de partida (ida de expedição e viagem de depósito: ninguém encontra o JNPC no
+    // caminho, então a ficha não guarda de onde ele saiu): desenha o JNPC no destino.
+    if (!j.pos && j.destination) { j.pos = j.destination; j.dimension = j.destinationDimension; }
+  }
+  snapshot = data;
+  for (const j of data.jnpcs) {
+    if (!j.pos) continue;
+    const list = trails.get(j.name) || [];
+    const last = list[list.length - 1];
+    if (!last || last.x !== j.pos.x || last.z !== j.pos.z || last.dimension !== j.dimension) {
+      list.push({ x: j.pos.x, z: j.pos.z, dimension: j.dimension });
+      if (list.length > TRAIL_LENGTH) list.shift();
+    }
+    trails.set(j.name, list);
+  }
+  fillDimensions();
+  renderSide();
+  document.getElementById("empty").style.display = "none";
+}
+
+/** Ao vivo no Chrome/Edge: guarda o "handle" do arquivo e o relê a cada segundo. */
+async function openLive() {
+  stopDemo();
+  if (window.showOpenFilePicker) {
+    try {
+      [fileHandle] = await window.showOpenFilePicker({ types: [{ description: "radar.json", accept: { "application/json": [".json"] } }] });
+    } catch (e) { return; } // o usuário cancelou
+    trails = new Map(); lastTime = 0; camera.auto = true;
+    clearInterval(liveTimer);
+    const read = async () => {
+      try {
+        const text = await (await fileHandle.getFile()).text();
+        apply(JSON.parse(text), true);
+      } catch (e) { /* arquivo no meio da troca: tenta no próximo segundo */ }
+    };
+    await read();
+    liveTimer = setInterval(read, 1000);
+    document.getElementById("reload").hidden = true;
+  } else {
+    // Firefox: sem acesso contínuo ao arquivo; lê uma vez e mostra o botão Recarregar.
+    document.getElementById("liveFile").click();
+  }
+}
+
+document.getElementById("liveFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  apply(JSON.parse(await file.text()), true);
+  document.getElementById("reload").hidden = false;
+});
+document.getElementById("reload").addEventListener("click", () => document.getElementById("liveFile").click());
+document.getElementById("openLive").addEventListener("click", openLive);
+
+/** Histórico: um retrato JSON por linha (history.jsonl). */
+document.getElementById("openHistory").addEventListener("click", () => document.getElementById("historyFile").click());
+document.getElementById("historyFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  stopDemo();
+  clearInterval(liveTimer);
+  const lines = (await file.text()).split("\n").filter((l) => l.trim());
+  frames = [];
+  for (const line of lines) { try { frames.push(JSON.parse(line)); } catch (err) { /* linha cortada no fim */ } }
+  if (!frames.length) { setStatus("histórico vazio", true); return; }
+  startReplay();
+});
+
+// ---------------------------------------------------------------------------------------------
+// Replay
+// ---------------------------------------------------------------------------------------------
+
+function startReplay() {
+  trails = new Map(); lastTime = 0; camera.auto = true;
+  frameIndex = 0;
+  const timeline = document.getElementById("timeline");
+  timeline.max = frames.length - 1;
+  timeline.value = 0;
+  document.getElementById("replayBar").classList.add("on");
+  apply(frames[0], false);
+  playing = true;
+  document.getElementById("play").textContent = "❚❚";
+}
+
+/** Vai até um retrato, refazendo os rastros a partir dos anteriores (para o arraste da linha do tempo). */
+function seek(index) {
+  trails = new Map(); lastTime = 0;
+  for (let i = Math.max(0, index - TRAIL_LENGTH); i <= index; i++) apply(frames[i], false);
+  frameIndex = index;
+}
+
+document.getElementById("play").addEventListener("click", () => {
+  playing = !playing;
+  document.getElementById("play").textContent = playing ? "❚❚" : "▶";
+});
+document.getElementById("timeline").addEventListener("input", (e) => seek(Number(e.target.value)));
+
+let replayClock = 0;
+/** Avança o replay pelo tempo real entre os retratos, multiplicado pela velocidade. */
+function stepReplay(dt) {
+  if (!playing || frames.length < 2 || frameIndex >= frames.length - 1) return;
+  replayClock += dt * Number(document.getElementById("speed").value);
+  while (frameIndex < frames.length - 1) {
+    const gap = Math.max(50, frames[frameIndex + 1].time - frames[frameIndex].time);
+    if (replayClock < gap) break;
+    replayClock -= gap;
+    frameIndex++;
+    apply(frames[frameIndex], false);
+  }
+  document.getElementById("timeline").value = frameIndex;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Demonstração (dados inventados, para mostrar a página sem servidor)
+// ---------------------------------------------------------------------------------------------
+
+function startDemo() {
+  clearInterval(liveTimer);
+  frames = [];
+  document.getElementById("replayBar").classList.remove("on");
+  trails = new Map(); lastTime = 0; camera.auto = true;
+  const start = Date.now();
+  const demo = () => {
+    const t = (Date.now() - start) / 1000;
+    const around = (cx, cz, r, speed, phase) => ({
+      x: cx + Math.cos(t * speed + phase) * r * (0.6 + 0.4 * Math.sin(t * speed * 2.3 + phase)),
+      y: 64, z: cz + Math.sin(t * speed + phase) * r * (0.6 + 0.4 * Math.cos(t * speed * 1.7)),
+    });
+    apply({
+      format: FORMAT, time: Date.now(), gameTime: Math.floor(t * 20), hiddenCoordinates: true,
+      maxJnpcs: 5, bagSlots: 27,
+      players: [{ name: "Watcher", dimension: "minecraft:overworld", spectator: false, pos: around(40, 10, 30, 0.08, 1) }],
+      jnpcs: [
+        { name: "Alice", state: "live", dimension: "minecraft:overworld", pos: around(0, 0, 14, 0.25, 0),
+          health: 20, maxHealth: 20, food: 17, bag: 9, pacePercent: 70, sessionHours: 1.2, leavesInHours: 22.8,
+          activity: "patrulhando (raio 16, ativo)", task: "patrol", radius: 16,
+          base: { dimension: "minecraft:overworld", pos: { x: 0, y: 64, z: 0 } } },
+        { name: "Bob", state: "live", dimension: "minecraft:overworld", pos: around(-60, 35, 9, 0.4, 2),
+          health: 14, maxHealth: 20, food: 9, bag: 21, pacePercent: 60, sessionHours: 4.1, leavesInHours: 19.9,
+          activity: "minerando ferro (6 blocos)", task: "gather", radius: 12,
+          base: { dimension: "minecraft:overworld", pos: { x: -60, y: 64, z: 35 } } },
+        { name: "Carol", state: "far", dimension: "minecraft:overworld", pos: { x: 120, y: 70, z: -80 },
+          farMinutes: 42, farEndsInMinutes: 318 },
+        { name: "Dave", state: "traveling", dimension: "minecraft:overworld", pos: { x: 70, y: 64, z: 90 }, arrivesInSeconds: 95 },
+      ],
+      queue: ["Eve"],
+    }, true);
+  };
+  demo();
+  demoTimer = setInterval(demo, 500);
+  setStatus("demonstração (dados inventados)");
+}
+function stopDemo() { clearInterval(demoTimer); demoTimer = null; }
+document.getElementById("demo").addEventListener("click", startDemo);
+
+// ---------------------------------------------------------------------------------------------
+// Painel lateral
+// ---------------------------------------------------------------------------------------------
+
+function setStatus(text, bad) {
+  const el = document.getElementById("status");
+  el.textContent = text;
+  el.classList.toggle("stale", !!bad);
+}
+
+function fillDimensions() {
+  const select = document.getElementById("dimension");
+  const dims = new Set(["minecraft:overworld"]);
+  for (const j of snapshot.jnpcs) if (j.dimension) dims.add(j.dimension);
+  for (const p of snapshot.players) dims.add(p.dimension);
+  const current = select.value || "minecraft:overworld";
+  const options = [...dims].sort();
+  if (options.join() !== [...select.options].map((o) => o.value).join()) {
+    select.innerHTML = options.map((d) => `<option value="${d}">${d.replace("minecraft:", "")}</option>`).join("");
+    select.value = options.includes(current) ? current : options[0];
+  }
+}
+document.getElementById("dimension").addEventListener("change", () => { camera.auto = true; followed = null; renderSide(); });
+
+function bar(label, value, max, color, text) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  return `<span>${label}</span><div class="bar"><span style="width:${pct}%;background:${color}"></span></div><span>${text}</span>`;
+}
+
+/** Quantas linhas do log de ações cada cartão mostra (o servidor guarda até 12). */
+const LOG_LINES = 8;
+
+/** "há 5 s", "há 3 min", "há 2 h": a idade de uma linha do log. */
+function agoText(seconds) {
+  if (seconds < 60) return `há ${seconds} s`;
+  if (seconds < 3600) return `há ${Math.floor(seconds / 60)} min`;
+  return `há ${Math.floor(seconds / 3600)} h`;
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+function renderSide() {
+  const s = snapshot;
+  document.getElementById("statJnpcs").textContent = `${s.jnpcs.length}/${s.maxJnpcs}`;
+  document.getElementById("statPlayers").textContent = s.players.length;
+  document.getElementById("statQueue").textContent = s.queue.length;
+  const cards = s.jnpcs.map((j) => {
+    const st = STATE[j.state] || STATE.unknown;
+    let body = "";
+    if (j.state === "live") {
+      body = `<div class="activity">${escapeHtml(j.activity || "")}</div><div class="bars">`
+        + bar("vida", j.health, j.maxHealth, "#ff6b6b", Math.round(j.health))
+        + bar("fome", j.food, 20, "#e0a35a", j.food)
+        + bar("bolsa", j.bag, s.bagSlots, "#5aa9ff", `${j.bag}/${s.bagSlots}`)
+        + bar("ritmo", j.pacePercent, 100, "#3ddc84", j.pacePercent + "%")
+        + `</div><div class="meta">sessão ${j.sessionHours.toFixed(1)} h`
+        + (j.leavesInHours !== undefined ? ` · vai embora em ${j.leavesInHours.toFixed(1)} h` : "")
+        + (j.task ? ` · ${TASKS[j.task] || j.task}` : "") + `</div>`;
+    } else if (j.state === "far") {
+      body = `<div class="meta">só dados, longe dos jogadores há ${j.farMinutes} min`
+        + (j.farEndsInMinutes !== undefined ? ` · fim previsto em ${j.farEndsInMinutes} min` : "") + `</div>`;
+    } else if (j.state === "traveling") {
+      // "destination" (Fase 5): a base, o lugar de uma expedição ou o Baú de Expedição. Arquivos antigos
+      // não têm o campo: aí a viagem era sempre para casa.
+      body = j.destination
+        ? `<div class="meta">chega ao destino (${Math.round(j.destination.x)}, ${Math.round(j.destination.z)}) em ${j.arrivesInSeconds} s</div>`
+        : `<div class="meta">chega em casa em ${j.arrivesInSeconds} s</div>`;
+    }
+    // Log de ações: as últimas linhas, a mais nova em cima (arquivos antigos não têm "log").
+    if (j.log && j.log.length) {
+      body += `<ul class="log">` + j.log.slice(0, LOG_LINES).map((l) =>
+        `<li><span class="ago">${agoText(l.secondsAgo)}</span><span>${escapeHtml(l.text)}</span></li>`).join("") + `</ul>`;
+    }
+    const other = j.dimension && j.dimension !== document.getElementById("dimension").value
+      ? ` <small style="color:var(--muted)">(${j.dimension.replace("minecraft:", "")})</small>` : "";
+    return `<div class="card ${followed === j.name ? "followed" : ""}" data-name="${escapeHtml(j.name)}">
+      <div class="top"><span class="name">${escapeHtml(j.name)}${other}</span>
+      <span class="chip" style="color:${st.color}">${st.label}</span></div>${body}</div>`;
+  }).join("");
+  document.getElementById("cards").innerHTML = cards || `<div class="meta">Nenhum JNPC agora.</div>`;
+  document.getElementById("queueBox").innerHTML = s.queue.length
+    ? `<h2>Fila de espera</h2><div class="meta">${s.queue.map(escapeHtml).join(", ")}</div>` : "";
+  for (const card of document.querySelectorAll(".card")) {
+    card.addEventListener("click", () => {
+      followed = followed === card.dataset.name ? null : card.dataset.name;
+      camera.auto = true;
+      renderSide();
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Desenho do radar
+// ---------------------------------------------------------------------------------------------
+
+function resize() {
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * ratio;
+  canvas.height = canvas.clientHeight * ratio;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
+window.addEventListener("resize", resize);
+
+/** Pontos visíveis na dimensão escolhida (para o enquadramento automático). */
+function visiblePoints(dimension) {
+  const pts = [];
+  for (const j of snapshot.jnpcs) {
+    if (j.pos && j.dimension === dimension) pts.push(j.pos);
+    if (j.destination && j.destinationDimension === dimension) pts.push(j.destination);
+    if (j.base && j.base.dimension === dimension) {
+      const r = j.radius || 8;
+      pts.push({ x: j.base.pos.x - r, z: j.base.pos.z - r }, { x: j.base.pos.x + r, z: j.base.pos.z + r });
+    }
+  }
+  for (const p of snapshot.players) if (p.dimension === dimension) pts.push(p.pos);
+  return pts;
+}
+
+/** Enquadra a câmera: no JNPC seguido, ou em tudo o que há na dimensão. Suave (sem pulos). */
+function autoCamera(w, h, dimension) {
+  if (!camera.auto) return;
+  let target = null, scale = camera.scale;
+  const j = followed && snapshot.jnpcs.find((x) => x.name === followed && x.pos && x.dimension === dimension);
+  if (j) {
+    target = j.pos;
+    scale = Math.min(w, h) / (2 * ((j.radius || 16) + 10));
+  } else {
+    const pts = visiblePoints(dimension);
+    if (!pts.length) return;
+    const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
+    const minZ = Math.min(...pts.map((p) => p.z)), maxZ = Math.max(...pts.map((p) => p.z));
+    target = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
+    scale = Math.min(w / (maxX - minX + 40), h / (maxZ - minZ + 40));
+  }
+  scale = Math.max(0.05, Math.min(16, scale));
+  camera.x += (target.x - camera.x) * 0.08;
+  camera.z += (target.z - camera.z) * 0.08;
+  camera.scale += (scale - camera.scale) * 0.08;
+}
+
+/** Espaçamento da grade: uma potência de 2 que dê ~60 px entre as linhas. */
+function gridStep() {
+  let step = 1;
+  while (step * camera.scale < 60) step *= 2;
+  return step;
+}
+
+function draw(now) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const dt = now - (draw.last || now);
+  draw.last = now;
+  stepReplay(dt);
+  ctx.fillStyle = "#070d12";
+  ctx.fillRect(0, 0, w, h);
+  if (snapshot) {
+    const dimension = document.getElementById("dimension").value;
+    autoCamera(w, h, dimension);
+    const sx = (x) => w / 2 + (x - camera.x) * camera.scale;
+    const sz = (z) => h / 2 + (z - camera.z) * camera.scale;
+
+    // Fundo: brilho no centro, anéis e grade com as coordenadas.
+    const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) / 1.4);
+    glow.addColorStop(0, "rgba(61,220,132,0.07)");
+    glow.addColorStop(1, "rgba(61,220,132,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    const step = gridStep();
+    ctx.strokeStyle = "rgba(61,220,132,0.07)";
+    ctx.fillStyle = "rgba(125,151,166,0.6)";
+    ctx.font = "10px Segoe UI, system-ui, sans-serif";
+    ctx.lineWidth = 1;
+    const x0 = Math.floor((camera.x - w / 2 / camera.scale) / step) * step;
+    const z0 = Math.floor((camera.z - h / 2 / camera.scale) / step) * step;
+    for (let x = x0; sx(x) < w; x += step) {
+      ctx.beginPath(); ctx.moveTo(sx(x), 0); ctx.lineTo(sx(x), h); ctx.stroke();
+      ctx.fillText(Math.round(x), sx(x) + 3, 12);
+    }
+    for (let z = z0; sz(z) < h; z += step) {
+      ctx.beginPath(); ctx.moveTo(0, sz(z)); ctx.lineTo(w, sz(z)); ctx.stroke();
+      ctx.fillText(Math.round(z), 3, sz(z) - 3);
+    }
+    ctx.strokeStyle = "rgba(61,220,132,0.16)";
+    for (let r = 1; r <= 4; r++) {
+      ctx.beginPath(); ctx.arc(w / 2, h / 2, (Math.min(w, h) / 2) * (r / 4), 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Feixe que gira (decorativo) com um rastro esmaecido.
+    sweep = (sweep + dt * 0.0012) % (Math.PI * 2);
+    const R = Math.hypot(w, h);
+    for (let i = 0; i < 24; i++) {
+      const a = sweep - i * 0.02;
+      ctx.strokeStyle = `rgba(61,220,132,${0.18 * (1 - i / 24)})`;
+      ctx.beginPath(); ctx.moveTo(w / 2, h / 2); ctx.lineTo(w / 2 + Math.cos(a) * R, h / 2 + Math.sin(a) * R); ctx.stroke();
+    }
+    /** Brilho extra de um ponto logo depois de o feixe passar por ele. */
+    const flash = (px, pz) => {
+      const a = (Math.atan2(pz - h / 2, px - w / 2) + Math.PI * 2) % (Math.PI * 2);
+      const diff = (sweep - a + Math.PI * 2) % (Math.PI * 2);
+      return diff < 1.2 ? 1 - diff / 1.2 : 0;
+    };
+
+    // Bases e raio das tarefas.
+    for (const j of snapshot.jnpcs) {
+      if (!j.base || j.base.dimension !== dimension) continue;
+      const bx = sx(j.base.pos.x), bz = sz(j.base.pos.z);
+      if (j.radius) {
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = "rgba(61,220,132,0.35)";
+        ctx.fillStyle = "rgba(61,220,132,0.04)";
+        ctx.beginPath(); ctx.arc(bx, bz, j.radius * camera.scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // Casinha da base.
+      ctx.fillStyle = "#1d3340"; ctx.strokeStyle = "#7d97a6";
+      ctx.beginPath();
+      ctx.moveTo(bx - 7, bz + 6); ctx.lineTo(bx - 7, bz - 1); ctx.lineTo(bx, bz - 8);
+      ctx.lineTo(bx + 7, bz - 1); ctx.lineTo(bx + 7, bz + 6); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Rastros.
+    for (const [name, list] of trails) {
+      const j = snapshot.jnpcs.find((x) => x.name === name);
+      const color = (STATE[j ? j.state : "unknown"] || STATE.unknown).color;
+      for (let i = 1; i < list.length; i++) {
+        if (list[i].dimension !== dimension || list[i - 1].dimension !== dimension) continue;
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = (i / list.length) * 0.5;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(sx(list[i - 1].x), sz(list[i - 1].z)); ctx.lineTo(sx(list[i].x), sz(list[i].z)); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1; ctx.lineWidth = 1;
+
+    // Jogadores (losango branco).
+    for (const p of snapshot.players) {
+      if (p.dimension !== dimension) continue;
+      const px = sx(p.pos.x), pz = sz(p.pos.z);
+      ctx.fillStyle = p.spectator ? "rgba(242,245,247,0.4)" : "#f2f5f7";
+      ctx.beginPath(); ctx.moveTo(px, pz - 6); ctx.lineTo(px + 5, pz); ctx.lineTo(px, pz + 6); ctx.lineTo(px - 5, pz); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#d6e6ee"; ctx.font = "11px Segoe UI, system-ui, sans-serif";
+      ctx.fillText(p.name, px + 8, pz + 4);
+    }
+
+    // JNPCs: ponto com brilho; "longe" vazado e pulsando; "viajando" com anel.
+    for (const j of snapshot.jnpcs) {
+      if (!j.pos || j.dimension !== dimension) continue;
+      const st = STATE[j.state] || STATE.unknown;
+      const px = sx(j.pos.x), pz = sz(j.pos.z);
+      const f = flash(px, pz);
+      const pulse = j.state === "far" ? 0.5 + 0.5 * Math.sin(now / 300) : 0;
+      ctx.shadowColor = st.color;
+      ctx.shadowBlur = 10 + 14 * f;
+      ctx.fillStyle = st.color;
+      ctx.strokeStyle = st.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px, pz, 5 + 2 * f, 0, Math.PI * 2);
+      if (j.state === "far") { ctx.globalAlpha = 0.6 + 0.4 * pulse; ctx.stroke(); } else ctx.fill();
+      if (j.state === "traveling") {
+        ctx.beginPath(); ctx.arc(px, pz, 10 + 4 * Math.sin(now / 250), 0, Math.PI * 2); ctx.stroke();
+        // Linha tracejada até o destino da viagem (se for na mesma dimensão do mapa).
+        if (j.destination && j.destinationDimension === dimension) {
+          ctx.save(); ctx.shadowBlur = 0; ctx.globalAlpha = 0.6; ctx.setLineDash([6, 6]);
+          ctx.beginPath(); ctx.moveTo(px, pz); ctx.lineTo(sx(j.destination.x), sz(j.destination.z)); ctx.stroke();
+          ctx.restore();
+        }
+      }
+      ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.lineWidth = 1;
+      ctx.fillStyle = "#d6e6ee";
+      ctx.font = "600 12px Segoe UI, system-ui, sans-serif";
+      ctx.fillText(j.name, px + 10, pz - 4);
+      ctx.fillStyle = "#7d97a6";
+      ctx.font = "11px Segoe UI, system-ui, sans-serif";
+      const sub = j.state === "live" ? (TASKS[j.task] || "parado") : st.label;
+      ctx.fillText(sub, px + 10, pz + 10);
+    }
+
+    // Escala no canto (uma linha da grade).
+    document.getElementById("scaleText").textContent = `${step} blocos` + (snapshot.hiddenCoordinates ? " · coordenadas deslocadas" : "");
+    document.getElementById("scaleBar").style.width = `${step * camera.scale}px`;
+
+    // Status: idade do retrato (ao vivo), posição do replay ou demonstração.
+    if (frames.length) {
+      document.getElementById("replayTime").textContent =
+        new Date(snapshot.time).toLocaleString("pt-BR") + ` · ${frameIndex + 1}/${frames.length}`;
+      setStatus("replay do histórico");
+    } else if (!demoTimer) {
+      const age = (Date.now() - snapshot.time) / 1000;
+      setStatus(age < 10 ? `ao vivo · atualizado há ${Math.max(0, Math.round(age))} s`
+        : `sem atualização há ${Math.round(age)} s: o radar está ligado no servidor?`, age >= 10);
+    }
+  }
+  requestAnimationFrame(draw);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mouse: zoom, arrastar e duplo clique
+// ---------------------------------------------------------------------------------------------
+
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  camera.auto = false;
+  const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left - rect.width / 2, mz = e.clientY - rect.top - rect.height / 2;
+  // Mantém o bloco embaixo do mouse no mesmo lugar.
+  camera.x += mx / camera.scale - mx / (camera.scale * factor);
+  camera.z += mz / camera.scale - mz / (camera.scale * factor);
+  camera.scale = Math.max(0.05, Math.min(16, camera.scale * factor));
+}, { passive: false });
+let drag = null;
+canvas.addEventListener("mousedown", (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.classList.add("dragging"); });
+window.addEventListener("mouseup", () => { drag = null; canvas.classList.remove("dragging"); });
+window.addEventListener("mousemove", (e) => {
+  if (!drag) return;
+  camera.auto = false;
+  camera.x -= (e.clientX - drag.x) / camera.scale;
+  camera.z -= (e.clientY - drag.y) / camera.scale;
+  drag = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener("dblclick", () => { camera.auto = true; });
+
+// ---------------------------------------------------------------------------------------------
+// Ao vivo por endereço: radar.html?src=<caminho do radar.json>
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Com "?src=..." no endereço, a página lê o radar.json por esse caminho a cada segundo, sem pedir o
+ * arquivo. Serve quando a página é aberta por um servidor web local (ex.: "python -m http.server" na
+ * raiz do repositório, e o endereço http://localhost:8765/tools/radar/radar.html?src=/run/world/i_still_here/radar/radar.json).
+ * ARMADILHA: aberta com dois cliques (file://), o navegador bloqueia esta leitura; aí use o botão.
+ */
+const liveSrc = new URLSearchParams(location.search).get("src");
+if (liveSrc) {
+  trails = new Map(); lastTime = 0; camera.auto = true;
+  const readSrc = async () => {
+    try {
+      const response = await fetch(liveSrc, { cache: "no-store" }); // no-store: sempre a versão nova
+      if (response.ok) apply(await response.json(), true);
+    } catch (e) { /* arquivo no meio da troca ou servidor fora do ar: tenta no próximo segundo */ }
+  };
+  readSrc();
+  liveTimer = setInterval(readSrc, 1000);
+}
+
+resize();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
