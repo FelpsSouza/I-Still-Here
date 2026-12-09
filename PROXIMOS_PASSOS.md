@@ -9,9 +9,16 @@ Atualizado em 2026-12-08. **Fase 5 concluída em 2026-12-08; próxima: Fase 6 (E
 Escopo do `DESIGN.md`: Pedido de Socorro (só ao vivo, onde o JNPC já estaria; aviso com fogos ou chifre; recompensa por loot table para quem ajuda; cooldown de 360 min por ajudante), Diário de Expedição (relato da sessão ao entrar; a árvore grande pela metade, `TODO(fase6)`; a expedição contada em forma de aventura) e os outros eventos propostos (encontro entre JNPCs, achado de exploração, contratempos, presença na base).
 
 Antes do plano da Fase 6:
-1. Questionário das decisões "confirmar" ainda abertas (Fases 4 e 5), com o usuário.
+1. ~~Questionário das decisões "confirmar" ainda abertas (Fases 4 e 5)~~ **feito em 2026-12-08** (ver abaixo).
 2. Plano curto da Fase 6, esperando a confirmação.
 3. Pergunta em aberto do `DESIGN.md`: teto de sucesso do Pedido de Socorro (sugestão: 95%).
+
+### Respostas do questionário das decisões "confirmar" (2026-12-08)
+
+- **Aceitas como estão:** árvores grandes (escada caracol, 4 itens); fila e 24 h (etapa 5, 3 itens); árvores de mods (3 itens); dragões do Ice and Fire (5 itens); log do radar (5 itens); expedição (valores e regras, 7 itens); encantamentos do Apothic Enchanting (1), (3) e (4).
+- **Lutas longe enchendo a bolsa (etapa 2):** as duas aceitas; a (2), drops que se perdem longe quando não há onde guardar, fica **anotada para avaliação e mudança no futuro** (`DESIGN.md`, "Atualizações futuras").
+- **Apotheosis longe (simplificações):** explicado ao usuário que elites e invasores longe já recebem os bônus de atributo (vida, dano, armadura, velocidade); ficam de fora só o equipamento com afixos, bioma e superfície como condição, poções, montaria, encantamentos e o tiro dos arqueiros. **Aceitas, com observação em "Atualizações futuras"** (os monstros longe ficam um pouco mais fracos que ao vivo).
+- **Apothic Enchanting (2), pedido do usuário:** sem outra arma além da evitada (Conhecimento das Eras), o JNPC usa qualquer outro item melhor que a mão vazia (machado, picareta, pá...). **Conferido no código: já é assim.** `CombatEquipment.bestMeleeSlot` compara todos os itens do inventário pelo dano x velocidade de ataque contra a mão vazia (picareta e pá de ferro ganham da mão; enxada não); só quando nada ganha da mão vazia o JNPC luta de mão vazia (`putAwayAvoided`). O texto da decisão antiga estava incompleto. Longe vale a mesma escolha.
 
 ## Fase 5 em NeoForge: concluída (2026-12-08, branch `neoforge-fase5`, criado de `neoforge-fase4`)
 

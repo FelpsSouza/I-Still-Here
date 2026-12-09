@@ -271,6 +271,7 @@ Combate e sobrevivência (decididos na Fase 5)
 | Ghast e blaze | Notados de longe (combat long_sight_distance) e atacados primeiro, com arco | Tag jnpc_long_sight_targets |
 | Cocatriz | Corre até ela e luta de espada (o olhar dela só fere de longe) | |
 | Piglins | Vestindo uma peça que acalma piglins (regra do próprio jogo), o JNPC não os ataca, a não ser que já estejam atrás dele | Ouro só no inventário não acalma |
+| Arma evitada | Uma arma com encantamento da tag jnpc_avoided_weapon_enchantments (ex.: Conhecimento das Eras) só é usada no seguir; fora dele, o JNPC usa o melhor outro item que ganhe da mão vazia (machado, picareta, pá) | Decidido na Fase 5; ao vivo e longe |
 | Comer em perigo | Só come em segurança, salvo com menos de 6 corações (proporcional à vida máxima) | hunger danger_eat_health |
 
 Presença no servidor (decidida na Fase 5)
@@ -564,6 +565,8 @@ Mudanças já pedidas pelo autor, sem fase marcada.
 | XP da bolsa como bolinhas | Para o Remendo agir no login | Pedido na Fase 5, a analisar |
 | Átrio de Expedição | Lugar onde o jogador deposita e edita o livro To Do List | Pedido na Fase 5; nome provisório |
 | ISH Core e API pública | Biblioteca com as partes reaproveitáveis e uma API para outros mods; fase própria depois da Fase 7 | Decidido na Fase 5; código novo já nasce em arquivos separados |
+| Drops perdidos longe | Longe, sem poder guardar no Baú de Expedição, os drops das lutas que não cabem na bolsa se perdem; avaliar outra regra | Anotado pelo autor na Fase 5 |
+| Monstros do Apotheosis longe | Longe, elites e invasores levam só os bônus de atributo; ficam de fora o equipamento com afixos, bioma e superfície, poções, montaria, encantamentos e o tiro dos arqueiros (ficam um pouco mais fracos que ao vivo) | Aceito na Fase 5, com observação para rever |
 | Telemetria | Só eventos dos JNPCs, num repositório público, sem nomes nem dados pessoais; conferir regras das plataformas, LGPD e GDPR | Resolver antes do release final |
 | Árvores de mods | Árvores de cogumelo (validação manual), recolher mudas caídas no chão, árvores sem folhas, árvores gigantes acima dos limites, troncos escondidos em copas densas | Achados dos testes da Fase 5 |
 | Baús temporários | O limite de 3 conta os baús do jogador no mundo todo; contar só os perto do Baú de Expedição atual, ou avisar onde estão os antigos | Pedido na Fase 5, para depois |
