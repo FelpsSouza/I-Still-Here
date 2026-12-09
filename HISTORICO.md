@@ -441,6 +441,30 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** com uma peça que acalma piglins vestida (`PiglinAi.isWearingSafeArmor`, a regra do próprio jogo), o piglin só é alvo se já estiver atrás do JNPC.
 **Lição:** "hostil" no código nem sempre é hostil no jogo; quando o jogo tem uma regra pronta, use a dele.
 
+### Copa fora do cubo da patrulha
+**Problema:** nas árvores altas ou largas dos mods (bordo e bétula alta do Terralith, árvores do Regions Unexplored), o JNPC subia e descia a torre várias vezes e a copa ficava de pé.
+**Causa:** no modo árvore, o corte só aceitava troncos dentro do cubo da patrulha (raio em volta da base, inclusive na altura); a copa saía do cubo e virava "invisível". A lista de troncos da árvore também parava na primeira folha achada.
+**Solução:** a árvore é uma unidade: o cubo de trabalho cresce até cobrir todos os troncos ligados à base, mais 2 blocos de folga (`GatherBehavior.expandAreaTo`, `collectTreeLogs`, `TREE_AREA_MARGIN`).
+**Lição:** um limite pensado para "onde procurar" não serve para "até onde terminar"; quando o trabalho começa dentro da área, decida se ele pode terminar fora dela.
+
+### Copa alta sem folhas para mudas
+**Problema:** depois de cortar árvores altas, o JNPC dizia que não havia folhas, com muitas à vista.
+**Causa:** a busca das folhas ia só até 14 blocos acima da base (6 + a torre comum de 8), e a torre das folhas também parava em 8. Na kapok, ele ainda gastava os 60 s tentando andar até folhas fora do alcance do chão.
+**Solução:** a busca vai até o tronco cortado mais alto + `gather.leaf_spread`; a torre das folhas sobe até `gather.max_tree_pillar_height`; folhas a mais de 5 blocos da base vão direto para a torre (`TreeReplantBehavior.GROUND_LEAF_HEIGHT`).
+**Lição:** números pensados para as árvores do jogo base viram tetos escondidos com árvores de mods.
+
+### Folhas de mod sem as marcas do jogo
+**Problema:** a árvore de Joshua (Regions Unexplored) não era reconhecida como árvore.
+**Causa:** as Joshua Leaves estão na tag de folhas, mas não têm `persistent` nem `distance`; usam uma propriedade própria `natural`. O código só aceitava `persistent=false`.
+**Solução:** sem `persistent`, vale a propriedade booleana `natural`; sem nenhuma das duas, a folha conta como natural. Folha que não seca é "solta" quando não há tronco encostado nela (`GatherBehavior.isNaturalLeaves`, `TreeReplantBehavior.isLooseLeaf`).
+**Lição:** "estar na tag" não garante as mesmas propriedades; confira os estados do bloco de cada mod.
+
+### Teste que se confunde com o mod
+**Problema:** no teste das árvores, o JNPC parecia ignorar árvores ou repetir o mesmo corte.
+**Causa:** todas as árvores nasciam no mesmo ponto, e uma posição já entregue fica anotada por 5 min (`patrol.harvest_retry_minutes`); o script também colocava a árvore seguinte antes de o JNPC terminar a anterior.
+**Solução:** no teste, `harvest_retry_minutes` em 0,1 (depois voltou a 5) e o script espera o JNPC voltar a patrulhar.
+**Lição:** antes de chamar algo de defeito, confira se o próprio teste não está criando a situação.
+
 ---
 
 ## Lições gerais

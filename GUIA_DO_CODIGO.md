@@ -421,7 +421,7 @@ PatrolBehavior.tick (patrulha pacífica, ativa e a patrulha "sem comida")
         colhidas com o botão direito pelo PlantPicking, que manda as frutas soltas para a bolsa)
   └─ sem planta pronta: árvore natural na área? (HarvestWork.takeTree; não na patrulha "sem comida")
        GatherBehavior.forPatrolTree: corta UMA árvore, começando pelo tronco de baixo e seguindo os troncos ligados
-         (troncos altos: torre de blocos, PillarClimb)
+         (troncos altos: torre de blocos, PillarClimb; o cubo de trabalho cresce até a árvore inteira, expandAreaTo)
        TreeReplantBehavior: folhas soltas ao alcance (enxada ou mão, nunca tesoura; altas: torre) → mudas na bolsa
          (sem mudas suficientes: outras folhas naturais em volta, nunca de árvore vizinha de pé)
          → muda da espécie de folha mais quebrada no lugar do tronco (Planting) → volta à patrulha
@@ -601,7 +601,10 @@ dono entra no meio → ExpeditionPlaces.onOwnerLogin → aparece na base
 | Quantas torres por tarefa | `GatherBehavior.MAX_PILLARS` |
 | Custo de fome esperando o intervalo da caça (padrão 8 min por ponto) | config `hunger.hunt_wait_cost` |
 | Fugas até um animal ser ignorado (3) | `HuntWork.MAX_ESCAPES` |
-| Altura e largura das folhas procuradas para mudas | `TreeReplantBehavior.LEAF_MAX_HEIGHT` e `LEAF_SPREAD` |
+| Altura e largura das folhas procuradas para mudas | config `gather.leaf_max_height` e `gather.leaf_spread` (a busca vai também até o tronco cortado mais alto + `leaf_spread`) |
+| Folha alta demais para o chão (vai direto para a torre) | `TreeReplantBehavior.GROUND_LEAF_HEIGHT` (5) |
+| Folga do cubo de trabalho em volta de uma árvore | `GatherBehavior.TREE_AREA_MARGIN` (2) |
+| Folhas de mods sem `persistent` (propriedade `natural`) | `GatherBehavior.isNaturalLeaves` (`NATURAL_PROPERTY`) |
 | Frequência e tamanho da busca de plantas | constantes no topo de `HarvestWork` (`SCAN_INTERVAL_TICKS`, `SCAN_BLOCKS_PER_TICK`...) |
 | Quantos avisos guardar para o jogador | `OwnerNotices.MAX_NOTICES` (10, decidido no `DESIGN.md`) |
 | Ingredientes do livro To Do List | `data/i_still_here/recipe/to_do_list.json` e a tag `item/animal_meat.json` |

@@ -91,6 +91,7 @@ import dev.istillhere.jnpc.JnpcPlayer;
 import dev.istillhere.task.JnpcTask;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -114,6 +115,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -142,6 +145,14 @@ public class GatherBehavior implements JnpcBehavior {
 	 * o custo do teste.
 	 */
 	private static final int MAX_TREE_LOGS = 256;
+
+	/**
+	 * Folga (blocos) em volta dos troncos de uma árvore no modo árvore: o cubo de trabalho cresce até
+	 * cobrir a árvore inteira mais esta folga, para caber a torre ao lado do tronco e o caminho pelas
+	 * folhas. Achado nos testes das árvores de mods (2026-12-08): árvores altas ou largas passavam do
+	 * cubo da patrulha e a copa ficava de pé. Para mudar, troque o valor.
+	 */
+	private static final int TREE_AREA_MARGIN = 2;
 
 	/** Distância (blocos) até o ponto de chegada que o navegador aceita como "chegou". */
 	private static final int APPROACH_ACCURACY = 2;
@@ -420,8 +431,13 @@ public class GatherBehavior implements JnpcBehavior {
 		gather.candidates.add(base.immutable());
 		// Anota a árvore (todos os troncos ligados) para terminar o corte se o JNPC sair do mundo no
 		// meio (decisão "terminar na volta", ver TreeCut e forUnfinishedTree).
-		Set<BlockPos> treeLogs = new HashSet<>();
-		exploreTree(brain.jnpc().level(), base.immutable(), treeLogs);
+		// ARMADILHA: exploreTree para na primeira folha natural (só responde "é árvore?"); aqui é
+		// preciso a árvore INTEIRA, por isso collectTreeLogs.
+		Set<BlockPos> treeLogs = collectTreeLogs(brain.jnpc().level(), base.immutable());
+		// A árvore é uma unidade: se a base está na patrulha, a copa também é cortada, mesmo passando do
+		// cubo da patrulha (ver expandAreaTo).
+		gather.expandAreaTo(brain, treeLogs);
+		gather.naturalLogs.addAll(treeLogs);
 		brain.jnpc().setData(ModAttachments.TREE_CUT.get(),
 				new TreeCut(brain.jnpc().level().dimension(), List.copyOf(treeLogs), BlockPos.ZERO, TreeCut.NO_SPIRAL));
 		IStillHere.LOGGER.info("JNPC of {} is cutting a natural tree at {} during patrol ({} log(s))", brain.jnpc().getPlainTextName(),
@@ -470,6 +486,7 @@ public class GatherBehavior implements JnpcBehavior {
 		}
 		gather.treeReturn = returnTo;
 		gather.setArea(brain, radius);
+		gather.expandAreaTo(brain, left); // a copa pode passar do cubo da patrulha (ver forPatrolTree)
 		gather.candidates.addAll(left);
 		// ARMADILHA: sem a base, a árvore pode não ser mais reconhecida como "natural" (isNaturalLog
 		// procura folhas naturais a partir do tronco). Os troncos anotados já foram conferidos quando o
@@ -1701,6 +1718,57 @@ public class GatherBehavior implements JnpcBehavior {
 	}
 
 	/**
+	 * Modo árvore: aumenta o cubo de trabalho até cobrir todos os troncos da árvore, mais
+	 * TREE_AREA_MARGIN blocos de folga em cada direção (a torre ao lado do tronco, as folhas do
+	 * caminho). Nunca diminui o cubo. A altura continua dentro do mundo.
+	 *
+	 * <p>Chamado por forPatrolTree e forUnfinishedTree, depois de setArea.
+	 *
+	 * @param brain o cérebro
+	 * @param logs  os troncos da árvore
+	 */
+	private void expandAreaTo(JnpcBrain brain, Collection<BlockPos> logs) {
+		ServerLevel level = brain.jnpc().level();
+		for (BlockPos log : logs) {
+			this.minX = Math.min(this.minX, log.getX() - TREE_AREA_MARGIN);
+			this.maxX = Math.max(this.maxX, log.getX() + TREE_AREA_MARGIN);
+			this.minZ = Math.min(this.minZ, log.getZ() - TREE_AREA_MARGIN);
+			this.maxZ = Math.max(this.maxZ, log.getZ() + TREE_AREA_MARGIN);
+			this.minY = Math.max(level.getMinY(), Math.min(this.minY, log.getY() - TREE_AREA_MARGIN));
+			this.maxY = Math.min(level.getMaxY(), Math.max(this.maxY, log.getY() + TREE_AREA_MARGIN));
+		}
+	}
+
+	/**
+	 * Junta TODOS os troncos ligados a um tronco (busca em largura, inclusive na diagonal), até
+	 * MAX_TREE_LOGS. Diferente de exploreTree, não para na primeira folha: é a árvore inteira.
+	 *
+	 * @param level o mundo
+	 * @param start o tronco de baixo (posição fixa)
+	 * @return os troncos (o primeiro incluso)
+	 */
+	static Set<BlockPos> collectTreeLogs(ServerLevel level, BlockPos start) {
+		Set<BlockPos> logs = new HashSet<>();
+		ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+		logs.add(start);
+		queue.add(start);
+		while (!queue.isEmpty() && logs.size() < MAX_TREE_LOGS) {
+			BlockPos log = queue.poll();
+			for (BlockPos near : BlockPos.betweenClosed(log.offset(-1, -1, -1), log.offset(1, 1, 1))) {
+				if (!logs.contains(near)) {
+					BlockState state = BlockReach.loadedState(level, near);
+					if (state != null && state.is(BlockTags.LOGS)) {
+						BlockPos copy = near.immutable(); // betweenClosed reaproveita o mesmo objeto
+						logs.add(copy);
+						queue.add(copy);
+					}
+				}
+			}
+		}
+		return logs;
+	}
+
+	/**
 	 * Começa uma busca nova no cubo em volta da base. Esquece a lista antiga e o teste de árvores (o
 	 * mundo pode ter mudado), mas mantém os blocos que deram errado e os do veio escondido.
 	 *
@@ -2000,13 +2068,41 @@ public class GatherBehavior implements JnpcBehavior {
 	}
 
 	/**
+	 * Nome da propriedade que alguns mods usam no lugar de "persistent" para marcar a folha que nasceu
+	 * com a árvore (ex.: Joshua Leaves do Regions Unexplored: natural=true no mundo, false se colocada
+	 * por jogador). Achado nos testes das árvores de mods (2026-12-08).
+	 */
+	private static final String NATURAL_PROPERTY = "natural";
+
+	/**
 	 * Diz se um bloco é uma folha que nasceu com a árvore.
+	 *
+	 * <p>Três casos, nesta ordem:
+	 * <ol>
+	 *   <li>folha comum (tem a propriedade "persistent" do jogo): natural se persistent = false;</li>
+	 *   <li>folha de mod sem "persistent" mas com uma propriedade booleana "natural": usa o valor dela;</li>
+	 *   <li>folha sem nenhuma das duas: conta como natural (não há como saber; o tronco ainda precisa
+	 *       estar em pé sobre o solo de árvore, ver isTreeBase). ARMADILHA: uma construção com essa
+	 *       folha pode ser vista como árvore.</li>
+	 * </ol>
 	 *
 	 * @param state um bloco
 	 * @return {@code true} se é folha natural (não colocada por jogador)
 	 */
 	public static boolean isNaturalLeaves(BlockState state) {
-		return state.is(BlockTags.LEAVES) && state.hasProperty(LeavesBlock.PERSISTENT) && !state.getValue(LeavesBlock.PERSISTENT);
+		if (!state.is(BlockTags.LEAVES)) {
+			return false;
+		}
+		if (state.hasProperty(LeavesBlock.PERSISTENT)) {
+			return !state.getValue(LeavesBlock.PERSISTENT);
+		}
+		// Property<?>: uma propriedade de bloco (ex.: "half", "natural"); getProperties lista todas.
+		for (Property<?> property : state.getProperties()) {
+			if (property.getName().equals(NATURAL_PROPERTY) && property instanceof BooleanProperty natural) {
+				return state.getValue(natural);
+			}
+		}
+		return true;
 	}
 
 	/**

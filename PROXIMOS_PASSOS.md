@@ -225,6 +225,54 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
 
 **Ajuste dos piglins:** `CombatTargets.isInvader` deixa de fora o piglin quando o JNPC veste uma peça que acalma piglins (`PiglinAi.isWearingSafeArmor`, a mesma regra do jogo; no NeoForge aceita itens de mods), a não ser que o piglin já esteja atrás dele.
 
+**Teste das árvores de mods (2026-12-08, mundo plano `flat_sandstone`).** Pedido do usuário: "todas em que as árvores aparecem de forma natural no mundo". 22 mods do ATM11 copiados para `run/mods`, `run/bob/mods` e `run/watcher/mods` (Terralith, Regions Unexplored, Croptopia, EvilCraft, Forbidden Arcanus, Integrated Dynamics, Occultism, Ars Magica Legacy, Thaumaturge, Aether II, The Undergarden, Allthemodium, Nullscape e as dependências). Uma árvore por tipo de tronco, colocada com `place feature` a 9 blocos da base do Bob ("patrulhar 10 ativo", 32 de terra na bolsa para a torre), no chão do próprio bioma. No teste, `patrol.harvest_retry_minutes` ficou em 0,1, porque todas as árvores nascem no mesmo ponto (voltou a 5 no fim). Resultados com as correções abaixo:
+
+| Árvore | Troncos | Resultado |
+|---|---|---|
+| Terralith: bétula alta, carvalho escuro grosso, bordo, selva curvada | 15, 49, 17, 12 | ✅ inteiras e replantadas (4 mudas no 2x2) |
+| Croptopia: macieira, canela | 6, 4 | ✅ inteiras e replantadas |
+| Integrated Dynamics: menril; Ars Magica: witchwood (2x2) | 27, 53 | ✅ inteiras e replantadas |
+| Occultism: otherworld | 4 | ✅ replantada com muda de carvalho (a árvore se disfarça de carvalho sem a "terceira visão") |
+| EvilCraft: morta-viva | 6 | 🟡 inteira; 46 folhas, nenhuma muda (sorte) |
+| Thaumaturge: silverwood | 77 | ✅ inteira e replantada |
+| Thaumaturge: greatwood (2x2, gigante) | 296 de 370 | 🟡 replantada (4 mudas); 74 troncos acima dos limites (256 troncos por árvore, torre de 24) |
+| Regions Unexplored: alpha oak, ashen, blackwood, cipreste, morta, eucalipto, lariço, magnólia, bordo, palmeira, pinheiro, bétula prateada, salgueiro, glicínia, cobalt (Nether) | 4 a 39 | ✅ inteiras e replantadas |
+| Regions Unexplored: bambu | 20 | 🟡 inteira; 41 folhas, nenhuma muda (chance de 5% por folha) |
+| Regions Unexplored: baobá gigante (2x2) | 40 | ✅ inteira; 1 de 4 mudas, replantio reservado (regra) |
+| Regions Unexplored: kapok | 79 de 82 | 🟡 replantada; 3 troncos escondidos no miolo (mais de `gather.access_blocks`) |
+| Regions Unexplored: socotra grande | 49 de 53 | 🟡 4 troncos atrás das folhas da copa densa; várias torres de 1–2 blocos sem acertar; sem muda |
+| Regions Unexplored: sequoia grande | 284 de 410 | 🟡 gigante, acima dos limites; 1 muda replantada |
+| Regions Unexplored: Joshua | 27 | 🟡 inteira (depois da correção das folhas); as folhas caem como itens quando o tronco sai, então não há folha para quebrar e as mudas ficam no chão |
+| Regions Unexplored: carvalho pequeno | – | ⚪ o jogo recusou a colocação (`Failed to place feature`) |
+| Regions Unexplored: bioshroom azul e rosa | – | ⚪ ignoradas (blocos de cogumelo; decisão do usuário abaixo) |
+| Forbidden Arcanus: edelwood | – | ❌ não reconhecida: árvore sem folhas (só troncos ocos), e a regra exige folha natural |
+| Aether II: amberoot, skyroot, skyplane, wisptop (chão do Aether) | 11, 5, 16, 16 | ✅ inteiras e replantadas |
+| Undergarden: smogstem, grongle (2x2) (deepturf) | 24, 103 | ✅ inteiras; grongle com 3 de 4 mudas, reservado |
+| Undergarden: wigglewood | 9 | 🟡 inteira; 16 folhas, nenhuma muda |
+| Allthemodium: ancient (ancient grass) | 6 de 7 | 🟡 1 tronco escondido; nenhuma folha "solta" achada |
+| Allthemodium: demonic (netherrack), soul (soul soil) | 4, 13 | 🟡 inteiras; o chão do teste recusou a muda (ela ficou na bolsa) |
+| Nullscape: árvore de ossos | – | ✅ ignorada (não tem troncos) |
+
+**Correções feitas no teste:**
+- **Árvore inteira:** no modo árvore, o cubo de trabalho cresce até cobrir todos os troncos ligados à base, mais 2 blocos (`GatherBehavior.expandAreaTo`, `collectTreeLogs`, `TREE_AREA_MARGIN`). Antes, a copa fora do raio da patrulha ficava de pé e o JNPC subia e descia a torre sem terminar (visto pelo usuário).
+- **Folhas da copa alta (pedido do usuário: "expandir o raio de visão para cima"):** a busca das folhas vai até o tronco cortado mais alto + `gather.leaf_spread`; a torre das folhas sobe até `gather.max_tree_pillar_height`; folhas a mais de 5 blocos da base vão direto para a torre (`TreeReplantBehavior.GROUND_LEAF_HEIGHT`).
+- **Folhas de mod sem `persistent`/`distance` (Joshua Leaves):** vale a propriedade `natural`; sem nenhuma marca, a folha conta como natural; folha que não seca é solta quando não há tronco encostado.
+- **Log:** muda recusada pelo chão diz "could not plant ... the ground refused it" (antes, "replanted 0").
+
+**Decisões do Claude neste teste (confirmar com o usuário):**
+- O cubo de trabalho cresce até a árvore inteira, mesmo passando do raio da patrulha (a árvore é uma unidade; a base continua tendo de estar dentro).
+- Folha de mod sem nenhuma marca de "natural" conta como natural (risco: uma construção com essa folha pode ser vista como árvore).
+- Folhas a mais de 5 blocos acima da base vão direto para a torre.
+
+**Decisão do usuário (2026-12-08):** árvores com blocos de cogumelo (bioshroom do Regions Unexplored, cogumelos gigantes do Undergarden) ficam de fora por enquanto e precisam de **validação manual em atualizações futuras**.
+
+**Achados para atualizações futuras (a decidir com o usuário):**
+- **Recolher mudas caídas:** quando as folhas caem sozinhas (Joshua, ou a copa que secou durante um corte demorado), as mudas ficam no chão como itens; o JNPC poderia recolhê-las em volta da árvore antes de desistir do replantio.
+- **Árvores sem folhas** (edelwood): precisam de outra regra para "natural", por exemplo uma tag de troncos que sempre contam como árvore.
+- **Árvores gigantes** (sequoia, greatwood): passam de 256 troncos e da torre de 24; decidir se sobem os limites ou se ficam pela metade de propósito.
+- **Copas densas** (socotra, kapok, ancient): troncos escondidos atrás de folhas ou no miolo; o JNPC monta várias torres pequenas sem acertar.
+- **Mudas recusadas pelo chão** (demonic, soul): conferir no mundo real, no solo da dimensão do mod.
+
 **Para os próximos releases (jogadores):** rever a espera depois da fuga quando o perigo é um jogador (parado olhando para quem acabou de bater parece "confuso"); a conta supõe luta corpo a corpo e o JNPC esperando 0,75 s a mais por golpe, o que pesa muito contra ele; a ideia de caçar jogadores.
 
 **Atualizações futuras pedidas nesta rodada (levar ao `DESIGN.md` no fechamento):**
@@ -243,6 +291,7 @@ Nenhum texto do mod usa mais "dono": a fala de fome do datapack ("Volto quando o
   - **Conclusão para o jogador:** o "baú infinito" funciona, mas só esvazia com alguém por perto; um Baú de Expedição duplo dá mais folga.
   - **Achado (o usuário decidiu resolver depois, 2026-12-07):** o limite de 3 baús temporários conta os baús do jogador no mundo todo. O Bob tinha 3 cheios de um teste antigo, longe da base, e por isso não pôs nenhum ao lado do baú novo; o aviso dizia "os 3 baús temporários estão cheios". Opções: contar só os baús perto do Baú de Expedição atual, ou avisar onde estão os antigos.
   - **Corrigido no teste:** com o inventário cheio, a picareta do cinto (ToolBelt) não tem para onde sair, mas a pergunta "consegue quebrar?" dizia que sim, e o "minerar" pulava pedra por pedra com "sem ferramenta adequada". Agora o cinto só conta com um espaço vazio (`ToolContainers.canBorrow`): a tarefa diz "sem ferramenta" uma vez e o JNPC fica parado. Também visto: o minerar longe usou a picareta do cinto (desgaste 52 pontos) e ela voltou ao cinto vestido.
+- **Árvores de mods: testadas em 2026-12-08** (ver a tabela no começo desta seção).
 - **Corte de todas as árvores do Minecraft vanilla (agendado em 2026-12-07):** carvalho (pequeno e grande), bétula (e a alta), pinheiro (1x1 e gigante 2x2), selva (1x1 e gigante 2x2, com as vinhas), acácia, carvalho escuro (2x2), mangue (raízes e propágulo), cerejeira, carvalho pálido (2x2) e os fungos gigantes do Nether (carmesim e distorcido). Para cada uma: reconhece como natural, corta tudo (sem troncos flutuando), quebra só as folhas necessárias e replanta a espécie certa (ou não, pelas regras). Ao vivo e longe (`FarCatchUp`).
 - **Comportamento com mobs hostis e neutros (agendado em 2026-12-07):** hostis (zumbi, esqueleto, aranha, creeper, enderman provocado, bruxa) e neutros (enderman, lobo, abelha, lhama, golem de ferro, piglin zumbificado, urso polar, golfinho). O JNPC nunca deve provocar um neutro sem motivo (olhar o enderman, bater num piglin zumbificado e atrair o grupo), deve se defender quando atacado e não deve entrar em brigas que não são dele.
 - **Piglins e armadura de ouro (agendado em 2026-12-07):** o comportamento dos piglins com o JNPC **vestindo** alguma peça de ouro (no jogo normal, ficam neutros) e com ouro só **no inventário**, sem vestir (no jogo normal, atacam). Conferir se o JNPC provoca piglins (abrir baú, minerar ouro perto deles) e se, longe, o perigo da área leva isso em conta.

@@ -7,8 +7,9 @@
  *  - FOLHAS: só as naturais (persistent=false) e "soltas": as que ficaram sem tronco por perto
  *    (distância 7, a mesma em que o jogo as faz cair sozinhas). Folhas de árvores vizinhas em pé
  *    nunca são quebradas para ganhar mudas. Primeiro as que o JNPC alcança do chão; depois, as mais
- *    altas, de cima de UMA torre de blocos (PillarClimb, etapa 9e), até gather.leaf_max_height + a altura
- *    máxima da torre acima da base. Quebradas com enxada ou com a mão, nunca com tesoura (BlockBreaker).
+ *    altas, de cima de UMA torre de blocos (PillarClimb, etapa 9e, até a altura de torre dos troncos,
+ *    gather.max_tree_pillar_height). A busca vai até gather.leaf_max_height + a torre comum acima da
+ *    base, ou até leaf_spread acima do tronco mais alto, o que for mais alto (copa das árvores altas). Quebradas com enxada ou com a mão, nunca com tesoura (BlockBreaker).
  *  - SEM MUDA: se as folhas soltas não derem nenhuma muda desta árvore, o replantio é pulado.
  *  - TRONCOS ALTOS: já foram cortados antes, pelo GatherBehavior, de cima de uma torre de blocos.
  *  - QUAL MUDA: a que caiu das folhas DESTA árvore (o JNPC compara a bolsa antes e depois de cada
@@ -56,6 +57,7 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -89,6 +91,15 @@ public class TreeReplantBehavior implements JnpcBehavior {
 
 	/** Distância (blocos) até o ponto de chegada que o navegador aceita como "chegou". */
 	private static final int APPROACH_ACCURACY = 1;
+
+	/**
+	 * Folha mais alta (blocos acima da base da árvore) que o JNPC ainda tenta alcançar do chão. As mais
+	 * altas vão direto para a torre, sem tentar andar até elas. Achado nos testes das árvores de mods
+	 * (2026-12-08): numa copa alta (kapok) o JNPC gastava os 60 s de gather.leaves_max_seconds tentando
+	 * andar até folhas fora de alcance e nunca chegava à torre. 5 = os olhos (1,6) + o alcance do braço
+	 * (cerca de 4,5), arredondado para baixo.
+	 */
+	private static final int GROUND_LEAF_HEIGHT = 5;
 
 	/** Mudas que uma árvore 2x2 precisa (uma em cada quadrado do tronco). */
 	private static final int SQUARE_SAPLINGS = PendingReplant.SQUARE_SAPLINGS;
@@ -277,7 +288,8 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	// ------------------------------------------------------------------------------------------
 
 	/**
-	 * Acha as folhas soltas em volta dos troncos cortados, até gather.leaf_max_height acima da base.
+	 * Acha as folhas soltas em volta dos troncos cortados: até gather.leaf_max_height + a torre comum acima
+	 * da base, ou até leaf_spread acima do tronco cortado mais alto (o que for mais alto).
 	 *
 	 * @param level o mundo
 	 */
@@ -288,16 +300,23 @@ public class TreeReplantBehavior implements JnpcBehavior {
 		}
 		int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
 		int baseY = this.bases.get(0).getY();
+		int maxLogY = baseY;
 		for (BlockPos log : this.cutLogs) {
 			minX = Math.min(minX, log.getX());
 			maxX = Math.max(maxX, log.getX());
 			minZ = Math.min(minZ, log.getZ());
 			maxZ = Math.max(maxZ, log.getZ());
+			maxLogY = Math.max(maxLogY, log.getY());
 		}
-		for (BlockPos pos : BlockPos.betweenClosed(minX - IStillHereConfig.GATHER_LEAF_SPREAD.get(), baseY, minZ - IStillHereConfig.GATHER_LEAF_SPREAD.get(),
-				maxX + IStillHereConfig.GATHER_LEAF_SPREAD.get(), baseY + IStillHereConfig.GATHER_LEAF_MAX_HEIGHT.get() + PillarClimb.maxHeight(), maxZ + IStillHereConfig.GATHER_LEAF_SPREAD.get())) {
+		int spread = IStillHereConfig.GATHER_LEAF_SPREAD.get();
+		// Topo da busca: o mais alto entre (a) a regra antiga, base + leaf_max_height + torre comum, e
+		// (b) o tronco cortado mais alto + leaf_spread (a copa fica em volta e acima dos últimos troncos).
+		// Achado nos testes das árvores de mods (2026-12-08): só com (a), a copa das árvores altas ficava
+		// acima da busca e o JNPC achava que não havia folhas, com muitas ainda à vista.
+		int top = Math.max(baseY + IStillHereConfig.GATHER_LEAF_MAX_HEIGHT.get() + PillarClimb.maxHeight(), maxLogY + spread);
+		for (BlockPos pos : BlockPos.betweenClosed(minX - spread, baseY, minZ - spread, maxX + spread, top, maxZ + spread)) {
 			BlockState state = BlockReach.loadedState(level, pos);
-			if (state != null && isLooseLeaf(state)) {
+			if (state != null && isLooseLeaf(level, pos, state)) {
 				this.leaves.add(pos.immutable()); // betweenClosed reaproveita o mesmo objeto
 			}
 		}
@@ -306,15 +325,31 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	}
 
 	/**
-	 * Diz se um bloco é uma folha natural solta (sem tronco a até 6 blocos: o jogo a faria cair
-	 * sozinha). Folhas de uma árvore vizinha em pé têm distância menor e ficam.
+	 * Diz se um bloco é uma folha natural solta. Folha comum (com a propriedade "distance"): sem tronco
+	 * a até 6 blocos, o jogo a faria cair sozinha; folhas de uma árvore vizinha em pé têm distância
+	 * menor e ficam. Folha de mod que não seca (sem "distance", ex.: Joshua Leaves do Regions
+	 * Unexplored): solta se não há tronco encostado nela (nem na diagonal), porque essas folhas ficam
+	 * grudadas nos troncos da própria árvore.
 	 *
+	 * @param level o mundo
+	 * @param pos   a posição
 	 * @param state o bloco
 	 * @return {@code true} se é folha natural solta
 	 */
-	private static boolean isLooseLeaf(BlockState state) {
-		return GatherBehavior.isNaturalLeaves(state) && state.hasProperty(LeavesBlock.DISTANCE)
-				&& state.getValue(LeavesBlock.DISTANCE) >= LeavesBlock.DECAY_DISTANCE;
+	private static boolean isLooseLeaf(ServerLevel level, BlockPos pos, BlockState state) {
+		if (!GatherBehavior.isNaturalLeaves(state)) {
+			return false;
+		}
+		if (state.hasProperty(LeavesBlock.DISTANCE)) {
+			return state.getValue(LeavesBlock.DISTANCE) >= LeavesBlock.DECAY_DISTANCE;
+		}
+		for (BlockPos near : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) {
+			BlockState nearState = BlockReach.loadedState(level, near);
+			if (nearState != null && nearState.is(BlockTags.LOGS)) {
+				return false; // ainda presa a um tronco (de outra árvore em pé)
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -338,9 +373,15 @@ public class TreeReplantBehavior implements JnpcBehavior {
 		while (next == null && !this.leaves.isEmpty()) {
 			BlockPos nearest = this.leaves.stream().min(Comparator.comparingDouble(pos -> pos.distToCenterSqr(jnpc.position()))).get();
 			this.leaves.remove(nearest);
-			if (this.isLeafValid(jnpc, nearest)) {
-				next = nearest;
+			if (!this.isLeafValid(jnpc, nearest)) {
+				continue;
 			}
+			if (nearest.getY() > this.bases.get(0).getY() + GROUND_LEAF_HEIGHT) {
+				// Alta demais para o chão: fica para a torre (tryStartPillar usa skippedLeaves).
+				this.skippedLeaves.add(nearest);
+				continue;
+			}
+			next = nearest;
 		}
 		if (next == null) {
 			// Acabaram as folhas que dá para alcançar do chão: uma torre para as mais altas, se ajudar.
@@ -374,7 +415,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	 */
 	private boolean isLeafValid(JnpcPlayer jnpc, BlockPos pos) {
 		BlockState state = BlockReach.loadedState(jnpc.level(), pos);
-		return state != null && !this.skippedLeaves.contains(pos) && isLooseLeaf(state)
+		return state != null && !this.skippedLeaves.contains(pos) && isLooseLeaf(jnpc.level(), pos, state)
 				&& BlockReach.hasOpenFace(jnpc.level(), pos) && BlockBreaker.canBreak(jnpc, state);
 	}
 
@@ -470,20 +511,22 @@ public class TreeReplantBehavior implements JnpcBehavior {
 	private boolean tryStartPillar(JnpcBrain brain) {
 		this.pillarUsed = true;
 		JnpcPlayer jnpc = brain.jnpc();
-		if (this.ticks > IStillHereConfig.ticks(IStillHereConfig.GATHER_LEAVES_MAX_SECONDS) || ExpeditionBag.of(jnpc).isFull() || PillarClimb.maxHeight() <= 0) {
+		if (this.ticks > IStillHereConfig.ticks(IStillHereConfig.GATHER_LEAVES_MAX_SECONDS) || ExpeditionBag.of(jnpc).isFull() || PillarClimb.maxTreeHeight() <= 0) {
 			return false;
 		}
 		List<BlockPos> high = new ArrayList<>();
 		for (BlockPos pos : this.skippedLeaves) {
 			BlockState state = BlockReach.loadedState(jnpc.level(), pos);
-			if (state != null && isLooseLeaf(state)) {
+			if (state != null && isLooseLeaf(jnpc.level(), pos, state)) {
 				high.add(pos);
 			}
 		}
 		high.sort(Comparator.comparingInt(BlockPos::getY));
 		for (BlockPos leaf : high) {
 			// Folhas: precisa vê-las do topo (o JNPC não abre caminho em outras folhas para ganhar mudas).
-			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, leaf, true)) {
+			// A torre pode subir até a altura de troncos (gather.max_tree_pillar_height), para alcançar a
+			// copa das árvores altas, que ficou acima da altura comum (gather.max_pillar_height).
+			for (PillarClimb.Plan plan : PillarClimb.plansFor(jnpc, leaf, true, PillarClimb.maxTreeHeight())) {
 				if (brain.pillar().begin(plan, this)) {
 					this.phase = Phase.PILLAR;
 					return true;
@@ -516,7 +559,7 @@ public class TreeReplantBehavior implements JnpcBehavior {
 				int higher = 0;
 				for (BlockPos pos : this.allLeaves) {
 					BlockState state = BlockReach.loadedState(jnpc.level(), pos);
-					if (state == null || !isLooseLeaf(state) || this.pillarBadLeaves.contains(pos) || !BlockBreaker.canBreak(jnpc, state)) {
+					if (state == null || !isLooseLeaf(jnpc.level(), pos, state) || this.pillarBadLeaves.contains(pos) || !BlockBreaker.canBreak(jnpc, state)) {
 						continue;
 					}
 					if (BlockReach.canHitSafely(jnpc, pos)) {
@@ -677,8 +720,15 @@ public class TreeReplantBehavior implements JnpcBehavior {
 					planted++;
 				}
 			}
-			IStillHere.LOGGER.info("JNPC of {} replanted {} {} at {} ({} leaf block(s) broken)", jnpc.getPlainTextName(), planted,
-					new ItemStack(sapling).getHoverName().getString(), first.toShortString(), this.leavesBroken);
+			if (planted == 0) {
+				// Nenhuma pegou: o chão recusou a muda (ex.: muda de mod que só nasce num solo da própria
+				// dimensão). As mudas continuam na bolsa; nada se perde.
+				IStillHere.LOGGER.info("JNPC of {} could not plant {} at {}: the ground refused it ({} leaf block(s) broken)",
+						jnpc.getPlainTextName(), new ItemStack(sapling).getHoverName().getString(), first.toShortString(), this.leavesBroken);
+			} else {
+				IStillHere.LOGGER.info("JNPC of {} replanted {} {} at {} ({} leaf block(s) broken)", jnpc.getPlainTextName(), planted,
+						new ItemStack(sapling).getHoverName().getString(), first.toShortString(), this.leavesBroken);
+			}
 		}
 		this.finish(brain);
 	}
