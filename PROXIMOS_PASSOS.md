@@ -1,10 +1,21 @@
 # Próximos passos — I Still Here
 
-Atualizado em 2026-12-06. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A **Fase 4** (design novo, branch `neoforge-fase4`) foi **concluída em 2026-12-06**; decisões, plano, etapas e pendências na seção abaixo. **Próxima: Fase 5** (equilíbrio). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
+Atualizado em 2026-12-08. **Fase 5 concluída em 2026-12-08; próxima: Fase 6 (Eventos)**, ver a seção logo abaixo. **Mudança de rumo:** o mod é para o modpack **All The Mods**, que roda em **NeoForge na Minecraft 26.1.2**. As Fases 1, 2 e 3 foram concluídas e testadas em **Fabric na 1.21.11** (tag `v0.3.0-mc1.21.11`) e **refeitas em NeoForge** (concluídas em 2026-12-06). A **Fase 4** (design novo, branch `neoforge-fase4`) foi **concluída em 2026-12-06**; decisões, plano, etapas e pendências na seção abaixo. **Próxima: Fase 5** (equilíbrio). Este arquivo é a ponte entre conversas: leia junto com o `CLAUDE.md`, o `DESIGN.md` e o `GUIA_DO_CODIGO.md`.
 
 ---
 
-## Fase 5 em NeoForge: em andamento (branch `neoforge-fase5`, criado de `neoforge-fase4`)
+## Fase 6 em NeoForge: próxima (Eventos)
+
+Escopo do `DESIGN.md`: Pedido de Socorro (só ao vivo, onde o JNPC já estaria; aviso com fogos ou chifre; recompensa por loot table para quem ajuda; cooldown de 360 min por ajudante), Diário de Expedição (relato da sessão ao entrar; a árvore grande pela metade, `TODO(fase6)`; a expedição contada em forma de aventura) e os outros eventos propostos (encontro entre JNPCs, achado de exploração, contratempos, presença na base).
+
+Antes do plano da Fase 6:
+1. Questionário das decisões "confirmar" ainda abertas (Fases 4 e 5), com o usuário.
+2. Plano curto da Fase 6, esperando a confirmação.
+3. Pergunta em aberto do `DESIGN.md`: teto de sucesso do Pedido de Socorro (sugestão: 95%).
+
+## Fase 5 em NeoForge: concluída (2026-12-08, branch `neoforge-fase5`, criado de `neoforge-fase4`)
+
+**Fechamento (2026-12-08):** `DESIGN.md` e `CLAUDE.md` atualizados com as decisões da Fase 5 (pedido do usuário: "atualize todos os documentos necessários"), inclusive "jogador" no lugar de "dono"; `README.md`, `FUNCIONALIDADES.md` e `GUIA_DO_CODIGO.md` revistos (todos os arquivos de código estão no guia e têm cabeçalho). A mensagem "árvore cortada" do log, que enganava quando nenhum tronco era quebrado, foi corrigida. Ficaram para a fase de testes visuais: as árvores vanilla (e as vinhas da selva), o perigo longe e mais testes contra jogadores.
 
 ### Respostas do usuário às decisões "confirmar" da Fase 4 (2026-12-06)
 

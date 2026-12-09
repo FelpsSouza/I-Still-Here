@@ -465,6 +465,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** no teste, `harvest_retry_minutes` em 0,1 (depois voltou a 5) e o script espera o JNPC voltar a patrulhar.
 **Lição:** antes de chamar algo de defeito, confira se o próprio teste não está criando a situação.
 
+### Log que dizia "árvore cortada" sem cortar nada
+**Problema:** o log dizia "stopped cutting after 0 log(s): árvore cortada" quando a árvore nem tinha sido alcançada.
+**Causa:** o motivo do fim do modo árvore era sempre o mesmo texto, qualquer que fosse o resultado.
+**Solução:** sem nenhum bloco quebrado, o motivo é "a árvore não pôde ser alcançada"; senão, "nada mais da árvore ao alcance" (`GatherBehavior`).
+**Lição:** um log que mente atrasa a investigação; o texto do motivo precisa vir do que de fato aconteceu.
+
 ---
 
 ## Lições gerais

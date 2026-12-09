@@ -7,7 +7,7 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 ## Stack e decisões fixas
 
 - **Minecraft 26.1.2, loader NeoForge.** O mod é para o modpack **All The Mods** (ATM), que roda em NeoForge 26.1.2. Compatibilidade com os mods do ATM é um objetivo do projeto.
-- **Histórico:** as Fases 1 a 3 foram feitas em **Fabric na Minecraft 1.21.11** (erro de versão e de loader, descoberto depois). Esse código está preservado na tag `v0.3.0-mc1.21.11` e serve de **referência de lógica**, não de API. O projeto foi **reconstruído em NeoForge**, fase por fase (branches `neoforge`, `neoforge-fase2`, `neoforge-fase3`; ver `PROXIMOS_PASSOS.md`). A Fase 4 em diante é design novo (branch `neoforge-fase4`).
+- **Histórico:** as Fases 1 a 3 foram feitas em **Fabric na Minecraft 1.21.11** (erro de versão e de loader, descoberto depois). Esse código está preservado na tag `v0.3.0-mc1.21.11` e serve de **referência de lógica**, não de API. O projeto foi **reconstruído em NeoForge**, fase por fase (branches `neoforge`, `neoforge-fase2`, `neoforge-fase3`; ver `PROXIMOS_PASSOS.md`). A Fase 4 em diante é design novo (branches `neoforge-fase4` e `neoforge-fase5`).
 - **Template oficial:** MDK do NeoForge para a 26.1.2 com ModDevGradle (https://github.com/NeoForgeMDKs/MDK-26.1.2-ModDevGradle). Valores conferidos em 2026-12-04: `minecraft_version=26.1.2`, `neo_version=26.1.2.130`. Use o que o MDK recomendar para Java, Gradle e plugins. Não assuma nada de memória: confirme na documentação (https://docs.neoforged.net) e nos fontes da 26.1.2.
 - **A 26.1 vem sem nomes embaralhados:** o código usa os nomes oficiais da Mojang (os mesmos do código Fabric antigo, que já usava os mappings da Mojang). Mas a Mojang mudou coisas por dentro entre a 1.21.11 e a 26.1.2: confira cada classe e método nos fontes antes de usar.
 - **Mod universal: cliente e servidor obrigatórios** (no `neoforge.mods.toml`, o mod é exigido nos dois lados). O núcleo roda no servidor. O código de cliente (GUIs, itens e blocos com visual próprio) só entra na Fase 7.
@@ -46,34 +46,37 @@ Mod de Minecraft para multiplayer. Quando um jogador desloga, o personagem dele 
 
 ## Regras de design já decididas (resumo; detalhes no DESIGN.md)
 
-- **Duração:** limitada pela comida do inventário (consumo da que enche menos para a que mais enche). Sem comida: patrulha os arredores da base por 10 min, fica 2 min parado e desloga de vez. Na patrulha ativa o JNPC já busca comida para o dono, mas isso não prolonga o tempo offline.
+- **Duração:** limitada pela comida do inventário (consumo da que enche menos para a que mais enche). Sem comida: patrulha os arredores da base por 10 min, fica 2 min parado e desloga de vez. Na patrulha ativa o JNPC já busca comida para o jogador, mas isso não prolonga o tempo offline.
 - **Risco (Fase 4):** o perigo da área (monstros possíveis pelas regras de spawn do jogo: bioma, estrutura, luz, dia e noite; tag `jnpc_risk_ignored` tira chefes e o Warden) contra a armadura e a melhor arma do JNPC (espada ou arco, o que tomar menos dano). Lutas esperadas por hora (`risk.encounters_per_hour`). Área não olhada = "terras desconhecidas" (perigo sorteado pela dificuldade, recompensas em dobro). A expedição só falha com a morte do JNPC.
-- **Morte do JNPC (Fase 4):** sem keepInventory e sem lápide, perde de 60% a 80% da bolsa (itens e XP) e os itens equipados perdem de 75% a 90% da durabilidade que resta. Com keepInventory ou mod de lápide, nada se perde, mas todo o inventário perde de 75% a 90% da durabilidade que resta e o XP da bolsa chega pela metade. Nunca quebra um item. O dono não vê tela de morte: entra na base, com vida e fome cheias, e um aviso.
+- **Morte do JNPC (Fase 4):** sem keepInventory e sem lápide, perde de 60% a 80% da bolsa (itens e XP) e os itens equipados perdem de 75% a 90% da durabilidade que resta. Com keepInventory, nada se perde, mas todo o inventário perde de 75% a 90% da durabilidade que resta e o XP da bolsa chega pela metade. **Com mod de lápide (Fase 5)**, o JNPC morre de verdade e o mod cria a lápide (sem keepInventory, tudo; com keepInventory, só a bolsa), com o mesmo desgaste e a metade do XP. Nunca quebra um item. O jogador não vê tela de morte: entra na base, com vida e fome cheias, e um aviso.
 - **Baús:** 1 Baú de Expedição + 1 baú duplo que o JNPC pode construir.
-- **Anti-farm:** -15% de desempenho a cada 3 h, eficiência de 70% + qualidade dos itens, desgaste 15% maior, 24 h ou mais de inatividade encerra as tarefas, limite de JNPCs definido pelo host.
+- **Anti-farm (Fase 5):** -15% de desempenho a cada 3 h de sessão (piso 40%), eficiência de 70% + qualidade dos itens, desgaste 15% maior, 24 h de servidor ligado encerram a sessão (o JNPC sai com uma fala), limite de JNPCs (padrão 5) com fila. Sem restrição de itens raros: a sorte do jogador vale para o JNPC.
+- **Presença (Fase 5):** quem sai no criativo ou espectador não vira JNPC; o JNPC não conta para o sono, não aparece no `/list` nem no menu de servidores, não gera Phantoms e não muda as estatísticas do jogo.
+- **Combate (Fase 5):** preservar a vida vem primeiro. Autodefesa contra qualquer mob que o tem como alvo (jogadores fora); jogador que ataca: luta com 55% ou mais de chance, senão foge. Regras próprias para creeper, homem do Fim, piglins com ouro e monstros "de medo" por tag (`jnpc_flee_from`, `jnpc_avoid_gaze`, `jnpc_sprint_jump_from`). Tiro em parábola até 59 blocos. Detalhes no `DESIGN.md`.
+- **Expedição (Fase 5):** `expedição <bioma|estrutura|desconhecida>`; só lugares que o jogador já pisou; viagem e trabalho pela conta longe.
 - **Eventos:** raros, com cooldown. O primeiro é o Pedido de Socorro (só ao vivo, onde o JNPC já estaria).
 - **Seguir:** `seguir <jogador>`. O JNPC defende o alvo (ataca mobs hostis que o machucam, sem copiar a IA do lobo), joga poções de arremesso benéficas e se afasta com vida baixa. Sem modo pacífico por enquanto.
 - **Patrulha:** `patrulhar [raio] [pacifico ou ativo]`; sem a palavra de modo, vale o padrão da config (inicial: **ativo**). Pacífica só ataca em autodefesa e pode colher, replantar e cortar árvores. Ativa também caça animais fora de cercados e combate invasores, com ordem de prioridade (mais urgência para comida quando faminto).
 - **Caçar:** `caçar [alvo] [raio]` (tag `i_still_here:jnpc_huntable`); intervalo entre animais gravado na ficha; animal que escapa 3 vezes é ignorado; a tarefa acaba quando não sobra animal do alvo. Linha `caçar` depois de patrulha pacífica é recusada.
 - **Bolsa e baús (Fase 3):** baú recusado ou cheio → baús temporários ao lado do Baú de Expedição (máx. 3); sem solução, na patrulha, 15 min só patrulhando e depois sai com uma fala. Falas do JNPC em datapack (`jnpc_messages`).
 - **Árvores e torre (Fase 3):** muda da espécie de folha mais quebrada; sem muda, não replanta; árvore 2x2 com menos de 4 mudas fica reservada. Para alcançar blocos altos o JNPC monta uma torre com blocos da bolsa (tag `jnpc_pillar_blocks`, até 8) e a desmonta depois.
-- **Pillagers:** o JNPC foge deles (bruxa fora da lista) e só se defende se encurralado. Mau Presságio que o dono já tinha continua correndo no JNPC até acabar; enquanto durar, o JNPC evita áreas de vila (sem raid offline).
+- **Pillagers:** o JNPC foge deles (bruxa fora da lista) e só se defende se encurralado. Mau Presságio que o jogador já tinha continua correndo no JNPC até acabar; enquanto durar, o JNPC evita áreas de vila (sem raid offline).
 - **Dano:** o JNPC leva dano normal; o golpe que o mataria é anulado e vira a morte do JNPC (regras acima). Com arco ou besta e munição, atira com o alvo a mais de 5 blocos e ninguém na linha de tiro; perto, espada.
 - **Longe (Fase 4):** sem jogador real na distância de simulação do servidor, o JNPC sai do mundo e vira só dados; volta quando alguém chega perto (ou no fim previsto). O tempo longe é calculado por eventos: fome e comida, lutas esperadas, rendimento. Minerar/coletar e caçar longe são por **valor esperado** (nada é quebrado nem morto no mundo; sorteio das loot tables reais, com freio anti-farm `far.work_time_multiplier` e `far.hunt_interval_multiplier`). A colheita e as árvores da patrulha são feitas de verdade na volta ao mundo, aceleradas. O tempo com o servidor desligado não conta.
 - **Viagem e baú longe (Fase 4):** a viagem para casa gasta fome de andar e tem risco depois de `far.travel_safe_minutes`; na mesma dimensão, um jogador perto do caminho encontra o JNPC, que termina a pé. Bolsa cheia longe → ida e volta ao Baú de Expedição (mesma dimensão), com a permissão pelo evento de clique; ao vivo, baú a mais de 64 blocos → viagem de depósito.
-- **Configuração:** os valores dessas regras ficam no arquivo de config e podem ser ajustados por operadores com `/istillhere <área> <chave> [valor]` (áreas: `follow`, `potions`, `patrol`, `raids`, `hunger`, `gather`, `far`, `risk`). `list` e `clear` são palavras reservadas do comando.
-- **Mochilas de outros mods:** fora do escopo por enquanto (Fase 5).
+- **Configuração:** os valores dessas regras ficam no arquivo de config e podem ser ajustados por operadores com `/istillhere <área> <chave> [valor]` (forma curta `/ish`; áreas: `follow`, `potions`, `patrol`, `raids`, `hunger`, `gather`, `far`, `risk`, `balance`, `combat`, `hunt`, `expedition`, `radar`). `list` e `clear` são palavras reservadas do comando.
+- **Mochilas de outros mods (Fase 5):** a mochila é um item; sem comida solta, o JNPC come de dentro de itens com inventário (também no Curios).
 
 ## Fases
 
-As Fases 1 a 3 foram concluídas em Fabric 1.21.11 (2026-12-04, tag `v0.3.0-mc1.21.11`) e foram **refeitas em NeoForge 26.1.2** (concluídas em 2026-12-06), com os mesmos critérios de aceite (registrados em `PROXIMOS_PASSOS.md`). A Fase 4 foi concluída em NeoForge em 2026-12-06.
+As Fases 1 a 3 foram concluídas em Fabric 1.21.11 (2026-12-04, tag `v0.3.0-mc1.21.11`) e foram **refeitas em NeoForge 26.1.2** (concluídas em 2026-12-06), com os mesmos critérios de aceite (registrados em `PROXIMOS_PASSOS.md`). A Fase 4 foi concluída em NeoForge em 2026-12-06 e a Fase 5 em 2026-12-08 (branch `neoforge-fase5`).
 
 1. MVP: JNPC aparece no logout e some no login (**concluída em NeoForge em 2026-12-05**, branch `neoforge`)
 2. Livro To Do List: tarefas por texto, patrulhar (modos pacífico e ativo) e seguir (defesa do alvo e poções), fuga de pillagers (**concluída em NeoForge em 2026-12-05**, branch `neoforge-fase2`)
 3. Coleta: minerar e coletar por tag, Baú de Expedição, fome, colheita, replantio e caça na patrulha ativa, tarefa caçar (**concluída em NeoForge em 2026-12-06**, branch `neoforge-fase3`)
 4. Longe: simulação preguiçosa, risco, combate esperado, morte, rendimento por valor esperado, viagem e baú longe, arco e besta (**concluída em NeoForge em 2026-12-06**, branch `neoforge-fase4`; pendências em `PROXIMOS_PASSOS.md`)
-5. Equilíbrio: anti-farm, configuração completa por área e compatibilidade com outros mods, inclusive mochilas (com foco nos mods do All The Mods) (**próxima fase**)
-6. Eventos: Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição
+5. Equilíbrio: anti-farm, configuração completa por área e compatibilidade com outros mods, inclusive mochilas (com foco nos mods do All The Mods), combate refinado e tarefa expedição (**concluída em NeoForge em 2026-12-08**, branch `neoforge-fase5`)
+6. Eventos: Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição (**próxima fase**)
 7. Cliente: GUIs e materiais personalizados
 
 ## Ambiente de desenvolvimento (Windows)
@@ -112,7 +115,7 @@ O usuário vai estudar o código e alterá-lo sem depender de IA. Por isso, **to
 
 - Teto de sucesso do Pedido de Socorro.
 - Vários JNPCs ao mesmo tempo: impacto no servidor.
-- Mochilas de outros mods: como tratar (adiado para a Fase 5).
 - Revisar o modo pacífico do seguir (removido por enquanto).
 - Blocos de fungo/verruga do Nether naturais e replantio das plantas extras: "Atualizações futuras" do `DESIGN.md`.
-- Decisões do Claude na Fase 4 ainda a confirmar com o usuário (listas "confirmar" no `PROXIMOS_PASSOS.md`).
+- Decisões do Claude nas Fases 4 e 5 ainda a confirmar com o usuário (listas "confirmar" no `PROXIMOS_PASSOS.md`).
+- Telemetria dos JNPCs: resolver antes do release final (regras das plataformas, LGPD e GDPR).

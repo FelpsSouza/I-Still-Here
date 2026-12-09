@@ -103,7 +103,7 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
   - com mod de lápide, o JNPC morre de verdade e a lápide aparece onde ele morreu (longe: onde ele estava, quando volta ao mundo para morrer). Sem keepInventory vai tudo para a lápide (inventário e bolsa); com keepInventory, só os itens da bolsa. O desgaste e a metade do XP da bolsa continuam valendo.
 - ✅ O jogador volta na base, com vida e fome cheias, e recebe um aviso. Sem tela de morte.
 
-### Cena 12. Equilíbrio (Fase 5, em andamento)
+### Cena 12. Equilíbrio (Fase 5)
 - ✅ Itens do JNPC gastam 15% a mais, ao vivo e longe (config `balance.extra_wear`).
 - ✅ Drops das lutas longe vão ao Baú de Expedição quando a bolsa enche.
 - ✅ O JNPC trabalha a 70% da velocidade de um jogador (a ferramenta continua contando) e, a cada 3 h de sessão, cada bloco ou animal leva 15% a mais, até o piso de 40%. Ao vivo e longe; `/istillhere list` mostra o ritmo.
@@ -162,14 +162,15 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 
 ## Parte 2 — O que está planejado
 
-### Fase 5 — Equilíbrio (etapas que faltam)
-- ⬜ Mochila do Sophisticated Backpacks: confirmar que o JNPC come de dentro depois que o jogador a abre pela primeira vez (com a caixa de shulker já funciona).
-- ⬜ Teste do "baú infinito": funil embaixo do Baú de Expedição levando os itens para outro baú duplo.
-- ⬜ Teste de corte de todas as árvores do Minecraft vanilla (e rever o corte das vinhas da selva com tesoura).
-- ⬜ Teste do comportamento com mobs hostis e neutros.
-- ⬜ Teste dos piglins com o JNPC vestindo armadura de ouro ou só com ouro no inventário.
+### Fase 5 — Equilíbrio: concluída em 2026-12-08
+Feitos no fechamento: mochila do Sophisticated Backpacks (comeu de dentro depois de aberta), baú infinito, monstros hostis e neutros (4 rodadas), piglins e ouro, árvores de mods.
 
-### Fase 6 — Eventos
+Testes que ficaram para a fase de testes visuais (antes do primeiro grande release):
+- ⬜ Corte de todas as árvores do Minecraft vanilla, ao vivo e longe (e decidir o corte das vinhas da selva com tesoura).
+- ⬜ Perigo longe: a conta do risco contra o equipamento, com a morte e a punição na bolsa.
+- ⬜ Mais testes contra jogadores reais.
+
+### Fase 6 — Eventos (próxima fase)
 - ⬜ Pedido de Socorro: o JNPC em perigo, perto de um jogador, avisa com fogos ou chifre; quem ajuda ganha recompensa.
 - ⬜ Diário de Expedição: livro com o relato da sessão ao entrar, incluindo a árvore grande que ficou pela metade.
 - ⬜ Outros eventos propostos: encontro entre JNPCs, achado de exploração, contratempos, presença na base.

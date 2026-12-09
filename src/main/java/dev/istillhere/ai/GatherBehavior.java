@@ -681,7 +681,12 @@ public class GatherBehavior implements JnpcBehavior {
 				return;
 			}
 			if (this.treeReturn != null) {
-				this.finish(brain, "árvore cortada"); // modo árvore: sem busca no cubo
+				// Modo árvore: sem busca no cubo. O motivo diz a verdade no log: sem nenhum tronco
+				// quebrado, a árvore não pôde ser alcançada (sem blocos para a torre ou a ponte, por
+				// exemplo); antes o log dizia "árvore cortada" mesmo assim (achado da Fase 5).
+				this.finish(brain, this.brokenCount == 0
+						? "a árvore não pôde ser alcançada"
+						: "nada mais da árvore ao alcance");
 				return;
 			}
 			if (this.lastScanEmpty) {
