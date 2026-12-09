@@ -165,6 +165,8 @@ Legenda: ✅ feito e testado · 🟡 feito, mas com teste pendente · ⬜ planej
 ### Fase 5 — Equilíbrio: concluída em 2026-12-08
 Feitos no fechamento: mochila do Sophisticated Backpacks (comeu de dentro depois de aberta), baú infinito, monstros hostis e neutros (4 rodadas), piglins e ouro, árvores de mods.
 
+Ficaram para "Atualizações futuras" do `DESIGN.md`: lista de bloqueio configurável e baú duplo construído pelo JNPC. Acompanhamento completo, fase por fase: seção "Acompanhamento das fases" do `DESIGN.md`.
+
 Testes que ficaram para a fase de testes visuais (antes do primeiro grande release):
 - ⬜ Corte de todas as árvores do Minecraft vanilla, ao vivo e longe (e decidir o corte das vinhas da selva com tesoura).
 - ⬜ Perigo longe: a conta do risco contra o equipamento, com a morte e a punição na bolsa.

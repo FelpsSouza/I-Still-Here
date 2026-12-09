@@ -471,6 +471,12 @@ Este arquivo é atualizado a cada etapa. Entradas novas entram no fim da fase em
 **Solução:** sem nenhum bloco quebrado, o motivo é "a árvore não pôde ser alcançada"; senão, "nada mais da árvore ao alcance" (`GatherBehavior`).
 **Lição:** um log que mente atrasa a investigação; o texto do motivo precisa vir do que de fato aconteceu.
 
+### Entregas esquecidas no fechamento
+**Problema:** a Fase 5 foi dada como fechada sem a lista de bloqueio e o baú duplo, que estavam nas entregas da fase no `DESIGN.md`.
+**Causa:** o fechamento olhou o plano de etapas da fase, não as entregas do roteiro; as pendências ficavam espalhadas pelo `PROXIMOS_PASSOS.md`.
+**Solução:** os dois itens foram para "Atualizações futuras" (decisão do usuário) e o `DESIGN.md` ganhou a seção "Acompanhamento das fases", com o que ficou para depois em cada fase.
+**Lição:** no fechamento, confira as entregas do roteiro e mantenha um lugar só para as pendências.
+
 ---
 
 ## Lições gerais

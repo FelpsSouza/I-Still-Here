@@ -408,7 +408,7 @@ Regras da bolsa e do Baú de Expedição decididas na Fase 3
 | Bolsa cheia na patrulha | Leva ao Baú de Expedição e a mesma patrulha continua. Sem baú, ou com o depósito falhando: só patrulha (sem colher, cortar árvores nem caçar) por 15 min e depois sai do servidor com uma fala sorteada | Relógio gravado na ficha (um reinício continua a contagem); só um depósito que dá certo encerra o modo; a patrulha "sem comida" ignora este modo |
 | Com fome e bolsa cheia | Guarda a bolsa primeiro e depois procura comida | Decidido no fechamento da Fase 3 |
 | Clique com o livro | Shift + botão direito com o livro em qualquer bloco nunca abre a tela do livro; num bloco que não serve de Baú de Expedição não faz nada (um armazenamento recusado pela tag ainda mostra a mensagem) | Decidido no fechamento da Fase 3 |
-| Baú duplo construído pelo JNPC | Não feito na Fase 5; fica para depois (a decidir) | Os baús temporários cobrem o baú cheio |
+| Baú duplo construído pelo JNPC | Adiado para "Atualizações futuras" (decidido no fechamento da Fase 5) | Os baús temporários cobrem o baú cheio |
 
 Baús temporários (decididos no fechamento da Fase 3)
 
@@ -443,7 +443,7 @@ O mod é orientado a dados, sem listar blocos ou itens específicos no código, 
 | Tags em vez de IDs | Tarefas usam tags (ex.: minérios, troncos); mods que seguem a convenção entram sozinhos | Implementado (Fase 3) |
 | Loot tables reais | Ao quebrar um bloco, usa a loot table dele com a ferramenta carregada; Fortuna e Toque Suave funcionam | Implementado (Fase 3) |
 | Nível de ferramenta | Usa as tags de mineração e de ferramenta necessária | Implementado (Fase 3) |
-| Lista de bloqueio configurável | Datapack ou config; por padrão exclui blocos com BlockEntity e blocos especiais | Planejado |
+| Lista de bloqueio configurável | Datapack ou config; por padrão exclui blocos com BlockEntity e blocos especiais | Adiado (Atualizações futuras) |
 | Proteção de terreno | Jogador falso quebra blocos pelo caminho normal; mods de claim e log funcionam | Implementado (Fase 3); testado com o FTB Chunks na Fase 5 (quebra e baú recusados) |
 | Lápides | Epitaphs na lista risk grave_mods; a lápide é criada pelo próprio mod (ver "Morte e drops") | Implementado (Fase 5) |
 | Armazenamentos de mods | Sophisticated Storage, Functional Storage, Refined Storage e AE2 aceitos como Baú de Expedição pela capability; baús do Lootr recusados (tag jnpc_chest_refused) | Testado (Fase 5) |
@@ -518,6 +518,24 @@ O desenvolvimento começa por um MVP simples (JNPC no logout e no login) e só d
 | 6. Eventos | Vida ao mundo | Pedido de Socorro, aviso com fogos e chifre, Diário de Expedição | Próxima fase |
 | 7. Cliente | GUIs e materiais personalizados | Tela do To Do List, itens e blocos com visual próprio | Não iniciada |
 
+Acompanhamento das fases: o que ficou para depois
+
+Registro, fase por fase, do que foi adiado, do que não foi testado e do que espera outra fase. Atualizado no fechamento de cada fase; os detalhes de cada item estão no PROXIMOS_PASSOS.md (seção da fase) e no código (TODO(faseN)). Quando um item é resolvido, ele sai daqui e entra na regra da seção certa.
+
+| Fase | Ficou para depois | Tipo | Para quando |
+| 1. MVP | PlayerList.removeAll percorre a lista por índice e pode pular um JNPC no desligamento com jogador real online (sem perda: o saveAll já gravou) | Limitação a reconferir | Sem fase |
+| 2. Livro | Testes com o usuário: editar o livro na tela (avisos e marca do jogador), craftar o livro na grade, ver o JNPC andando (animação, pulo), âncora no Nether, entra-e-sai rápido com JNPC ativo | Teste visual | Fase de testes visuais |
+| 3. Coleta | Blocos de fungo e verruga do Nether naturais; replantio das plantas extras | Funcionalidade | Atualizações futuras |
+| 4. Longe | Não testados: Nether na busca do chão seguro; nenhum chão seguro em volta; besta e Infinidade; alvo correndo em zigue-zague; baú cheio, trancado ou em outra dimensão longe; reinício ou login no meio da viagem; fim por bolsa cheia longe; ferramenta no limite longe; crash entre a gravação do .dat e a da ficha; torre de crash no início do servidor | Teste | Fase de testes visuais |
+| 4. Longe | Comportamento próprio perto do Warden | Funcionalidade | Atualizações futuras |
+| 5. Equilíbrio | Lista de bloqueio configurável (blocos que o JNPC nunca quebra, por datapack ou config) | Entrega adiada | Atualizações futuras |
+| 5. Equilíbrio | Baú duplo construído pelo JNPC (hoje os baús temporários cobrem o baú cheio) | Entrega adiada | Atualizações futuras |
+| 5. Equilíbrio | Testes adiados: corte de todas as árvores do jogo base, ao vivo e longe, e a decisão das vinhas da selva com tesoura; perigo longe com morte e punição; mais testes contra jogadores reais | Teste | Fase de testes visuais |
+| 5. Equilíbrio | Não testados no jogo: bloqueio dos Phantoms (jogador com 3 dias sem dormir); ME Chest do AE2 com célula; desgaste longe da arma, do arco e da armadura; jogador entrando com a bolsa cheia de drops; bolsa cheia no meio da árvore longe; correção do livro ao editar a expedição; login no meio da expedição; expedição em outra dimensão; tarefa de minerar inteira com o cinto do ToolBelt | Teste | Fase de testes visuais |
+| 5. Equilíbrio | Decisões aceitas com observação: drops que se perdem longe sem baú; monstros do Apotheosis um pouco mais fracos longe | Revisão | Atualizações futuras |
+| 6. Eventos | Avisar no Diário de Expedição a árvore grande que ficou pela metade; log gravado da expedição para o Diário | Espera a fase | Fase 6 (TODO(fase6)) |
+| 7. Cliente | Telas (To Do List, aviso ao desconectar sem Baú de Expedição), pacotes de rede e visuais próprios | Espera a fase | Fase 7 (TODO(fase7)) |
+
 Questões em aberto e ideias futuras
 
 Estas decisões ainda precisam de resposta antes ou durante o desenvolvimento.
@@ -565,6 +583,9 @@ Mudanças já pedidas pelo autor, sem fase marcada.
 | XP da bolsa como bolinhas | Para o Remendo agir no login | Pedido na Fase 5, a analisar |
 | Átrio de Expedição | Lugar onde o jogador deposita e edita o livro To Do List | Pedido na Fase 5; nome provisório |
 | ISH Core e API pública | Biblioteca com as partes reaproveitáveis e uma API para outros mods; fase própria depois da Fase 7 | Decidido na Fase 5; código novo já nasce em arquivos separados |
+| Lista de bloqueio configurável | Blocos que o JNPC nunca quebra, por datapack ou config (por padrão, blocos com BlockEntity e blocos especiais) | Entrega da Fase 5 adiada; ver "Acompanhamento das fases" |
+| Baú duplo construído pelo JNPC | O JNPC monta um baú duplo próprio quando o Baú de Expedição enche (madeira dos baús perto de uma bancada) | Entrega da Fase 5 adiada; hoje os baús temporários cobrem o caso |
+| Testes adiados e casos não testados | Árvores do jogo base e vinhas da selva, perigo longe, jogadores reais e os casos listados por fase | Ver "Acompanhamento das fases"; entram na fase de testes visuais |
 | Drops perdidos longe | Longe, sem poder guardar no Baú de Expedição, os drops das lutas que não cabem na bolsa se perdem; avaliar outra regra | Anotado pelo autor na Fase 5 |
 | Monstros do Apotheosis longe | Longe, elites e invasores levam só os bônus de atributo; ficam de fora o equipamento com afixos, bioma e superfície, poções, montaria, encantamentos e o tiro dos arqueiros (ficam um pouco mais fracos que ao vivo) | Aceito na Fase 5, com observação para rever |
 | Telemetria | Só eventos dos JNPCs, num repositório público, sem nomes nem dados pessoais; conferir regras das plataformas, LGPD e GDPR | Resolver antes do release final |

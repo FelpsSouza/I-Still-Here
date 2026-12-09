@@ -96,6 +96,7 @@ As Fases 1 a 3 foram concluídas em Fabric 1.21.11 (2026-12-04, tag `v0.3.0-mc1.
 - Implemente **só a fase atual**. O que ficar para depois vira `TODO(faseN)` no código.
 - Commits pequenos, a cada etapa que funciona. `./gradlew build` precisa passar. O usuário faz o push sozinho.
 - **Teste de verdade:** `runServer` + `runClient` com dois clientes de nomes diferentes, seguindo os critérios de aceite da fase.
+- **Acompanhamento das fases:** no fechamento de cada fase, atualize a seção "Acompanhamento das fases: o que ficou para depois" do `DESIGN.md` (adiado, não testado, à espera de outra fase).
 - Ao terminar, diga em linguagem simples: o que foi feito, como testar e o que ficou pendente. Se uma decisão nova surgir, avise o usuário para atualizar o `DESIGN.md`.
 
 ## Código comentado para estudo (regra obrigatória)
